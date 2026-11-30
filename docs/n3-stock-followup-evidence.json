@@ -1,0 +1,1140 @@
+{
+  "research_date": "2026-11-30",
+  "purpose": "Bounded offline stock receiver follow-up and root implementation risks",
+  "device_activity": "None during this follow-up",
+  "versions": {
+    "0600": {
+      "additional_files": [
+        {
+          "path": "/system/lib64/libOmxPlayer.so",
+          "bytes": 605432,
+          "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba"
+        },
+        {
+          "path": "/system/lib64/libmedia_player_local.so",
+          "bytes": 18496,
+          "sha256": "67f535008c179b4a53c55eccd9a2aa1b4eccb1f98410946208bccdb96a6f8e08"
+        },
+        {
+          "path": "/system/lib64/libmedia_player_remote.so",
+          "bytes": 21504,
+          "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac"
+        },
+        {
+          "path": "/system/lib64/libOmxDuss.so",
+          "bytes": 95736,
+          "sha256": "e73f8e97982ce6bf73424f60a4827ab008140d80920b5af20e44192febbb2b05"
+        },
+        {
+          "path": "/system/lib64/libduml_hal.so",
+          "bytes": 944976,
+          "sha256": "0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4"
+        },
+        {
+          "path": "/system/lib64/libduml_frwk.so",
+          "bytes": 2566752,
+          "sha256": "a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314"
+        },
+        {
+          "path": "/system/lib64/libapp_util.so",
+          "bytes": 3157208,
+          "sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9"
+        },
+        {
+          "path": "/system/lib64/libew_gls.so",
+          "bytes": 92753552,
+          "sha256": "4fe586f78ab9c4d4411b1f217d826189cbc19e840b67c93c39f4193d0729eb5c"
+        },
+        {
+          "path": "/system/etc/player_cfg.json",
+          "bytes": 3240,
+          "sha256": "4f92ac0288ee45b53f43bf1f68806f52d93b3944083e51c93dab23d511aba6ca"
+        },
+        {
+          "path": "/system/bin/dji_playerclienttest",
+          "bytes": 13000,
+          "sha256": "95f81799a2e3262ba599334db2fd7b09f95f1d3abcaa660328ef880755dc2056"
+        },
+        {
+          "path": "/system/lib64/libWorkModeDmp.so",
+          "bytes": 31760,
+          "sha256": "7ba8df791f14595757da7c749c56c093847c730974c763f87b37e74d2869f518"
+        }
+      ],
+      "modes": {
+        "liveview": {
+          "supportable": true,
+          "workmode_config": {
+            "max_display_fps": 60,
+            "app_liveview": {
+              "supportable": true,
+              "implement_in_rec_module": true
+            },
+            "wifi_share": {
+              "supportable": false
+            },
+            "vst": {
+              "supportable": false
+            },
+            "virtual_liveview": {
+              "supportable": false
+            }
+          }
+        },
+        "hdmi_dp_in": {
+          "supportable": false
+        },
+        "wifi_cast": {
+          "supportable": false
+        },
+        "wifi_sink": {
+          "supportable": false
+        },
+        "wifi_liveview": {
+          "supportable": false
+        },
+        "dp_sink": {
+          "supportable": false
+        },
+        "uvc_only": {
+          "supportable": false
+        },
+        "local_playback": {
+          "supportable": true
+        },
+        "remote_playback": {
+          "supportable": false
+        },
+        "simulator": {
+          "supportable": false
+        },
+        "dmp": {
+          "supportable": false
+        },
+        "default_workmode": "liveview"
+      }
+    },
+    "0900": {
+      "selected_files": [
+        {
+          "path": "/system/build.prop",
+          "bytes": 2053,
+          "sha256": "fa30e3d1fdb87e809518adfda29162d10bc7e58393aaffdfe0bcdb5ff48d0ebd"
+        },
+        {
+          "path": "/system/etc/dji_media_service.json",
+          "bytes": 2171,
+          "sha256": "9668d6065b4cc583405207cb7768ba28fed4b638389ccbea53c0facddeac1ef2"
+        },
+        {
+          "path": "/system/etc/device_newest_version.txt",
+          "bytes": 174,
+          "sha256": "27043c870fec38384898feeb2b9b46ca99b10194bc33029d7d2a9dbeb132fa6a"
+        },
+        {
+          "path": "/system/lib64/libWorkModeSimulator.so",
+          "bytes": 3848,
+          "sha256": "2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5"
+        },
+        {
+          "path": "/system/lib64/libMediaSimulatorLinker.so",
+          "bytes": 47336,
+          "sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537"
+        },
+        {
+          "path": "/system/lib64/libWorkModeLocalPlayback.so",
+          "bytes": 7272,
+          "sha256": "ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac"
+        },
+        {
+          "path": "/system/lib64/libDjiMediaPlayerServer.so",
+          "bytes": 110064,
+          "sha256": "9176fc3ed492d546647798a11991d5b0f164b1f33b216178f91735f21e023d2a"
+        },
+        {
+          "path": "/system/lib64/libOmxPlayer.so",
+          "bytes": 605200,
+          "sha256": "41ac9a6f27959c0412a9ffeff5547f9cf6daac89d3428e682f3eb4d998a9777e"
+        },
+        {
+          "path": "/system/lib64/libOmxFFNetDemuxer.so",
+          "bytes": 119112,
+          "sha256": "a97e01eb8c2cca5ebffb120aeea5bf5b11c73ad2be71e19884f06ed23a7825cc"
+        },
+        {
+          "path": "/system/lib64/libMediaServerCommon.so",
+          "bytes": 565960,
+          "sha256": "8f31bae520d796edaa1097bc939701093a9d0a8e2e8c34fa9f5a09dfdafe9352"
+        },
+        {
+          "path": "/system/bin/dji_media_server",
+          "bytes": 157200,
+          "sha256": "a668b3332f8e415c8089ff4fb023a9f27998d144971ce24854322bacd7a0a7a7"
+        },
+        {
+          "path": "/system/bin/dji_sys",
+          "bytes": 1729688,
+          "sha256": "181f4d39946ba7ca1c91e46f22e008bc0dd9eed4c1da99fafcdf82fac5115ad9"
+        },
+        {
+          "path": "/system/bin/dji_glasses",
+          "bytes": 271320,
+          "sha256": "ac12afb86bc912876307c703e0db688500c20c33cdaef27ff766a3bf6c03fb3a"
+        },
+        {
+          "path": "/system/lib64/libWorkModeDmp.so",
+          "bytes": 31760,
+          "sha256": "4b89bdf9e2942cb4b6bea2657244093bd581a91ac8e7517109068965bc7a8942"
+        },
+        {
+          "path": "/system/lib64/libWorkModeRemotePlayback.so",
+          "bytes": 189512,
+          "sha256": "3223109dec93766bd74dd97ee1c577c501590fc32202750f8aca67e55a5abd4f"
+        },
+        {
+          "path": "/system/etc/latency_first_lvpipe.json",
+          "bytes": 6272,
+          "sha256": "10d73fb0d9b07b8b00170912c21fb965c7a9a12efbe77cad7ccc50d8ffc7a7f0"
+        },
+        {
+          "path": "/system/lib64/libOmxWlVdecSource.so",
+          "bytes": 100416,
+          "sha256": "736b8788b554bbc82c8d6957048e0ec7aa8f3de17ff0551d84ee96c587e4846c"
+        },
+        {
+          "path": "/system/lib64/libwl_codec.so",
+          "bytes": 192824,
+          "sha256": "19a24a1254f0f4b8d9a8da08e9df7b26527e39a90e4e62457e85a6a0847e9ce2"
+        }
+      ],
+      "modes": {
+        "liveview": {
+          "supportable": true,
+          "workmode_config": {
+            "max_display_fps": 60,
+            "app_liveview": {
+              "supportable": true,
+              "implement_in_rec_module": true
+            },
+            "wifi_share": {
+              "supportable": false
+            },
+            "vst": {
+              "supportable": false
+            },
+            "virtual_liveview": {
+              "supportable": false
+            }
+          }
+        },
+        "hdmi_dp_in": {
+          "supportable": false
+        },
+        "wifi_cast": {
+          "supportable": false
+        },
+        "wifi_sink": {
+          "supportable": false
+        },
+        "wifi_liveview": {
+          "supportable": false
+        },
+        "dp_sink": {
+          "supportable": false
+        },
+        "uvc_only": {
+          "supportable": false
+        },
+        "local_playback": {
+          "supportable": true
+        },
+        "remote_playback": {
+          "supportable": true
+        },
+        "simulator": {
+          "supportable": false
+        },
+        "dmp": {
+          "supportable": false
+        },
+        "default_workmode": "liveview"
+      },
+      "provenance": {
+        "source": "https://aerotab.ru/hackdji/firmware/ddd-6768-zv300-01-00-0900",
+        "download_endpoint": "https://aerotab.ru/hackdji/firmware/ddd-6768-zv300-01-00-0900/download",
+        "final_host": "dji.storage.yandexcloud.net",
+        "retrieved_utc": "2026-11-30T19:39:17.433556+00:00",
+        "archive": "V01.00.0900_zv300_dji_system.bin",
+        "bytes": 222156800,
+        "sha256": "21e352920cecd774b3cf4d7cb9d62e9c6b3148b8613e76a0ba6d71eacd3d59e0",
+        "mirror_hash_matched": true,
+        "manufacturer_signature_authenticated": false
+      },
+      "modules": [
+        {
+          "member": "zv300.cfg.sig",
+          "bytes": 3360,
+          "sha256": "60468fb2d481b349b41b0156b940a505a5338d714a9a411a3869b0596da82032",
+          "payload_sha256": "d94cfc2b5482a8b538fce65b9f48787408b4eb0af5ad2d66c0b83de89864aa70",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300.cfg.sig.chunk0.bin",
+              "id": "0000",
+              "size": 2752,
+              "sha256": "d94cfc2b5482a8b538fce65b9f48787408b4eb0af5ad2d66c0b83de89864aa70"
+            }
+          ]
+        },
+        {
+          "member": "zv300_1403_v48.00.07.47_20260113.pro.fw.sig",
+          "bytes": 88128,
+          "sha256": "81091ef1623da8765c3e4f79b26adb0c88d9aac1c341ae9b8ecffe358f754be0",
+          "payload_sha256": "8d54e17b859fa752fb8286efe334ef43015009b741b96cd70a12f37632e384cd",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300_1403_v48.00.07.47_20260113.pro.fw.sig.chunk0.bin",
+              "id": "1403",
+              "size": 87512,
+              "sha256": "187e1a46df31303f1c685fa55e88e5911a0b5f67652d37e30ee9403bcad89c3d"
+            }
+          ]
+        },
+        {
+          "member": "zv300_2805_v10.00.59.41_20260325.ar0.pro.fw.sig",
+          "bytes": 222053376,
+          "sha256": "dc6982fbd548df88e0dab801515d024ababf7f070cce22b88b9cbb594ff3365c",
+          "payload_sha256": "a12b55895951154da42e4fb4ff6e078ff8987d8b14129956e5172bb88ab3405e",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300_2805_v10.00.59.41_20260325.ar0.pro.fw.sig.chunk0.bin",
+              "id": "2805",
+              "size": 222052747,
+              "sha256": "ed9c24becd4d8ea61ccb76378c1350196fa17662817f1ca7990dd2bbab86c37f"
+            }
+          ]
+        }
+      ],
+      "reconstruction": {
+        "blocks": 159744,
+        "transfer_declared_written_blocks": 96154,
+        "new_bytes": 379269120,
+        "image_bytes": 654311424,
+        "sha256": "2e9f75e35be786bf6db6cd7ed6520b8d583d9993e13b388d61807190119a2ecd",
+        "e2fsck_exit": 0,
+        "discarded_unwritten_blocks": "zero-filled locally, not an installed-device dump"
+      },
+      "selected_zip_members": [
+        {
+          "member": "system.transfer.list",
+          "size": 1915,
+          "crc32": "0x93ce4bc7",
+          "sha256": "b00ab5d5b15348eb2e814f5149eea32644487f0d398672e96862c3f399fcf8e9"
+        },
+        {
+          "member": "system.new.dat.br",
+          "size": 177079937,
+          "crc32": "0x8330a37a",
+          "sha256": "0c1e4dc6ca9d13eb2b973fae3b22e20059afae3c66d776a9491bcf6ca6074f5d"
+        },
+        {
+          "member": "META-INF/com/android/metadata",
+          "size": 290,
+          "crc32": "0x3aab2162",
+          "sha256": "e56a755e74f825b13380904ab4175b0ca4ef489be336d623c6f9ba2e6ff1336a"
+        }
+      ],
+      "metadata": [
+        "ota-property-files=metadata:69:290         ",
+        "ota-required-cache=0",
+        "ota-type=BLOCK",
+        "post-build=e3t/e3t_zv300/e3t_zv300:9/PD1A.180720.031/29024:userdebug/test-keys",
+        "post-build-incremental=29024",
+        "post-sdk-level=28",
+        "post-security-patch-level=2018-09-05",
+        "post-timestamp=1774412048",
+        "pre-device=e3t_zv300"
+      ]
+    },
+    "1000": {
+      "selected_files": [
+        {
+          "path": "/system/build.prop",
+          "bytes": 2053,
+          "sha256": "1d186b66d235fc788d10c22d17e13836cdd27b74ccc050aa49069a0c9066b46c"
+        },
+        {
+          "path": "/system/etc/dji_media_service.json",
+          "bytes": 2171,
+          "sha256": "9668d6065b4cc583405207cb7768ba28fed4b638389ccbea53c0facddeac1ef2"
+        },
+        {
+          "path": "/system/etc/device_newest_version.txt",
+          "bytes": 174,
+          "sha256": "27043c870fec38384898feeb2b9b46ca99b10194bc33029d7d2a9dbeb132fa6a"
+        },
+        {
+          "path": "/system/lib64/libWorkModeSimulator.so",
+          "bytes": 3848,
+          "sha256": "2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5"
+        },
+        {
+          "path": "/system/lib64/libMediaSimulatorLinker.so",
+          "bytes": 47336,
+          "sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537"
+        },
+        {
+          "path": "/system/lib64/libWorkModeLocalPlayback.so",
+          "bytes": 7272,
+          "sha256": "ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac"
+        },
+        {
+          "path": "/system/lib64/libDjiMediaPlayerServer.so",
+          "bytes": 110064,
+          "sha256": "9176fc3ed492d546647798a11991d5b0f164b1f33b216178f91735f21e023d2a"
+        },
+        {
+          "path": "/system/lib64/libOmxPlayer.so",
+          "bytes": 605208,
+          "sha256": "7adb2bdccf8b14c791385c9bf3230f6e1affeeeba6edfbd96c0eb3a269a5f2b5"
+        },
+        {
+          "path": "/system/lib64/libOmxFFNetDemuxer.so",
+          "bytes": 119112,
+          "sha256": "a97e01eb8c2cca5ebffb120aeea5bf5b11c73ad2be71e19884f06ed23a7825cc"
+        },
+        {
+          "path": "/system/lib64/libMediaServerCommon.so",
+          "bytes": 565960,
+          "sha256": "8f31bae520d796edaa1097bc939701093a9d0a8e2e8c34fa9f5a09dfdafe9352"
+        },
+        {
+          "path": "/system/bin/dji_media_server",
+          "bytes": 157200,
+          "sha256": "da52c291b60742c8b25cb72bec251df1903adf9b731c613ae2cde8e04380d11d"
+        },
+        {
+          "path": "/system/bin/dji_sys",
+          "bytes": 1729688,
+          "sha256": "a05466db84e1c5dc069a305489b5b77571ffa9ea7c7ef216427a61de7772de1a"
+        },
+        {
+          "path": "/system/bin/dji_glasses",
+          "bytes": 271816,
+          "sha256": "e5f5d619ad25487ba0f5f05674f90739cc3cf852457c395b6daa8fce12d0db17"
+        },
+        {
+          "path": "/system/lib64/libWorkModeDmp.so",
+          "bytes": 31760,
+          "sha256": "4b89bdf9e2942cb4b6bea2657244093bd581a91ac8e7517109068965bc7a8942"
+        },
+        {
+          "path": "/system/lib64/libWorkModeRemotePlayback.so",
+          "bytes": 189584,
+          "sha256": "64ab8ec39bfab7dd842d79f379dca839e901ff64f196b2ec0d6b5ff31bbbb804"
+        },
+        {
+          "path": "/system/etc/latency_first_lvpipe.json",
+          "bytes": 6272,
+          "sha256": "10d73fb0d9b07b8b00170912c21fb965c7a9a12efbe77cad7ccc50d8ffc7a7f0"
+        }
+      ],
+      "modes": {
+        "liveview": {
+          "supportable": true,
+          "workmode_config": {
+            "max_display_fps": 60,
+            "app_liveview": {
+              "supportable": true,
+              "implement_in_rec_module": true
+            },
+            "wifi_share": {
+              "supportable": false
+            },
+            "vst": {
+              "supportable": false
+            },
+            "virtual_liveview": {
+              "supportable": false
+            }
+          }
+        },
+        "hdmi_dp_in": {
+          "supportable": false
+        },
+        "wifi_cast": {
+          "supportable": false
+        },
+        "wifi_sink": {
+          "supportable": false
+        },
+        "wifi_liveview": {
+          "supportable": false
+        },
+        "dp_sink": {
+          "supportable": false
+        },
+        "uvc_only": {
+          "supportable": false
+        },
+        "local_playback": {
+          "supportable": true
+        },
+        "remote_playback": {
+          "supportable": true
+        },
+        "simulator": {
+          "supportable": false
+        },
+        "dmp": {
+          "supportable": false
+        },
+        "default_workmode": "liveview"
+      },
+      "provenance": {
+        "source": "https://aerotab.ru/hackdji/firmware/ddd-6864-zv300-01-00-1000",
+        "download_endpoint": "https://aerotab.ru/hackdji/firmware/ddd-6864-zv300-01-00-1000/download",
+        "final_host": "dji.storage.yandexcloud.net",
+        "retrieved_utc": "2026-11-30T19:39:23.507846+00:00",
+        "archive": "V01.00.1000_zv300_dji_system.bin",
+        "bytes": 222412800,
+        "sha256": "bcece3f22a24ef3d0d1eb2fbc57fa8687c3a176458e6250ade26ee46b631040b",
+        "mirror_hash_matched": true,
+        "manufacturer_signature_authenticated": false
+      },
+      "modules": [
+        {
+          "member": "zv300.cfg.sig",
+          "bytes": 3360,
+          "sha256": "956743aceb93531da5ea156835c64ee802b5a889c3cd9d2a04997d4b68b8f2dc",
+          "payload_sha256": "cf366ca1790f4565e9dc7b231ca76ace01b0bff31f333309ab3db747bbf7deba",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300.cfg.sig.chunk0.bin",
+              "id": "0000",
+              "size": 2752,
+              "sha256": "cf366ca1790f4565e9dc7b231ca76ace01b0bff31f333309ab3db747bbf7deba"
+            }
+          ]
+        },
+        {
+          "member": "zv300_1403_v48.00.07.47_20260113.pro.fw.sig",
+          "bytes": 88128,
+          "sha256": "81091ef1623da8765c3e4f79b26adb0c88d9aac1c341ae9b8ecffe358f754be0",
+          "payload_sha256": "8d54e17b859fa752fb8286efe334ef43015009b741b96cd70a12f37632e384cd",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300_1403_v48.00.07.47_20260113.pro.fw.sig.chunk0.bin",
+              "id": "1403",
+              "size": 87512,
+              "sha256": "187e1a46df31303f1c685fa55e88e5911a0b5f67652d37e30ee9403bcad89c3d"
+            }
+          ]
+        },
+        {
+          "member": "zv300_2805_v10.00.62.24_20260609.ar0.pro.fw.sig",
+          "bytes": 222314976,
+          "sha256": "0322fc1b525db98183b771eb2885e276a4469105edeb6be04082ad561b01cbfa",
+          "payload_sha256": "cea911c9fd8dedf7b5779e183c7a643170dfa9668fd30e53be70a962008d73c4",
+          "payload_digest_matches": true,
+          "signature_authenticated": false,
+          "encryption_key_hex": "00000000",
+          "chunks": [
+            {
+              "name": "zv300_2805_v10.00.62.24_20260609.ar0.pro.fw.sig.chunk0.bin",
+              "id": "2805",
+              "size": 222314355,
+              "sha256": "a61d336d774ceaeae069ca6f1ca4b6345bccdc1583aa92f7c234aad8337abead"
+            }
+          ]
+        }
+      ],
+      "reconstruction": {
+        "blocks": 159744,
+        "transfer_declared_written_blocks": 96154,
+        "new_bytes": 379449344,
+        "image_bytes": 654311424,
+        "sha256": "266d921440405a9aa4d29dc91e99abd047ee52a5d7331e3570dd7104df682eea",
+        "e2fsck_exit": 0,
+        "discarded_unwritten_blocks": "zero-filled locally, not an installed-device dump"
+      },
+      "selected_zip_members": [
+        {
+          "member": "system.transfer.list",
+          "size": 1915,
+          "crc32": "0x1562b513",
+          "sha256": "750883fc06df4ccf1cb2c30479e053877294e801138a5b721b353eecb1e5c5c2"
+        },
+        {
+          "member": "system.new.dat.br",
+          "size": 177158562,
+          "crc32": "0x2ef55d37",
+          "sha256": "51000c2ace8bdd961b9de472cd3d4ff49044a2f0e1bcb91fc9cf16415e0ec66f"
+        },
+        {
+          "member": "META-INF/com/android/metadata",
+          "size": 290,
+          "crc32": "0x7ddc3eb6",
+          "sha256": "8f0258a12e39e2d0ca5ad816d5631da82dcfaf5c503360f4cb6dffe2c69c4954"
+        }
+      ],
+      "metadata": [
+        "ota-property-files=metadata:69:290         ",
+        "ota-required-cache=0",
+        "ota-type=BLOCK",
+        "post-build=e3t/e3t_zv300/e3t_zv300:9/PD1A.180720.031/32056:userdebug/test-keys",
+        "post-build-incremental=32056",
+        "post-sdk-level=28",
+        "post-security-patch-level=2018-09-05",
+        "post-timestamp=1780947037",
+        "pre-device=e3t_zv300"
+      ]
+    }
+  },
+  "section_hashes": {
+    "0600": {
+      "libOmxPlayer.so": {
+        ".rodata": {
+          "bytes": 105990,
+          "sha256": "5778aed5caa2f2cbbf170ddc471ee9a2242f5cc811b2e204d87f5b89a4483ece"
+        },
+        ".text": {
+          "bytes": 387128,
+          "sha256": "fa23aa0b0bffcb82240eaf68fafb5012f2899724223d4a0ec26bd56510bc8e36"
+        },
+        ".data.rel.ro": {
+          "bytes": 2472,
+          "sha256": "22119c26fefe08b2267406b0f38c91ae394cb4e323261f1ea278b76ee487c687"
+        }
+      },
+      "libDjiMediaPlayerServer.so": {
+        ".rodata": {
+          "bytes": 5672,
+          "sha256": "44eb665e125669ed24c342a78c949dd02b6623e54164f69704cae3f8add2dd8b"
+        },
+        ".text": {
+          "bytes": 35188,
+          "sha256": "c95f897f9d72f7487312619ebe0d8e36dde9b90a266e0ceea340b2de5e242a43"
+        },
+        ".data.rel.ro": {
+          "bytes": 15952,
+          "sha256": "d2e0d030241444030935f1b7a5b8541d37ed83a850f74aa3c078a56cf705d692"
+        }
+      },
+      "libOmxFFNetDemuxer.so": {
+        ".rodata": {
+          "bytes": 17680,
+          "sha256": "049e648c83f2da968cababc3dd35ea96c5b409f249354b88e34c14e5d53f6b37"
+        },
+        ".text": {
+          "bytes": 69280,
+          "sha256": "82b6c8b7548300857d6c65165283507bff5b4c6f0afccb256865ca71b8241eda"
+        },
+        ".data.rel.ro": {
+          "bytes": 176,
+          "sha256": "86d2cf5b090f43ee54d8f7c1dcf746a853951191457ff6dac96269a9d24860b9"
+        }
+      },
+      "libMediaServerCommon.so": {
+        ".rodata": {
+          "bytes": 58622,
+          "sha256": "465fefb99fb9ed398b3c360ec4c9199e55ec3421c8cd70ab9ae2f48f4deada2f"
+        },
+        ".text": {
+          "bytes": 320260,
+          "sha256": "4fe9ee5c226c98dd60a9239ef961934686d326a91dc77f7a63e4cbeec76a6f2f"
+        },
+        ".data.rel.ro": {
+          "bytes": 5384,
+          "sha256": "fce2fa394a3b8871088dfa500dcf655e29729c9f914254de0fda9b128b6e66c3"
+        }
+      }
+    },
+    "0900": {
+      "libOmxPlayer.so": {
+        ".rodata": {
+          "bytes": 105902,
+          "sha256": "aae87b3716b830df46e08f954c9b55f11e493f8e99dd1339feac14dc2b0a7440"
+        },
+        ".text": {
+          "bytes": 387000,
+          "sha256": "7811ac99e1ae853f92993e913a59965a69a1764e0b2369172eaaf1591b02264a"
+        },
+        ".data.rel.ro": {
+          "bytes": 2472,
+          "sha256": "22119c26fefe08b2267406b0f38c91ae394cb4e323261f1ea278b76ee487c687"
+        }
+      },
+      "libDjiMediaPlayerServer.so": {
+        ".rodata": {
+          "bytes": 5672,
+          "sha256": "44eb665e125669ed24c342a78c949dd02b6623e54164f69704cae3f8add2dd8b"
+        },
+        ".text": {
+          "bytes": 35188,
+          "sha256": "c95f897f9d72f7487312619ebe0d8e36dde9b90a266e0ceea340b2de5e242a43"
+        },
+        ".data.rel.ro": {
+          "bytes": 15952,
+          "sha256": "d2e0d030241444030935f1b7a5b8541d37ed83a850f74aa3c078a56cf705d692"
+        }
+      },
+      "libOmxFFNetDemuxer.so": {
+        ".rodata": {
+          "bytes": 17680,
+          "sha256": "049e648c83f2da968cababc3dd35ea96c5b409f249354b88e34c14e5d53f6b37"
+        },
+        ".text": {
+          "bytes": 69280,
+          "sha256": "b92ea2636a65a84d24e2a50008cf6fad79fbde7617cfb6d4812b380ae89212e8"
+        },
+        ".data.rel.ro": {
+          "bytes": 176,
+          "sha256": "86d2cf5b090f43ee54d8f7c1dcf746a853951191457ff6dac96269a9d24860b9"
+        }
+      },
+      "libMediaServerCommon.so": {
+        ".rodata": {
+          "bytes": 58622,
+          "sha256": "465fefb99fb9ed398b3c360ec4c9199e55ec3421c8cd70ab9ae2f48f4deada2f"
+        },
+        ".text": {
+          "bytes": 320260,
+          "sha256": "6e2891e1010d3f023925aca28f7d20fcc6e4d560742d5c6b20c2bd7f8b03084e"
+        },
+        ".data.rel.ro": {
+          "bytes": 5384,
+          "sha256": "fce2fa394a3b8871088dfa500dcf655e29729c9f914254de0fda9b128b6e66c3"
+        }
+      }
+    },
+    "1000": {
+      "libOmxPlayer.so": {
+        ".rodata": {
+          "bytes": 105902,
+          "sha256": "825e65e20e001c25cadb916e71074f0312b508fa728d7e07981ed5c672bae8af"
+        },
+        ".text": {
+          "bytes": 387000,
+          "sha256": "e666de6ed1968d16e19a03aaf56d990fb81cc2b2f0e2309aea817a69987e9e57"
+        },
+        ".data.rel.ro": {
+          "bytes": 2472,
+          "sha256": "22119c26fefe08b2267406b0f38c91ae394cb4e323261f1ea278b76ee487c687"
+        }
+      },
+      "libDjiMediaPlayerServer.so": {
+        ".rodata": {
+          "bytes": 5672,
+          "sha256": "44eb665e125669ed24c342a78c949dd02b6623e54164f69704cae3f8add2dd8b"
+        },
+        ".text": {
+          "bytes": 35188,
+          "sha256": "c95f897f9d72f7487312619ebe0d8e36dde9b90a266e0ceea340b2de5e242a43"
+        },
+        ".data.rel.ro": {
+          "bytes": 15952,
+          "sha256": "d2e0d030241444030935f1b7a5b8541d37ed83a850f74aa3c078a56cf705d692"
+        }
+      },
+      "libOmxFFNetDemuxer.so": {
+        ".rodata": {
+          "bytes": 17680,
+          "sha256": "049e648c83f2da968cababc3dd35ea96c5b409f249354b88e34c14e5d53f6b37"
+        },
+        ".text": {
+          "bytes": 69280,
+          "sha256": "b92ea2636a65a84d24e2a50008cf6fad79fbde7617cfb6d4812b380ae89212e8"
+        },
+        ".data.rel.ro": {
+          "bytes": 176,
+          "sha256": "86d2cf5b090f43ee54d8f7c1dcf746a853951191457ff6dac96269a9d24860b9"
+        }
+      },
+      "libMediaServerCommon.so": {
+        ".rodata": {
+          "bytes": 58622,
+          "sha256": "465fefb99fb9ed398b3c360ec4c9199e55ec3421c8cd70ab9ae2f48f4deada2f"
+        },
+        ".text": {
+          "bytes": 320260,
+          "sha256": "6e2891e1010d3f023925aca28f7d20fcc6e4d560742d5c6b20c2bd7f8b03084e"
+        },
+        ".data.rel.ro": {
+          "bytes": 5384,
+          "sha256": "fce2fa394a3b8871088dfa500dcf655e29729c9f914254de0fda9b128b6e66c3"
+        }
+      }
+    }
+  },
+  "root_loader_offset_check": {
+    "path": "work/n3/firmware-0600/stock/lib64/libew_gls.so",
+    "segments": [
+      {
+        "va": 0,
+        "file_offset": 0,
+        "file_bytes": 87621316,
+        "memory_bytes": 87621316,
+        "flags": 4
+      },
+      {
+        "va": 87625424,
+        "file_offset": 87621328,
+        "file_bytes": 3544416,
+        "memory_bytes": 3544416,
+        "flags": 5
+      },
+      {
+        "va": 91173936,
+        "file_offset": 91165744,
+        "file_bytes": 1570712,
+        "memory_bytes": 1570712,
+        "flags": 6
+      },
+      {
+        "va": 92748744,
+        "file_offset": 92736456,
+        "file_bytes": 260,
+        "memory_bytes": 15801,
+        "flags": 6
+      }
+    ],
+    "upstream_loader_offsets": [
+      {
+        "offset": "0x6316bf0",
+        "inside_any_load_segment": false,
+        "matched_segments": []
+      },
+      {
+        "offset": "0x6319460",
+        "inside_any_load_segment": false,
+        "matched_segments": []
+      }
+    ],
+    "scope": "Static PT_LOAD membership; actual process mappings were not observed."
+  },
+  "upstream_root_source": {
+    "repository": "E420Z/DJI-GOGGLE-N3-ADB-ROOT-SHELL-APP",
+    "commit": "1bc71d635751c0cbd0bba0b5bf85bbfda88c15e9",
+    "loader_blob": "b79670e9e803347fa3845fecb9d1adf74cb2e8d9"
+  },
+  "functions": [
+    {
+      "evidence_id": "ev_58370d29d6af53efe5bf8cf13c9db68224d7e3e2496f45364625c7fc338f4a7c",
+      "binary": "libDjiMediaPlayerServer.so",
+      "binary_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x10f520",
+      "elf_virtual_address": "0xf520",
+      "name": "dji::MediaPlayerFactory::createPlayer(dji_player_type, MediaPlayerBase::Listener*, int)",
+      "bundle": "work/n3/firmware-0600/rea-local-player-entry-evidence.json"
+    },
+    {
+      "evidence_id": "ev_6661dfc17d11a71ca52ac558079d1d79f82ff62eb4e404c26d1219367f07664b",
+      "binary": "libDjiMediaPlayerServer.so",
+      "binary_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x10f690",
+      "elf_virtual_address": "0xf690",
+      "name": "DjiPlayerFactory::createPlayer(int, dji_player_type)",
+      "bundle": "work/n3/firmware-0600/rea-local-player-entry-evidence.json"
+    },
+    {
+      "evidence_id": "ev_d29da65f44c7fd115a432cbc89b4360249e0b4ee175ede6efb1e2b5fb0f87208",
+      "binary": "libDjiMediaPlayerServer.so",
+      "binary_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x10d8a0",
+      "elf_virtual_address": "0xd8a0",
+      "name": "android::BnDjiMediaPlayer::onTransact(unsigned int, android::Parcel const&, android::Parcel*,",
+      "bundle": "work/n3/firmware-0600/rea-local-player-entry-evidence.json"
+    },
+    {
+      "evidence_id": "ev_d5e083c3abdfba565579a37ccbdf000a65ca381c0e57de6fd1211c78ce8745f6",
+      "binary": "libDjiMediaPlayerServer.so",
+      "binary_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x114a50",
+      "elf_virtual_address": "0x14a50",
+      "name": "android::DjiMediaPlayerService::Client::setDataSource(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-local-player-entry-evidence.json"
+    },
+    {
+      "evidence_id": "ev_0e04cc8315c21990246b3ab9642b59ca524368eaa9d5c6f0cded3adc94fef39f",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x1430f0",
+      "elf_virtual_address": "0x430f0",
+      "name": "dji::OmxPlayer::onSetDataSource()",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_231f133127431fe281db27d576a4207a03f1e06ca43c4e9321904430f42458dc",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x187850",
+      "elf_virtual_address": "0x87850",
+      "name": "dji::OmxPlayerDriver::setDataSource(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_35afa67a0aab6860d4c71f7432419b1b2b8e5eb2f506e2d3d5134b3e88f8328a",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x15abb0",
+      "elf_virtual_address": "0x5abb0",
+      "name": "dji::OmxPlayer::setupCommonPipeline()",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_36b494bb376ce4f058689a8079c112dbc1cb87fbaab93e03fa90b145af299a38",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x14bb30",
+      "elf_virtual_address": "0x4bb30",
+      "name": "dji::OmxPlayer::initSource()",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_8a7cdfb59b935b395f823e6a121d704dff1c0983789b0bd1484f5e29d6d87cbb",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x160110",
+      "elf_virtual_address": "0x60110",
+      "name": "dji::OmxPlayer::setupVideoPipeline()",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_faec19471895d7213b1fbe320d53adba18d25333ebdfe2bc0ebfd22ab001a501",
+      "binary": "libOmxPlayer.so",
+      "binary_sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "ghidra_address": "0x14b1e0",
+      "elf_virtual_address": "0x4b1e0",
+      "name": "dji::OmxPlayer::setDataSourceAsync(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-network-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_0f7d29ca54a701abf12729161742738ad6ba55b60babdbbdb1de182fc7daa403",
+      "binary": "libapp_util.so",
+      "binary_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "ghidra_address": "0x24b830",
+      "elf_virtual_address": "0x14b830",
+      "name": "",
+      "bundle": "work/n3/firmware-0600/rea-ui-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_175ccd73d452fc8a97da9da2af96c1a1fe7a69c4b47fc5cd1e51c1f52b77dced",
+      "binary": "libapp_util.so",
+      "binary_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "ghidra_address": "0x2ca7a0",
+      "elf_virtual_address": "0x1ca7a0",
+      "name": "PlayerManager::setSource(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-ui-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_6808857c8b38367c781551de1cba7f3ce7e224370cc88bf92e1e982912a179fc",
+      "binary": "libapp_util.so",
+      "binary_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "ghidra_address": "0x39f890",
+      "elf_virtual_address": "0x29f890",
+      "name": "DLNAManager::init()",
+      "bundle": "work/n3/firmware-0600/rea-ui-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_699e236419ba9451c68ca3a881ad598c5b0bbd60827d46ca48c031abe1c02564",
+      "binary": "libapp_util.so",
+      "binary_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "ghidra_address": "0x39f240",
+      "elf_virtual_address": "0x29f240",
+      "name": "DLNAManager::processCmd(void*)",
+      "bundle": "work/n3/firmware-0600/rea-ui-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_a2d83713e7fffc8f2fdb7bb826f9b789f088991bad293b09c36ff466ecb6952d",
+      "binary": "libapp_util.so",
+      "binary_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "ghidra_address": "0x2cab80",
+      "elf_virtual_address": "0x1cab80",
+      "name": "PlayerManager::doSetSource(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-ui-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_a4e8d3a69e01e3acafa1aa4a450d06ace250a41fc35e68d0b29009796f97a111",
+      "binary": "dji_glasses",
+      "binary_sha256": "7f4589c84ff87bffed59e3d636b7fbd7be8bfceab86b28b024d94c272b7426a4",
+      "ghidra_address": "0x11dd90",
+      "elf_virtual_address": "0x1dd90",
+      "name": "",
+      "bundle": "work/n3/firmware-0600/rea-glasses-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_4fb5a0efc3c3d0e4ac057b4ae1240e95c13a8e0a3f571c5bb2506f964347119d",
+      "binary": "libWorkModeDmp.so",
+      "binary_sha256": "7ba8df791f14595757da7c749c56c093847c730974c763f87b37e74d2869f518",
+      "ghidra_address": "0x105e40",
+      "elf_virtual_address": "0x5e40",
+      "name": "dji::DmpWorkMode::startPlayer(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-dmp-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_9cff9effe87d290b82f86edabfef13133822d715cf3801e4dc257885c7cfa147",
+      "binary": "libWorkModeDmp.so",
+      "binary_sha256": "7ba8df791f14595757da7c749c56c093847c730974c763f87b37e74d2869f518",
+      "ghidra_address": "0x106cf0",
+      "elf_virtual_address": "0x6cf0",
+      "name": "dji::DmpWorkMode::checkOrPreparePipeline(char const*)",
+      "bundle": "work/n3/firmware-0600/rea-dmp-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_9f88e8e0d4700c28fe7bb23f55d5b17873147f68449033cd86b2cfb5721e52a4",
+      "binary": "libWorkModeDmp.so",
+      "binary_sha256": "7ba8df791f14595757da7c749c56c093847c730974c763f87b37e74d2869f518",
+      "ghidra_address": "0x104f00",
+      "elf_virtual_address": "0x4f00",
+      "name": "dji::DmpWorkMode::start()",
+      "bundle": "work/n3/firmware-0600/rea-dmp-player-evidence.json"
+    },
+    {
+      "evidence_id": "ev_4dd806d0270833a7dc6a1fa177b910649afa5aee2495bf26bb1c8610e308adb6",
+      "binary": "dji_media_server",
+      "binary_sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "ghidra_address": "0x11d790",
+      "elf_virtual_address": "0x1d790",
+      "name": "dji::WorkModeManager::handleMessageByWorkMode(dji::MediaServiceMessage&)",
+      "bundle": "work/n3/firmware-0600/rea-workmode-gate-evidence.json"
+    },
+    {
+      "evidence_id": "ev_9092a3eaa44df3e0b4e9502e4b678c73a1db050a8173505317e90c58b01a3e1e",
+      "binary": "libMediaServerCommon.so",
+      "binary_sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+      "ghidra_address": "0x13b1e0",
+      "elf_virtual_address": "0x3b1e0",
+      "name": "dji::MediaServiceConfig::supportDmp()",
+      "bundle": "work/n3/firmware-0600/rea-dmp-flag-evidence.json"
+    },
+    {
+      "evidence_id": "ev_0ff6d42306d75eefa9c35bce7d5f6f6dd4f1d68e74aef7e6894ecbd9c5362641",
+      "binary": "libWorkModeRemotePlayback.so",
+      "binary_sha256": "3223109dec93766bd74dd97ee1c577c501590fc32202750f8aca67e55a5abd4f",
+      "ghidra_address": "0x111920",
+      "elf_virtual_address": "0x11920",
+      "name": "dji::TaskMessage<dji::RemotePlaybackWorkMode::start()::$_0>::run()",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-remote-playback-evidence.json"
+    },
+    {
+      "evidence_id": "ev_5787a77a895d5f917703528d41301fcc48c38afbe5014f9bd7cfaae36c5c2e25",
+      "binary": "libWorkModeRemotePlayback.so",
+      "binary_sha256": "3223109dec93766bd74dd97ee1c577c501590fc32202750f8aca67e55a5abd4f",
+      "ghidra_address": "0x110f90",
+      "elf_virtual_address": "0x10f90",
+      "name": "dji::RemotePlaybackWorkMode::RemotePlaybackWorkMode(std::shared_ptr<dji::MsPublicResource>&)",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-remote-playback-evidence.json"
+    },
+    {
+      "evidence_id": "ev_c1a7bc29c52c1fc60ce2c2ef7e26e530a8b960e24e05fc6b89fff0ef5ef63951",
+      "binary": "libWorkModeRemotePlayback.so",
+      "binary_sha256": "3223109dec93766bd74dd97ee1c577c501590fc32202750f8aca67e55a5abd4f",
+      "ghidra_address": "0x1116e0",
+      "elf_virtual_address": "0x116e0",
+      "name": "dji::RemotePlaybackWorkMode::_processMessage(dji::MediaServiceMessage&)",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-remote-playback-evidence.json"
+    },
+    {
+      "evidence_id": "ev_d3890b271709ea2aecbd7b96b9bd0b6aeecdfeed442389aeb4ab936c0ffa3909",
+      "binary": "libWorkModeRemotePlayback.so",
+      "binary_sha256": "3223109dec93766bd74dd97ee1c577c501590fc32202750f8aca67e55a5abd4f",
+      "ghidra_address": "0x111f30",
+      "elf_virtual_address": "0x11f30",
+      "name": "dji::LiveviewObjectMainStream::LiveviewObjectMainStream(std::shared_ptr<dji::MsPublicResource>&,",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-remote-playback-evidence.json"
+    },
+    {
+      "evidence_id": "ev_367dbbd0dc481117d74a11a8881fdeacdd4c14d849f533bfe0e95849597536c3",
+      "binary": "libOmxWlVdecSource.so",
+      "binary_sha256": "736b8788b554bbc82c8d6957048e0ec7aa8f3de17ff0551d84ee96c587e4846c",
+      "ghidra_address": "0x10cec0",
+      "elf_virtual_address": "0xcec0",
+      "name": "dji::WlVdecSource::init()",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-wlvdec-source-evidence.json"
+    },
+    {
+      "evidence_id": "ev_6e2bb73afa6358bc37eafd630367a601e1640ec70178f3594dc98e50203c00f5",
+      "binary": "libOmxWlVdecSource.so",
+      "binary_sha256": "736b8788b554bbc82c8d6957048e0ec7aa8f3de17ff0551d84ee96c587e4846c",
+      "ghidra_address": "0x109d50",
+      "elf_virtual_address": "0x9d50",
+      "name": "dji::WlVdecSource::setParameter(OMX_INDEXTYPE, void*)",
+      "bundle": "work/n3/firmware-comparison/01.00.0900/rea-wlvdec-source-evidence.json"
+    }
+  ],
+  "evidence_bundles": [
+    {
+      "path": "work/n3/firmware-0600/rea-local-player-entry-evidence.json",
+      "sha256": "fc4b51e0d6c414cb2068ff78f73838b5c293d7cdc320f625f0952a4e789f3731",
+      "records": 5
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-network-player-evidence.json",
+      "sha256": "cee9c4b1c77cc7627bebecea1a2d668ec28a9e2b4b2cd1a134bbfc86bcd868e4",
+      "records": 6
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-ui-player-evidence.json",
+      "sha256": "6dceaf61c29ab476b82d9464ea3435f321894c5c02e2ed9aa2606ae25cabf097",
+      "records": 8
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-glasses-player-evidence.json",
+      "sha256": "1061c41d552b73b6d549cf8f64efda9310d5ac2e3ecd8285bf72fdb847b7faca",
+      "records": 4
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-dmp-player-evidence.json",
+      "sha256": "2d46378cb506477ef58f33927c4ca87ab5a191a5cb3767f6d965a5628b31ec0c",
+      "records": 3
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-workmode-gate-evidence.json",
+      "sha256": "c88aeb80ecef1a40426a17626b9d645f092eb7765cee2629d267d99090ee954a",
+      "records": 3
+    },
+    {
+      "path": "work/n3/firmware-0600/rea-dmp-flag-evidence.json",
+      "sha256": "cc2e04f300e2e6ea581e70f2ca168a1d72dc8adcd679a4a5310328d296d9485a",
+      "records": 2
+    },
+    {
+      "path": "work/n3/firmware-comparison/01.00.0900/rea-remote-playback-evidence.json",
+      "sha256": "711608c027003fb706967d3238257f5c93e1e239caa5ba63b1230c8c19b16529",
+      "records": 6
+    },
+    {
+      "path": "work/n3/firmware-comparison/01.00.0900/rea-wlvdec-source-evidence.json",
+      "sha256": "1ec85331b94ec71905dac667e179434473b5adc5e991b56a8f95a2350d0ac6fc",
+      "records": 2
+    }
+  ],
+  "prior_evidence_file": "n3-firmware-0600-evidence.json",
+  "prior_evidence_reused": [
+    "ev_5980a191eccf5be915c38051b6b3c2aa1119eb5bf857d20e67a14715ffb0aef4",
+    "ev_5bcc4dedbfb17b1804b8840dafb19de057510d3d6d13008d5df112b9d5bd1677"
+  ],
+  "limitations": [
+    "Static analysis does not establish live reachability or successful playback.",
+    "Public mirrors are not manufacturer-authenticated; no firmware was flashed or read from the device.",
+    "Firmware comparison covers selected paths in 0600, 0900 and 1000, not all releases or handlers.",
+    "No native binaries or upstream root tools were executed.",
+    "Ghidra load base is 0x100000; provider was Ghidra 12.1.4.",
+    "All opened REA sessions were exported and closed."
+  ]
+}

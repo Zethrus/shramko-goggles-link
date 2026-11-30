@@ -177,6 +177,9 @@ other destinations, repeated probing, or video transmission.
    parser, a disabled simulator mode, and a stub media implementation. The examined player path
    did not establish a replacement USB input. This is evidence against simply reusing the Goggles 2
    simulator route on the inspected build; it is not a verdict on every undocumented stock route.
+   The [approved offline follow-up](N3_STOCK_FOLLOWUP.md) traced the network-player/DLNA lead and
+   compared 0900/1000 archives without finding a qualifying stock input. A separate
+   [root-risk review](N3_ROOT_RISKS.md) does not authorize rooting or receiver installation.
 2. A simulator or video experiment needs specific receiver evidence and a separately reviewed
    procedure. If no candidate is established, stop the port as unproven under the stock-only
    constraint; do not infer hardware impossibility or substitute a rooted solution.

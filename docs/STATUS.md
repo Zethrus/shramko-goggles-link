@@ -6,8 +6,11 @@ replies, released the interface cleanly, and preserved the cached USB state. The
 that the normal goggles interface was still visible. No simulator/video or privileged command was sent.
 Offline analysis of a public 0600 archive found a retained simulator stream parser, but disabled
 simulator support and a stub media implementation. The media-player investigation did not establish
-another stock USB input. See [N3_FIRMWARE_0600.md](N3_FIRMWARE_0600.md) for evidence and limits;
-no additional live experiment or N3 streaming backend is justified by these findings.
+another stock USB input. A [second offline pass](N3_STOCK_FOLLOWUP.md) traced real network-player
+code and a disabled DLNA mode, and compared 0900/1000 archives; neither lead established a usable
+stock receiver. The [root-risk review](N3_ROOT_RISKS.md) also found the published loader's fixed
+addresses outside the 0600 UI library's loadable segments. No additional live experiment,
+firmware change, or N3 streaming backend is justified by these findings.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

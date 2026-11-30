@@ -1,6 +1,8 @@
 # Goggles N3: offline analysis of the 0600 firmware archive
 
 Research date: 2026-11-30. **No complete stock PC-video input path was established.**
+The [subsequent bounded follow-up](N3_STOCK_FOLLOWUP.md) traces the network player and disabled
+DLNA mode, compares 0900/1000 archives, and still finds no qualifying stock USB input.
 The Goggles 2 simulator protocol has a real parser in this archive, but its associated media
 work mode is disabled and its implementation library is a stub. That is stronger evidence
 than an unsuccessful USB write, and does not justify a forced simulator/video experiment.
