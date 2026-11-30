@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-11-30",
-  "scope": "Owner-authorized cached USB/network reads and passive capture; subsequent offline firmware analysis only.",
+  "scope": "Owner-authorized cached USB/network reads and passive capture; offline firmware tracing; one separately approved live ARP check.",
   "live_observations": {
     "firmware_version_owner_reported": "01.00.06.00",
     "usb_vid_pid": "2ca3:0020",
@@ -51,7 +51,8 @@
       "MAC-derived interface name",
       "MAC address",
       "device serial suffix"
-    ]
+    ],
+    "phase": "Earlier passive observation only; the separately approved active result is under arp_experiment."
   },
   "offline_archive": {
     "provenance_document": "N3_FIRMWARE_0600.md",
@@ -118,7 +119,7 @@
     },
     "configured_rndis0_ipv4": "192.168.60.2",
     "runtime_override_property": "dji.sys.ip",
-    "address_verified_live": false,
+    "address_verified_live": true,
     "analysis_load_base": "0x100000",
     "function_references": [
       {
@@ -169,7 +170,8 @@
       "sha256": "a818ad12e83b5421df78452b5628c1e82f8b2e20e0bf37cc956a001d20144143",
       "records": 21,
       "published": false
-    }
+    },
+    "live_verification_scope": "Matching ARP reply at the configured candidate address on the N3 USB link; no IP application traffic or internal runtime property read."
   },
   "proposed_active_check": {
     "protocol": "Ethernet ARP probe",
@@ -185,13 +187,65 @@
     "scan_ports": false,
     "enable_adb": false,
     "send_video": false,
-    "approved": false,
-    "executed": false
+    "approved": true,
+    "executed": true,
+    "status": "completed_once"
   },
   "limitations": [
-    "Passive silence does not establish absent services or a closed network stack.",
-    "The capture exceeded the requested timeout and exact capture-start timing was not retained.",
-    "The firmware archive is not an installed-device dump; runtime property overrides and successful startup were not observed.",
-    "No IP reachability, listening service, external player-control entry, or live video has been verified."
-  ]
+    "The earlier passive capture exceeded its requested timeout and exact capture-start timing was not retained; the later ARP tool closed its own socket normally.",
+    "The archive is not an installed-device dump; runtime property overrides and the exact startup path were not read from the goggles.",
+    "An ARP reply establishes an answering peer for the address on the USB link; proxy ARP can affect ownership. No IP application traffic or listening service was tested.",
+    "No stock external player-control entry or live PC video has been verified."
+  ],
+  "arp_experiment": {
+    "utc": "2026-11-30T20:32:15.789400+00:00",
+    "owner_confirmed_powered_on_normal_ui_before_run": true,
+    "charging_mode_arp_requests_sent": 0,
+    "target_ipv4": "192.168.60.2",
+    "result": "reachable",
+    "request_attempts": 1,
+    "request_ethernet_bytes": 60,
+    "request_sha256": "5ad731bc5bbf209548306f79364e8d528eea911c4c75d395bc7c8ac33862196e",
+    "received_frames": 1,
+    "reply_ethernet_bytes": 42,
+    "reply_sha256": "8d6f92bd860892bbf174bd1020029f999f3d0f3423ed57a7bcab8d39143052cd",
+    "reply_fields": {
+      "ethernet_type": "0x0806",
+      "arp_hardware_type": 1,
+      "arp_protocol_type": "0x0800",
+      "arp_hardware_length": 6,
+      "arp_protocol_length": 4,
+      "arp_opcode": 2,
+      "sender_ipv4": "192.168.60.2",
+      "target_ipv4": "0.0.0.0",
+      "ethernet_and_arp_sender_macs_match": true,
+      "target_mac_matches_selected_host_interface": true,
+      "incoming_on_pinned_interface": true
+    },
+    "transfer_elapsed_ms": 2.334,
+    "total_elapsed_ms": 18.093,
+    "timing_scope": "Host tool execution with socket setup/cache reads; not video latency or isolated network RTT.",
+    "socket_closed": true,
+    "cleanup_errors": [],
+    "cached_usb_network_identity_matches": true,
+    "host_addresses_routes_neighbors_unchanged": true,
+    "kernel_interface_counter_delta": {
+      "rx_packets": 1,
+      "tx_packets": 1,
+      "rx_bytes": 28,
+      "tx_bytes": 104,
+      "rx_errors": 0,
+      "tx_errors": 0
+    },
+    "counter_byte_semantics": "Driver-reported values; not equated with captured Ethernet frame sizes.",
+    "tool_path": "scripts/probe_n3_arp.py",
+    "tool_sha256": "e1e25c00878f208971793b2b4c80fc76e5f33c41547f9e7393b898914e1cf0c2",
+    "private_report_sha256": "75a7cf88e8329ca52ee51077f2864869886df6a1d7968371c399f5464a0303a8",
+    "private_artifacts_published": false,
+    "new_offline_tests_passed": 16,
+    "repository_unit_tests_passed": 64,
+    "duml_self_check_passed": true,
+    "ip_application_traffic_sent": false,
+    "video_input_proven": false
+  }
 }

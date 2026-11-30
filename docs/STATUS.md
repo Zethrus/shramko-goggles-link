@@ -13,8 +13,9 @@ addresses outside the 0600 UI library's loadable segments. No simulator/video ex
 firmware change, or N3 streaming backend is justified by these findings.
 A later [passive USB network check](N3_USB_NETWORK.md) found a link but no traffic or
 Ubuntu-side IP configuration. Offline code tracing recovered `192.168.60.2` as the stock
-RNDIS address; a bounded address-resolution check is proposed, with approval still pending.
-The address has not been verified live and no network video service has been established.
+RNDIS address. The approved address-resolution check received a matching reply to its first
+request and stopped, with the socket closed and cached USB/host network configuration
+unchanged. No IP application traffic, network video service, or playback is established.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

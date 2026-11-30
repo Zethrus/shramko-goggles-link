@@ -15,8 +15,10 @@ the media-player lead, and remaining limits. No further USB request was sent in 
 
 A later [passive network check](N3_USB_NETWORK.md) observed a linked USB network interface
 with no IP configured on Ubuntu and no traffic. Offline tracing then recovered the stock
-`rndis0` address `192.168.60.2` and its setup path. A bounded ARP check is proposed but has
-not been approved or executed; no reachable IP service or video receiver is established.
+`rndis0` address `192.168.60.2` and its setup path. The owner then approved one bounded ARP
+check: the first request received a matching reply and the socket closed without further
+requests. Host network configuration and cached USB identity matched afterward. This proves
+address resolution on the USB link; no IP application service or video receiver is established.
 
 ## What is implemented
 
@@ -26,6 +28,10 @@ not been approved or executed; no reachable IP service or video receiver is esta
 - `scripts/probe_n3_identity.py` prints that plan by default. Explicit `--execute` enables the
   bounded heartbeat/identity exchange; a new local report path is required. It uses the existing
   system libusb through ctypes, with no new Python packages, driver changes, or elevated access.
+- `scripts/probe_n3_arp.py` defaults to an offline plan. Explicit `--execute --output <new-file>`
+  performs the fixed-address ARP check with at most three requests and a five-second transfer
+  deadline. It uses a host raw socket and requires host administrator permission, without
+  changing host IP configuration or goggles settings. No video or port probe follows a reply.
 - Model checks protect the launcher's stock and existing-ADB paths, the lower-level USB
   enable operation, the elevated driver-binding entry point, and direct receiver deployment.
   They require explicit Goggles 3 evidence. Generic DJI names, `e3t` alone, a `dji_glasses`
@@ -210,7 +216,8 @@ self-check and AST parsing of all 19 Python files. A further regression test now
 reviewed live replies, bringing the suite to 48 tests. The seven existing waiting simulations
 passed with a fake clock and USB inventory in the previous phase. Live N3 work comprises
 cached descriptor/network reads, the single approved heartbeat/identity experiment, and
-the subsequent passive network observation documented above.
+the subsequent passive network observation and single approved ARP experiment documented
+above. The ARP addition passed 16 new tests, bringing the repository suite to 64 passing tests.
 Neither Windows streaming nor live Goggles 3 regression has been run. The pre-existing sender
 loopback harness has a stale argument Namespace (missing `encoder`) and remains a separate
 repair before streaming work; this phase does not claim a passing FFmpeg end-to-end test.

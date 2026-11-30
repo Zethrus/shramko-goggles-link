@@ -1,10 +1,13 @@
 # Goggles N3: passive USB networking and a fixed-address lead
 
 Investigated 2026-11-30 on the owner's N3, firmware reported as `01.00.06.00`.
-**No live PC video, reachable IP address, or network listener has been established.**
-The completed passive check found a working USB network link but no traffic. Subsequent
-offline analysis recovered a specific stock address: **`192.168.60.2` on `rndis0`**.
-This supports a narrowly targeted reachability experiment, not a streaming claim.
+**A peer on the stock N3 USB link answered ARP for `192.168.60.2`.** The approved check
+succeeded on its first request and stopped immediately. No IP application traffic, listening
+service, player-control command, or live PC video has been demonstrated.
+
+The earlier passive check found a working USB network link but no traffic. Offline analysis
+then recovered `192.168.60.2` as the stock `rndis0` address. The subsequent active result
+below verifies address resolution on the live link without modifying the goggles.
 
 ## Completed live check
 
@@ -76,7 +79,9 @@ No extracted script or firmware executable was run.
 
 Addresses include Ghidra's `0x100000` load base. The function evidence establishes more
 than a disconnected IP-address string, but the actual live property, interface state,
-firewall rules, and successful execution of this path remain unobserved.
+firewall rules, and successful execution of this exact internal path remain unobserved.
+The subsequent ARP response confirms an answering peer at the candidate address, without
+revealing the runtime property or proving how the address was configured.
 
 `product_config.sh` sets `dji.network_service` to 0 during normal boot. This does **not**
 by itself disable the separate `dji_sys` RNDIS setup traced above. The script also enables
@@ -84,7 +89,52 @@ by itself disable the separate `dji_sys` RNDIS setup traced above. The script al
 a reachable TCP FTP server or a video-control service. No port scan is justified from
 these names alone.
 
-## Proposed next experiment — not executed or approved
+## Approved ARP experiment — completed once
+
+The owner approved the procedure below. Before running it, the owner clarified that the
+enumerated goggles were only charging. **No ARP request was sent in charging mode.** The
+owner then powered on the goggles and confirmed the normal interface was visible. Fresh
+cached inventory identified the new USB instance and its network interface before execution.
+
+The run started at **2026-11-30 20:32:15.789400 UTC**:
+
+- One 60-byte Ethernet ARP request was sent for `192.168.60.2`, with sender IP `0.0.0.0`.
+- One 42-byte Ethernet frame was received: ARP reply opcode 2, sender IP `192.168.60.2`,
+  and target IP `0.0.0.0`. Ethernet and ARP source MACs agreed; the target MAC matched
+  the selected host interface. The reply arrived on that bound interface.
+- The first matching reply stopped the exchange. No second request or follow-up command
+  was sent. The transfer phase, including socket setup, took 2.334 ms; the full tool run,
+  including cached preflight and postflight, took 18.093 ms. **Neither is video latency.**
+- The socket closed without error. Cached USB/network identity matched afterward. Host
+  addresses, routes, and neighbors were unchanged; the host interface still had no IP address.
+- Kernel interface counters increased by one transmitted and one received packet, with no
+  error increments. The driver-reported byte deltas were 104 TX / 28 RX; these differ from
+  the raw Ethernet frame lengths and are not used to infer throughput or extra packets.
+
+The source and private report hashes, reply fields, and validation results are retained in
+[the public metadata index](n3-usb-network-evidence.json). Full reports and MAC addresses
+remain under ignored `work/n3/arp-001/`. The raw-socket permission check used an unbound,
+protocol-zero socket and sent/received nothing. No tcpdump process or external timeout
+wrapper was used for this experiment.
+
+### Tool and offline validation
+
+[`scripts/probe_n3_arp.py`](../scripts/probe_n3_arp.py) uses Python's standard library and
+the existing exact N3 descriptor guard. Its default prints the fixed plan without USB,
+network inventory, or socket access. Execution requires both `--execute` and a new
+`--output` file; existing evidence is never overwritten. It opens a nonblocking packet
+socket with receiving disabled, then binds only the selected interface and ARP EtherType.
+It does not enable promiscuous mode or alter interface configuration. This follows the
+[Linux packet-socket interface](https://man7.org/linux/man-pages/man7/packet.7.html) and
+[Python socket address/API conventions](https://docs.python.org/3/library/socket.html).
+
+Before the live run, 16 new tests passed with fake sockets, cached fixtures, and fake time.
+They cover the fixed wire format, wrong/malformed replies, interface changes, deadline and
+rate limits, receive budgets, failed/partial sends, cleanup, default nonexecution, and report
+preservation. All **64 repository unit tests** and the existing DUML self-check passed.
+No Windows video or live Goggles 3 regression is claimed by these checks.
+
+### Approved bounds
 
 Question: does the connected stock N3 answer address resolution for `192.168.60.2`?
 
@@ -103,7 +153,7 @@ Question: does the connected stock N3 answer address resolution for `192.168.60.
   expected lengths, opcode 2, sender IP `192.168.60.2`, consistent nonzero unicast sender
   MAC fields, and target fields matching the request's sender. Ignore outgoing copies.
 - Use a bounded host socket operation; do not reuse the failed external timeout wrapper.
-  Build and validate the packet/parser and cleanup path offline before an approved run.
+  Validate the packet/parser and cleanup path offline before an approved run.
   Host administrator access is needed for the raw network socket, not goggles root.
 - Do not assign a host IP, start DHCP, scan ports, contact ADB, send a proprietary command,
   switch modes, or transmit video as part of this check. No automatic follow-up requests.
@@ -113,5 +163,8 @@ ARP or routing can affect ownership, so it is not proof of a local video listene
 remains inconclusive. Any application-level test still needs a specific identified stock
 service, a reviewed request, and separate authorization.
 
-The owner's current approval covered the passive observation. This proposed active
-request needs approval before transmission. The goggles can remain powered off meanwhile.
+The one approved run is complete; it does not authorize repeat probing or application-level
+requests. The next useful work is offline identification of a stock service and its command
+format, then a separately reviewed read-only test if the evidence supports one. The working
+ARP path does not bypass the previously established simulator/DLNA activation obstacles.
+The goggles can remain powered off during that research.
