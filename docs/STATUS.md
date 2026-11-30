@@ -31,6 +31,9 @@ A subsequent [stage-4 prerequisite check](N3_STAGE4_GATE.md) found the optional
 liveview command controller disabled by the inspected configuration. Remaining
 data-share and local-player candidates did not establish PC input; stages 4–6
 remain technically blocked despite permission to continue within the existing scope.
+A [continuation plan](N3_CONTINUATION_PLAN.md) now scopes the host-command angle
+and its stop conditions. This is a proposed offline investigation, with no new
+device operation or streaming result.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

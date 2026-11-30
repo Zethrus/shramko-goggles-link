@@ -36,6 +36,11 @@ The [remaining-stage prerequisite check](N3_STAGE4_GATE.md) also found no
 qualifying control operation. It identified an optional liveview-controller
 startup gate and additional state-changing handlers; no device test followed.
 
+The [continuation plan](N3_CONTINUATION_PLAN.md) proposes a bounded examination
+of DJI companion-software commands and remaining firmware handlers. Its outcome
+must justify a specific stock test or close that research pass; stages 4–6 remain
+conditional. No additional powered-on session is needed to perform the offline work.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.
