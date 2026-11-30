@@ -13,6 +13,11 @@ is a stub. No complete stock input path or justified new device experiment was e
 See [the firmware investigation](N3_FIRMWARE_0600.md) for provenance, function-level evidence,
 the media-player lead, and remaining limits. No further USB request was sent in that phase.
 
+A later [passive network check](N3_USB_NETWORK.md) observed a linked USB network interface
+with no IP configured on Ubuntu and no traffic. Offline tracing then recovered the stock
+`rndis0` address `192.168.60.2` and its setup path. A bounded ARP check is proposed but has
+not been approved or executed; no reachable IP service or video receiver is established.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.
@@ -203,8 +208,9 @@ descriptors, redaction, ambiguous selection, blocked modification calls, exact i
 and the supported Goggles 3 branch. Before the live run, 47 tests passed, along with the DUML
 self-check and AST parsing of all 19 Python files. A further regression test now replays the
 reviewed live replies, bringing the suite to 48 tests. The seven existing waiting simulations
-passed with a fake clock and USB inventory in the previous phase. The real N3 has been used
-only for cached descriptor reads and the single approved heartbeat/identity experiment.
+passed with a fake clock and USB inventory in the previous phase. Live N3 work comprises
+cached descriptor/network reads, the single approved heartbeat/identity experiment, and
+the subsequent passive network observation documented above.
 Neither Windows streaming nor live Goggles 3 regression has been run. The pre-existing sender
 loopback harness has a stale argument Namespace (missing `encoder`) and remains a separate
 repair before streaming work; this phase does not claim a passing FFmpeg end-to-end test.

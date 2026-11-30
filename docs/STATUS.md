@@ -9,8 +9,12 @@ simulator support and a stub media implementation. The media-player investigatio
 another stock USB input. A [second offline pass](N3_STOCK_FOLLOWUP.md) traced real network-player
 code and a disabled DLNA mode, and compared 0900/1000 archives; neither lead established a usable
 stock receiver. The [root-risk review](N3_ROOT_RISKS.md) also found the published loader's fixed
-addresses outside the 0600 UI library's loadable segments. No additional live experiment,
+addresses outside the 0600 UI library's loadable segments. No simulator/video experiment,
 firmware change, or N3 streaming backend is justified by these findings.
+A later [passive USB network check](N3_USB_NETWORK.md) found a link but no traffic or
+Ubuntu-side IP configuration. Offline code tracing recovered `192.168.60.2` as the stock
+RNDIS address; a bounded address-resolution check is proposed, with approval still pending.
+The address has not been verified live and no network video service has been established.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

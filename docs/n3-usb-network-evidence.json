@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "scope": "Owner-authorized cached USB/network reads and passive capture; subsequent offline firmware analysis only.",
+  "live_observations": {
+    "firmware_version_owner_reported": "01.00.06.00",
+    "usb_vid_pid": "2ca3:0020",
+    "descriptor_sha256": "467f73edfc4665762ab3c3633aff7cd25a03483d3ae7d340e4a51098147f9ee0",
+    "usb_cache_before_after_equal": true,
+    "rndis_usb_control_interface": 0,
+    "host_link_flags": [
+      "BROADCAST",
+      "MULTICAST",
+      "UP",
+      "LOWER_UP"
+    ],
+    "host_carrier": 1,
+    "host_operstate": "UNKNOWN",
+    "host_ip_addresses": [],
+    "host_routes": [],
+    "host_neighbor_entries": [],
+    "networkmanager_state": "disconnected, managed, no active connection profile",
+    "first_network_snapshot_utc": "2026-11-30T20:06:48.975658+00:00",
+    "final_counter_snapshot_utc": "2026-11-30T20:10:18.614252+00:00",
+    "initial_and_final_counters": {
+      "rx_packets": 0,
+      "tx_packets": 0,
+      "rx_bytes": 0,
+      "tx_bytes": 0,
+      "rx_errors": 0,
+      "tx_errors": 0
+    },
+    "capture": {
+      "direction": "incoming only",
+      "promiscuous": false,
+      "snapshot_bytes": 2048,
+      "packet_cap": 256,
+      "requested_timeout_seconds": 45,
+      "requested_timeout_enforced": false,
+      "cleanup": "AppArmor blocked normal stop signals; verified capture stopped using a process-specific unconfined helper; no policy changes; no tcpdump remained.",
+      "file_flushed_utc": "2026-11-30T20:10:34.458078+00:00",
+      "file_bytes": 24,
+      "file_sha256": "f1441b85fe04ab68e3289830f04fb50f90115582f55904b1258d287b10ff3e61",
+      "records": 0,
+      "valid_pcap_header": true,
+      "final_tcpdump_packet_and_drop_statistics_available": false
+    },
+    "active_test_packets_sent": 0,
+    "device_settings_or_software_modified": false,
+    "redactions": [
+      "MAC-derived interface name",
+      "MAC address",
+      "device serial suffix"
+    ]
+  },
+  "offline_archive": {
+    "provenance_document": "N3_FIRMWARE_0600.md",
+    "archive_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "system_image_sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+    "manufacturer_signatures_authenticated": false,
+    "installed_device_dump": false,
+    "selected_artifacts": [
+      {
+        "bytes": 6984,
+        "sha256": "e4bc5d5e26cebd820f87778a85c72255cd0227474b7aea2c2275637d80788c06",
+        "device_path": "/system/etc/init/init.e3t.usb.rc"
+      },
+      {
+        "bytes": 1830,
+        "sha256": "27a78ffe3a4d7e9ef6c6327fd1f3467d00594dd5a1f04e09a5c97bb626e9eee0",
+        "device_path": "/system/etc/init/init.e3t.rc"
+      },
+      {
+        "bytes": 277,
+        "sha256": "6bfb1a6f22bb8219b69e48e06cce858487faf6dc981d4368a5db658c56847ff2",
+        "device_path": "/system/etc/init/netd.rc"
+      },
+      {
+        "bytes": 195,
+        "sha256": "98e13b2123ba55deed4dc65c634f1b985240cfd15592f0891f6059972d7cad07",
+        "device_path": "/system/etc/init/dji_ftpd.rc"
+      },
+      {
+        "bytes": 196,
+        "sha256": "f29b665b6c7bb1246ddeea31b7544421b254a0fa02764a82f96acc758dd5408c",
+        "device_path": "/system/etc/init/dji_system.rc"
+      },
+      {
+        "bytes": 837,
+        "sha256": "94a755bbaabe8a49d96cab08aa884dcb9efbe42d67cde508fd191fba99df4164",
+        "device_path": "/system/bin/start_dji_system.sh"
+      },
+      {
+        "bytes": 423240,
+        "sha256": "b7d46135cf324d089fbed0d6c8f6080a856e35cfa8804fa1d18908e48f9987e8",
+        "device_path": "/system/bin/dji_network"
+      },
+      {
+        "bytes": 8937,
+        "sha256": "5817aa3f526dcadd2560f1da992e7e2f834db0f6e5ae83e1249a9f2508a6eabf",
+        "device_path": "/system/bin/dji_e3t_platform_config.sh"
+      },
+      {
+        "bytes": 8941,
+        "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5",
+        "device_path": "/system/bin/product_config.sh"
+      },
+      {
+        "bytes": 399,
+        "sha256": "4838b1c825fda2f5db1564384aba1f2b9979f7215c5355a42e6d93472e148217",
+        "device_path": "/system/etc/device_table.json"
+      }
+    ],
+    "binary": {
+      "device_path": "/system/bin/dji_sys",
+      "bytes": 1729712,
+      "sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe"
+    },
+    "configured_rndis0_ipv4": "192.168.60.2",
+    "runtime_override_property": "dji.sys.ip",
+    "address_verified_live": false,
+    "analysis_load_base": "0x100000",
+    "function_references": [
+      {
+        "name": "sys_load_config_from_json",
+        "analysis_address": "0x179720",
+        "elf_relative_address": "0x79720",
+        "evidence_id": "ev_787878926673e342a3925ae36bf0aa8d4438a38a66c73e4fbdd2f3a0d6c5f95b"
+      },
+      {
+        "name": "sys_set_interface_ip",
+        "analysis_address": "0x186cd0",
+        "elf_relative_address": "0x86cd0",
+        "evidence_id": "ev_68354f077cc644b740d714a9ec65225cdb1a10b774b2f4fdee4cb132ef10b63f"
+      },
+      {
+        "name": "sys_device_set_ip_for_general_net",
+        "analysis_address": "0x193080",
+        "elf_relative_address": "0x93080",
+        "evidence_id": "ev_d68fdcc9f10a63fb25d811fbccf6838d78a860945c4747f7771438e17ed58d55"
+      },
+      {
+        "name": "device_sm_net_connect",
+        "analysis_address": "0x195930",
+        "elf_relative_address": "0x95930",
+        "evidence_id": "ev_741e9a364d7a75426f6718e565028c094c83915bb19f6991948f11a6ff67a74e"
+      },
+      {
+        "name": "sys_device_read_rndis_ipconfig",
+        "analysis_address": "0x199260",
+        "elf_relative_address": "0x99260",
+        "evidence_id": "ev_92873a66f933380735fda0d57efe4dcca216933388cd6217cc1f21a0c75bf0e3"
+      },
+      {
+        "name": "sys_uevent_init",
+        "analysis_address": "0x1add90",
+        "elf_relative_address": "0xadd90",
+        "evidence_id": "ev_2ed9ee63747d780911d427c3d194a95934058205576e186e271bcb3dd1a5b64b"
+      },
+      {
+        "name": "sys_uevent_listen_task_entry",
+        "analysis_address": "0x1ae6c0",
+        "elf_relative_address": "0xae6c0",
+        "evidence_id": "ev_406e0eb8a6b33fd6eca493dc2e149403dd9e5a8becd3e1fd2022f1f50c6e1656"
+      }
+    ],
+    "retained_evidence_bundle": {
+      "file": "rea-rndis-evidence.json",
+      "sha256": "a818ad12e83b5421df78452b5628c1e82f8b2e20e0bf37cc956a001d20144143",
+      "records": 21,
+      "published": false
+    }
+  },
+  "proposed_active_check": {
+    "protocol": "Ethernet ARP probe",
+    "target_ipv4": "192.168.60.2",
+    "sender_ipv4": "0.0.0.0",
+    "max_outgoing_frames": 3,
+    "minimum_interval_seconds": 1,
+    "transfer_deadline_seconds": 5,
+    "max_received_frames": 64,
+    "max_received_bytes": 65536,
+    "stop_on_first_valid_reply": true,
+    "assign_host_address": false,
+    "scan_ports": false,
+    "enable_adb": false,
+    "send_video": false,
+    "approved": false,
+    "executed": false
+  },
+  "limitations": [
+    "Passive silence does not establish absent services or a closed network stack.",
+    "The capture exceeded the requested timeout and exact capture-start timing was not retained.",
+    "The firmware archive is not an installed-device dump; runtime property overrides and successful startup were not observed.",
+    "No IP reachability, listening service, external player-control entry, or live video has been verified."
+  ]
+}
