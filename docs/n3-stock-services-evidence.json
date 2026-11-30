@@ -1,0 +1,987 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "report": "N3_STOCK_SERVICES.md",
+  "scope": {
+    "approved_stages": [
+      1,
+      2,
+      3
+    ],
+    "activity": "Offline stock service mapping and player-control tracing; diagnostic only if justified.",
+    "outcome": "No sufficiently understood, useful service experiment; stage 3 negative-evidence branch.",
+    "device_access": false,
+    "device_packets_sent": 0,
+    "host_adapter_reconfiguration": false,
+    "goggles_modification": false,
+    "extracted_code_executed": false,
+    "diagnostic_added": false,
+    "video_input_proven": false,
+    "unmodified_route_impossibility_proven": false
+  },
+  "provenance": {
+    "document": "N3_FIRMWARE_0600.md",
+    "owner_reported_firmware": "01.00.06.00",
+    "archive_release_label": "01.00.0600",
+    "system_image_bytes": 654311424,
+    "system_image_sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+    "installed_device_dump": false,
+    "manufacturer_signatures_authenticated": false,
+    "extraction": "debugfs read-only extraction; no -w; no image writes.",
+    "analysis_provider": "Ghidra 12.1.4 through REA 6.8.0",
+    "analysis_load_base": "0x100000",
+    "raw_bundle_root": "work/n3/firmware-0600/",
+    "raw_bundles_published": false,
+    "all_native_sessions_closed": true
+  },
+  "coverage": {
+    "new_bundles": 9,
+    "new_records": 62,
+    "new_function_decompilations": 41,
+    "dji_sys_direct_socket_callers_resolved": 6,
+    "dji_sys_direct_socket_functions_newly_decompiled": 5,
+    "dji_sys_uevent_function_reused": true,
+    "media_on_event_assignments": 34,
+    "media_distinct_on_event_handlers": 32,
+    "media_selected_handler_bodies": [
+      "_on_event_USB_connect",
+      "_on_event_camera_tlv",
+      "_on_event_device_negotiate",
+      "_on_event_dm368_start_live_streaming",
+      "_on_event_report_decode_ability",
+      "_on_event_set_mode_profile"
+    ],
+    "complete_firmware_or_callback_audit": false
+  },
+  "artifacts": [
+    {
+      "device_path": "/system/bin/dji_ftpd",
+      "bytes": 48656,
+      "sha256": "45ad59ccb37adfd303242f69167c2f31e42978a09ff378b1dbbbe6a9d3de7e30",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/bin/dji_media_player",
+      "bytes": 6024,
+      "sha256": "2ec950303716e770c7dccacfa0b4754590e1b0e0482df7aa75a2eeee737bd07d",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/bin/dji_media_server",
+      "bytes": 153296,
+      "sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/bin/dji_sys",
+      "bytes": 1729712,
+      "sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/bin/product_config.sh",
+      "bytes": 8941,
+      "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/bin/start_dji_system.sh",
+      "bytes": 837,
+      "sha256": "94a755bbaabe8a49d96cab08aa884dcb9efbe42d67cde508fd191fba99df4164",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/commands.json",
+      "bytes": 15651,
+      "sha256": "09548de71c8f91f3daa37461c5dde214901ad7b00f421a5f76518a7f1933b8c0",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/dds.json",
+      "bytes": 1007,
+      "sha256": "ec32a0463e4121706bdb82174a0433b94d1259f1e7f9b2a96530c1fd83932698",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/dji.json",
+      "bytes": 207455,
+      "sha256": "cddd77546abb00c470ddb2406b7f65309dd0207d96ed7a628367b898c5ab6666",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/dji_media_service.json",
+      "bytes": 2172,
+      "sha256": "421da3d1c3787799976e0261678f070f8735acb7c4dca9497649a655bab5bfff",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/glass.json",
+      "bytes": 5818,
+      "sha256": "c025fdcb974ffac906f5f2da4ac55211e22f05702d5984615d698c3549fd094c",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/init/dji_ftpd.rc",
+      "bytes": 195,
+      "sha256": "98e13b2123ba55deed4dc65c634f1b985240cfd15592f0891f6059972d7cad07",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/init/dji_media_player.rc",
+      "bytes": 228,
+      "sha256": "013e038378d9adb07b0107f5fc361c4a331e64b50ed34331144b76d6142a7a97",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/init/dji_media_server.rc",
+      "bytes": 227,
+      "sha256": "d0a4209335fdb18769c9a49e0e28369a1db552694427376ec89e601083698ad2",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/init/dji_system.rc",
+      "bytes": 196,
+      "sha256": "f29b665b6c7bb1246ddeea31b7544421b254a0fa02764a82f96acc758dd5408c",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/etc/player_cfg.json",
+      "bytes": 3240,
+      "sha256": "4f92ac0288ee45b53f43bf1f68806f52d93b3944083e51c93dab23d511aba6ca",
+      "coverage": "Static configuration/startup review; never executed."
+    },
+    {
+      "device_path": "/system/lib64/libDjiMediaPlayerServer.so",
+      "bytes": 110064,
+      "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/lib64/libMediaServerCommon.so",
+      "bytes": 565936,
+      "sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/lib64/libOmxPlayer.so",
+      "bytes": 605432,
+      "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/lib64/libduml_dsocket.so",
+      "bytes": 13128,
+      "sha256": "9d91aef69e647a4a74a1d19e44fa372ff07cd2170cf4faca81979b24650e89c8",
+      "coverage": "ELF symbol/dependency inventory only; no function-body analysis in this pass."
+    },
+    {
+      "device_path": "/system/lib64/libduml_frwk.so",
+      "bytes": 2566752,
+      "sha256": "a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/lib64/libduml_osal.so",
+      "bytes": 87824,
+      "sha256": "82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4",
+      "coverage": "ELF symbol/dependency inventory only; no function-body analysis in this pass."
+    },
+    {
+      "device_path": "/system/lib64/libduml_rpc.so",
+      "bytes": 33096,
+      "sha256": "d275da307f7100a3565fd5c4007ec632c91c81fdcf9dc86c82ab0c528758a9f8",
+      "coverage": "ELF symbol/dependency inventory only; no function-body analysis in this pass."
+    },
+    {
+      "device_path": "/system/lib64/libmedia_player_service.so",
+      "bytes": 91408,
+      "sha256": "c37fe6e2ea145a654d6c3be2f04f5bac83353e4c9be70d32a48cab7ec2538e34",
+      "coverage": "Selected native functions or symbol inventory; see bundle references."
+    },
+    {
+      "device_path": "/system/lib64/libmediabinder.so",
+      "bytes": 144208,
+      "sha256": "9b90fcf6ae91aa7b845b0525ba68b7173db7a0d15247a2df5824b3d9a621429d",
+      "coverage": "ELF symbol/dependency inventory only; no function-body analysis in this pass."
+    }
+  ],
+  "new_evidence_bundles": [
+    {
+      "file": "stock-network/rea-dji-sys.json",
+      "sha256": "c9e3df6ca92ab9e7fb3ef4df675ad3271ac0f96a9a1dfa2bb6e0d66090e0517f",
+      "artifact": "/system/bin/dji_sys",
+      "records": 13,
+      "function_decompilations": 8,
+      "function_references": [
+        {
+          "name": "main",
+          "analysis_address": "0x182af0",
+          "elf_relative_address": "0x82af0",
+          "evidence_id": "ev_a78c26c0af1b532daff30c43b892b19b916c83311b27986ccf07c0568e3dcf14"
+        },
+        {
+          "name": "bb_hms_client_init",
+          "analysis_address": "0x18aa50",
+          "elf_relative_address": "0x8aa50",
+          "evidence_id": "ev_a570dcf47a80687730760b6ff4310d0e1ad9f8ae5c8cb90e5c26a3f19216db6a"
+        },
+        {
+          "name": "bb_hms_client_socket_listener_entry",
+          "analysis_address": "0x18aeb0",
+          "elf_relative_address": "0x8aeb0",
+          "evidence_id": "ev_437709ef3917cd495f0a999b34df05fc756662dd90e743fee710c5f34f46a845"
+        },
+        {
+          "name": "sys_command_agent_init",
+          "analysis_address": "0x1b2060",
+          "elf_relative_address": "0xb2060",
+          "evidence_id": "ev_be09d87767310e1212ddaad617edc430f58407936574f98edbc4a5631efeb4e2"
+        },
+        {
+          "name": "getifaddrs",
+          "analysis_address": "0x222700",
+          "elf_relative_address": "0x122700",
+          "evidence_id": "ev_c2331437d4644352354e112b4ae2905a34ed766d726d971ac3ee31be81d7058e"
+        },
+        {
+          "name": "ifconfig_get_ip",
+          "analysis_address": "0x223380",
+          "elf_relative_address": "0x123380",
+          "evidence_id": "ev_6c7f847f7cf46e384d82325182dd8136400105d723b86bd9ebcbb458dc2d6140"
+        },
+        {
+          "name": "route_config",
+          "analysis_address": "0x223430",
+          "elf_relative_address": "0x123430",
+          "evidence_id": "ev_e3ea3f1d4b8817a7da8b49ce1bf0eab54734d3da88ea0ea51aee70de055bd3a6"
+        },
+        {
+          "name": "listen_proc_thread",
+          "analysis_address": "0x2502f0",
+          "elf_relative_address": "0x1502f0",
+          "evidence_id": "ev_b7fb089f00dc2fc63a215dd68cc5c29390ddb01cdc4cb5251b8d2622089d5071"
+        }
+      ],
+      "other_references": [
+        {
+          "operation": "procedure_callers",
+          "procedure": "0x28dae0",
+          "evidence_id": "ev_1ecc0fb2eeccf02579d205bf45eaeae5afff06f457d27cb7e7fea6d537b308db"
+        },
+        {
+          "operation": "procedure_callers",
+          "procedure": "0x28dac0",
+          "evidence_id": "ev_970bcf1515bc3736f9979439d389aa0789c1961e5a7ed739bf9550b85fb3b1ce"
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-frwk-transports.json",
+      "sha256": "b64ca5ae72fd72bb60be90d117b81eeef3cde248011f1c498d9cf859377d1663",
+      "artifact": "/system/lib64/libduml_frwk.so",
+      "records": 12,
+      "function_decompilations": 8,
+      "function_references": [
+        {
+          "name": "adb_connect",
+          "analysis_address": "0x1d60f0",
+          "elf_relative_address": "0xd60f0",
+          "evidence_id": "ev_1d8549b992d7f8335b3cd39d0bbe2d1d91fc0505595f8dfde4acad725036744e"
+        },
+        {
+          "name": "tcp_connect",
+          "analysis_address": "0x1d75e0",
+          "elf_relative_address": "0xd75e0",
+          "evidence_id": "ev_d725e0fc6015a1b18258efd233e2d1df0a0a20da43070479e2aa89ee65669470"
+        },
+        {
+          "name": "usbsocket_create_handle",
+          "analysis_address": "0x1d8460",
+          "elf_relative_address": "0xd8460",
+          "evidence_id": "ev_f15729f25f01a9f5c155fa92e3721cf085c776bc743c36dad1c26474f9cffc65"
+        },
+        {
+          "name": "mb_adb_channel_create",
+          "analysis_address": "0x215320",
+          "elf_relative_address": "0x115320",
+          "evidence_id": "ev_18e2a92cb7c4c915d2be15160e3818b93f2fd60ed1eb79d2daf7b0b7d6ee7636"
+        },
+        {
+          "name": "mb_ip_channel_create",
+          "analysis_address": "0x219ec0",
+          "elf_relative_address": "0x119ec0",
+          "evidence_id": "ev_181f0a802ce9243d0f7892c7203cac7ce61d892c4319ed5ed1bd8cf1b565a374"
+        },
+        {
+          "name": "mb_local_channel_create",
+          "analysis_address": "0x21c2e0",
+          "elf_relative_address": "0x11c2e0",
+          "evidence_id": "ev_20c4e84055f554a0653b94f4a8437e88baaa81e8aa926e4d5b27cd425576bcaa"
+        },
+        {
+          "name": "duss_sketch_get_config_file_name",
+          "analysis_address": "0x2bfac0",
+          "elf_relative_address": "0x1bfac0",
+          "evidence_id": "ev_f1b042b36378f4b926e2c0872c5c865315699f6acca3a9c390d7cff702750cb2"
+        },
+        {
+          "name": "duss_sketch_initialize",
+          "analysis_address": "0x2bfbe0",
+          "elf_relative_address": "0x1bfbe0",
+          "evidence_id": "ev_e291b2609753822cbe0bcb83ed4da20bc5e899bc47db35e318573535250f1238"
+        }
+      ],
+      "other_references": [
+        {
+          "operation": "procedure_callers",
+          "procedure": "0x1d75e0",
+          "evidence_id": "ev_53a703fa40c2177f1ec22a80a2040a39ab44ff82f4e4bbde352a947832c9003e"
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-ftpd-transfer-scope.json",
+      "sha256": "170fb9e94249e411937dadac969abfaa5e4897b59cfb34c277bfe39904508d62",
+      "artifact": "/system/bin/dji_ftpd",
+      "records": 4,
+      "function_decompilations": 3,
+      "function_references": [
+        {
+          "name": "OPTS",
+          "analysis_address": "0x106340",
+          "elf_relative_address": "0x6340",
+          "evidence_id": "ev_2444f4e9d5ac6dd0ce92643a83c6b0ced5634d50af596ff15184aec839a7a1ec"
+        },
+        {
+          "name": "STOR",
+          "analysis_address": "0x107430",
+          "elf_relative_address": "0x7430",
+          "evidence_id": "ev_cfabc7c082e75718e3731dcbb25e776d744b90fec8a2e2bdf8d47e75549c1d07"
+        },
+        {
+          "name": "ftp_xfer_file",
+          "analysis_address": "0x107600",
+          "elf_relative_address": "0x7600",
+          "evidence_id": "ev_c07584d43d223c84693c64a68caa7d0e172a72495e7cfb6f8a01c442ad34d05a"
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-ftpd.json",
+      "sha256": "0d4c9e435178e5d6353754c8dfb27656652fd0b5326b1ddb46f158fb3ce5d553",
+      "artifact": "/system/bin/dji_ftpd",
+      "records": 9,
+      "function_decompilations": 5,
+      "function_references": [
+        {
+          "name": "ftp_init",
+          "analysis_address": "0x103df0",
+          "elf_relative_address": "0x3df0",
+          "evidence_id": "ev_2cd3f25f75a81a5aaada6bc78222f1aeb096b4d213cc7843bb33d22bbe594dad"
+        },
+        {
+          "name": "ftp_loop",
+          "analysis_address": "0x104570",
+          "elf_relative_address": "0x4570",
+          "evidence_id": "ev_3fdf9d2e04dece689b3d507d485d031f6e07e5a19d5fe49a06c3ab6472412d33"
+        },
+        {
+          "name": "PASS",
+          "analysis_address": "0x106630",
+          "elf_relative_address": "0x6630",
+          "evidence_id": "ev_ad6de92f753d4c9be0fe27a73d332ea68ef02bcaf0757e7cdfed2d6b52929ab8"
+        },
+        {
+          "name": "USER",
+          "analysis_address": "0x107570",
+          "elf_relative_address": "0x7570",
+          "evidence_id": "ev_03f5d34de8dd1658c5edeb4617190b1aa112f3a70f868f0a28592fab680dd95c"
+        },
+        {
+          "name": "main",
+          "analysis_address": "0x1099f0",
+          "elf_relative_address": "0x99f0",
+          "evidence_id": "ev_53a2b02a6126ba6f13429b483b30cd90bc3412febe10392c7e1242d4ef656f4a"
+        }
+      ],
+      "other_references": [
+        {
+          "operation": "read_bytes",
+          "address": "0x10e088",
+          "length": 16,
+          "evidence_id": "ev_6f895f11c3197259356618e12952526a91bf6a1df849d2b8ff3264b4d879226a",
+          "requested_bytes": 16,
+          "returned_bytes": 0,
+          "complete": false
+        },
+        {
+          "operation": "read_bytes",
+          "address": "0x10df08",
+          "length": 368,
+          "evidence_id": "ev_a14d9bd48dc7227248e10c429a3e335e0656444c13b967a1e4b6bd0cd39f0977",
+          "requested_bytes": 368,
+          "returned_bytes": 368,
+          "complete": true
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-media-entry.json",
+      "sha256": "0949b098965cd4392a046d9d2c76335e0d53e11f29784417ec42eaa46af92ac9",
+      "artifact": "/system/bin/dji_media_server",
+      "records": 13,
+      "function_decompilations": 11,
+      "function_references": [
+        {
+          "name": "main",
+          "analysis_address": "0x10e150",
+          "elf_relative_address": "0xe150",
+          "evidence_id": "ev_03c7cee83f6d53be7f415f2a11fc66e0237f45b6442a1c9270cddb60a715f873"
+        },
+        {
+          "name": "dji::MediaService::init",
+          "analysis_address": "0x10ef70",
+          "elf_relative_address": "0xef70",
+          "evidence_id": "ev_d2d88040fb2d1b8649969fc12c144add4e7cb60c6593a036e2628ea9586c20fe"
+        },
+        {
+          "name": "dji::MediaService::startWork",
+          "analysis_address": "0x10f460",
+          "elf_relative_address": "0xf460",
+          "evidence_id": "ev_200c7ce04978c420cec72706b3dd57725b0d3c1343dd731efe5a6bde1f60e741"
+        },
+        {
+          "name": "dji::MediaService::start",
+          "analysis_address": "0x112cd0",
+          "elf_relative_address": "0x12cd0",
+          "evidence_id": "ev_2725c5494d7fbfd18601ce7f9778c06c630a0c689dcc85a6e1c0251c344c193d"
+        },
+        {
+          "name": "media_service_start_event",
+          "analysis_address": "0x116fd0",
+          "elf_relative_address": "0x16fd0",
+          "evidence_id": "ev_50bef14eb81fe77069df53d57a13b16459d79c5db66f6b2147c8ad42b5f4b5f9"
+        },
+        {
+          "name": "_on_event_device_negotiate",
+          "analysis_address": "0x117cc0",
+          "elf_relative_address": "0x17cc0",
+          "evidence_id": "ev_cd86e5f842da57ca1e17838a0ddca1a89e51cf937d38d3079db69acfed3c54ee"
+        },
+        {
+          "name": "_on_event_USB_connect",
+          "analysis_address": "0x118330",
+          "elf_relative_address": "0x18330",
+          "evidence_id": "ev_79fb8fb32d10ed0729010d8c57d1df2515f7ceabe5558572fab38d6d22f864d0"
+        },
+        {
+          "name": "_on_event_camera_tlv",
+          "analysis_address": "0x118930",
+          "elf_relative_address": "0x18930",
+          "evidence_id": "ev_254390eedf1c7285fd72dc00337d981ff0278773636960d51294eb7fc954ed76"
+        },
+        {
+          "name": "_on_event_set_mode_profile",
+          "analysis_address": "0x118de0",
+          "elf_relative_address": "0x18de0",
+          "evidence_id": "ev_617cb92d7db0956efdc5caf2820867f97df55a8f27e2998bc650c8851946d197"
+        },
+        {
+          "name": "_on_event_report_decode_ability",
+          "analysis_address": "0x119290",
+          "elf_relative_address": "0x19290",
+          "evidence_id": "ev_315a407977665a9fb50e00c967038c74752dee2eda3736136c418fa5c725013e"
+        },
+        {
+          "name": "_on_event_dm368_start_live_streaming",
+          "analysis_address": "0x11a9e0",
+          "elf_relative_address": "0x1a9e0",
+          "evidence_id": "ev_a3ea40349b1fd3da59f7a30bb7f302729ec4c24fadd99fa784c2fc36616f8bb5"
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-player-callbacks.json",
+      "sha256": "4309fda45b5fe246e580d462ffb575568ed15e9dbb04f4f54c6bdd90dcceb18e",
+      "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+      "records": 6,
+      "function_decompilations": 4,
+      "function_references": [
+        {
+          "name": "dji::dev_ping_cb",
+          "analysis_address": "0x110030",
+          "elf_relative_address": "0x10030",
+          "evidence_id": "ev_0cb6070f9395b3966fd5bc8ff090339f720f1526cfdb3a178f68f822d4d5aabd"
+        },
+        {
+          "name": "dji::get_version_cb",
+          "analysis_address": "0x110050",
+          "elf_relative_address": "0x10050",
+          "evidence_id": "ev_91dd0be0e376e8919e4904068b3abbae9c268003c30ebe0ec30b68ded7269e8e"
+        },
+        {
+          "name": "dji::_audio_stream_send_ack_cb",
+          "analysis_address": "0x1100c0",
+          "elf_relative_address": "0x100c0",
+          "evidence_id": "ev_d5b8bedce1cd9e8bd7c1207b56462b4d963852f5bbdc2b447fccc75cefa3e87e"
+        },
+        {
+          "name": "android::DjiMediaPlayerService::instantiate",
+          "analysis_address": "0x112290",
+          "elf_relative_address": "0x12290",
+          "evidence_id": "ev_1e57bcad9d64859dcab263e972b513a44b788f0089b63dfacf37a5ee58a970de"
+        }
+      ],
+      "other_references": [
+        {
+          "operation": "read_bytes",
+          "address": "0x11ccd0",
+          "length": 104,
+          "evidence_id": "ev_1341462aa74f015577ca3c9dadea98618de75026e3c57d999d658640de9ddcc9",
+          "requested_bytes": 104,
+          "returned_bytes": 48,
+          "complete": false
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-player-main.json",
+      "sha256": "8469824ce4925c3f785c611768e23fc866105f571a824d3a13503d0b097b4b3d",
+      "artifact": "/system/bin/dji_media_player",
+      "records": 2,
+      "function_decompilations": 1,
+      "function_references": [
+        {
+          "name": "main",
+          "analysis_address": "0x101850",
+          "elf_relative_address": "0x1850",
+          "evidence_id": "ev_1617b8132faee7e674c489487c03b86f9c78f63fce4a69f9cd10047c68d0732d"
+        }
+      ]
+    },
+    {
+      "file": "stock-network/rea-player-wrapper.json",
+      "sha256": "397897cebc0e5e859af8cb8db8c4274650db4c6d83f65eec9ec2306d2ea3e100",
+      "artifact": "/system/lib64/libmedia_player_service.so",
+      "records": 1,
+      "function_decompilations": 0,
+      "function_references": []
+    },
+    {
+      "file": "stock-network/rea-wifi-mode-gate.json",
+      "sha256": "094fdbc6e9b28bba3c1ae493c07cd4d22f3b511cd76b082e14b815377372bb75",
+      "artifact": "/system/lib64/libMediaServerCommon.so",
+      "records": 2,
+      "function_decompilations": 1,
+      "function_references": [
+        {
+          "name": "dji::MediaServiceConfig::supportWifiBroadcast",
+          "analysis_address": "0x13b180",
+          "elf_relative_address": "0x3b180",
+          "evidence_id": "ev_5f71fc55a72b14783c4468e6b0063a4cca8084c880012c0a2d9ec5d0cb61cf32"
+        }
+      ]
+    }
+  ],
+  "reused_evidence_bundles": [
+    {
+      "file": "rea-player-server-evidence.json",
+      "sha256": "eb8990926b70988a47bb9626effc09859d602335df6d283923a17cc813dcf091",
+      "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+      "records_in_retained_bundle": 4,
+      "selected_function_references": [
+        {
+          "name": "dji::MediaDussEvent::_start",
+          "analysis_address": "0x10f7b0",
+          "elf_relative_address": "0xf7b0",
+          "evidence_id": "ev_d0ac1e03b0a6c2ab94a1afe4b6fd3f73cb5cbc51dc99403845e043eac5e730ad"
+        },
+        {
+          "name": "dji::MediaDussEvent::SetPlaybackSource",
+          "analysis_address": "0x10faa0",
+          "elf_relative_address": "0xfaa0",
+          "evidence_id": "ev_ecdb14b6bca2ff5d3a06ccf57c9fd27e2d01db1670becd31efdc3fb51b151818"
+        }
+      ]
+    },
+    {
+      "file": "rea-local-player-entry-evidence.json",
+      "sha256": "fc4b51e0d6c414cb2068ff78f73838b5c293d7cdc320f625f0952a4e789f3731",
+      "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+      "records_in_retained_bundle": 5,
+      "selected_function_references": [
+        {
+          "name": "DjiPlayerFactory::createPlayer",
+          "analysis_address": "0x10f690",
+          "elf_relative_address": "0xf690",
+          "evidence_id": "ev_6661dfc17d11a71ca52ac558079d1d79f82ff62eb4e404c26d1219367f07664b"
+        },
+        {
+          "name": "android::BnDjiMediaPlayer::onTransact",
+          "analysis_address": "0x10d8a0",
+          "elf_relative_address": "0xd8a0",
+          "evidence_id": "ev_d29da65f44c7fd115a432cbc89b4360249e0b4ee175ede6efb1e2b5fb0f87208"
+        },
+        {
+          "name": "android::DjiMediaPlayerService::Client::setDataSource",
+          "analysis_address": "0x114a50",
+          "elf_relative_address": "0x14a50",
+          "evidence_id": "ev_d5e083c3abdfba565579a37ccbdf000a65ca381c0e57de6fd1211c78ce8745f6"
+        }
+      ]
+    },
+    {
+      "file": "rea-network-player-evidence.json",
+      "sha256": "cee9c4b1c77cc7627bebecea1a2d668ec28a9e2b4b2cd1a134bbfc86bcd868e4",
+      "artifact": "/system/lib64/libOmxPlayer.so",
+      "records_in_retained_bundle": 6,
+      "selected_function_references": [
+        {
+          "name": "dji::OmxPlayer::onSetDataSource",
+          "analysis_address": "0x1430f0",
+          "elf_relative_address": "0x430f0",
+          "evidence_id": "ev_0e04cc8315c21990246b3ab9642b59ca524368eaa9d5c6f0cded3adc94fef39f"
+        },
+        {
+          "name": "dji::OmxPlayerDriver::setDataSource",
+          "analysis_address": "0x187850",
+          "elf_relative_address": "0x87850",
+          "evidence_id": "ev_231f133127431fe281db27d576a4207a03f1e06ca43c4e9321904430f42458dc"
+        },
+        {
+          "name": "dji::OmxPlayer::setupCommonPipeline",
+          "analysis_address": "0x15abb0",
+          "elf_relative_address": "0x5abb0",
+          "evidence_id": "ev_35afa67a0aab6860d4c71f7432419b1b2b8e5eb2f506e2d3d5134b3e88f8328a"
+        },
+        {
+          "name": "dji::OmxPlayer::initSource",
+          "analysis_address": "0x14bb30",
+          "elf_relative_address": "0x4bb30",
+          "evidence_id": "ev_36b494bb376ce4f058689a8079c112dbc1cb87fbaab93e03fa90b145af299a38"
+        },
+        {
+          "name": "dji::OmxPlayer::setupVideoPipeline",
+          "analysis_address": "0x160110",
+          "elf_relative_address": "0x60110",
+          "evidence_id": "ev_8a7cdfb59b935b395f823e6a121d704dff1c0983789b0bd1484f5e29d6d87cbb"
+        },
+        {
+          "name": "dji::OmxPlayer::setDataSourceAsync",
+          "analysis_address": "0x14b1e0",
+          "elf_relative_address": "0x4b1e0",
+          "evidence_id": "ev_faec19471895d7213b1fbe320d53adba18d25333ebdfe2bc0ebfd22ab001a501"
+        }
+      ]
+    },
+    {
+      "file": "rea-player-start-evidence.json",
+      "sha256": "7ada970e96a632fcbbf108f2b68f31e7d35016e8e33714382122b263d712c452",
+      "artifact": "/system/lib64/libmedia_player_service.so",
+      "records_in_retained_bundle": 2,
+      "selected_function_references": [
+        {
+          "name": "start_player_service",
+          "analysis_address": "0x1089a0",
+          "elf_relative_address": "0x89a0",
+          "evidence_id": "ev_9a99a12ac21b137142b5615c037df9600a798d48f84aba8bcd390b31c3ee9684"
+        }
+      ]
+    },
+    {
+      "file": "rea-media-config-evidence.json",
+      "sha256": "1dbbc7f7d27e51db184dc495900895ccc070198e7d8049b12792e9c639915a5a",
+      "artifact": "/system/lib64/libMediaServerCommon.so",
+      "records_in_retained_bundle": 4,
+      "selected_function_references": [
+        {
+          "name": "dji::MediaServiceConfig::loadConfig",
+          "analysis_address": "0x136770",
+          "elf_relative_address": "0x36770",
+          "evidence_id": "ev_5980a191eccf5be915c38051b6b3c2aa1119eb5bf857d20e67a14715ffb0aef4"
+        }
+      ]
+    },
+    {
+      "file": "rea-workmode-gate-evidence.json",
+      "sha256": "c88aeb80ecef1a40426a17626b9d645f092eb7765cee2629d267d99090ee954a",
+      "artifact": "/system/bin/dji_media_server",
+      "records_in_retained_bundle": 3,
+      "selected_function_references": [
+        {
+          "name": "dji::WorkModeManager::handleMessageByWorkMode",
+          "analysis_address": "0x11d790",
+          "elf_relative_address": "0x1d790",
+          "evidence_id": "ev_4dd806d0270833a7dc6a1fa177b910649afa5aee2495bf26bb1c8610e308adb6"
+        }
+      ]
+    },
+    {
+      "file": "rea-media-server-evidence.json",
+      "sha256": "e708376df310b08e0c9a33d04cac73fe022a3d4c5d7713fc1a08c4e6d78da46a",
+      "artifact": "/system/bin/dji_media_server",
+      "records_in_retained_bundle": 4,
+      "selected_function_references": [
+        {
+          "name": "dji::WorkModeManager::WorkModeManager",
+          "analysis_address": "0x11c140",
+          "elf_relative_address": "0x1c140",
+          "evidence_id": "ev_5bcc4dedbfb17b1804b8840dafb19de057510d3d6d13008d5df112b9d5bd1677"
+        }
+      ]
+    },
+    {
+      "file": "network-startup/rea-rndis-evidence.json",
+      "sha256": "a818ad12e83b5421df78452b5628c1e82f8b2e20e0bf37cc956a001d20144143",
+      "artifact": "/system/bin/dji_sys",
+      "records_in_retained_bundle": 21,
+      "selected_function_references": [
+        {
+          "name": "sys_uevent_init",
+          "analysis_address": "0x1add90",
+          "elf_relative_address": "0xadd90",
+          "evidence_id": "ev_2ed9ee63747d780911d427c3d194a95934058205576e186e271bcb3dd1a5b64b"
+        }
+      ]
+    }
+  ],
+  "route_configuration": {
+    "artifact": "/system/etc/dji.json",
+    "interpretation": "Declared routes only; status 1 does not establish a running or externally reachable channel.",
+    "message_route_entries": 498,
+    "status_1_entries": 446,
+    "status_1_channels": {
+      "adb": 2,
+      "bulk": 5,
+      "icc": 3,
+      "local": 432,
+      "wl": 4
+    },
+    "system_status_1_entries": 38,
+    "system_status_1_channels": {
+      "adb": 2,
+      "bulk": 5,
+      "icc": 1,
+      "local": 30
+    },
+    "media_status_1_entries": 6,
+    "media_status_1_channels": {
+      "local": 6
+    },
+    "ip_channel_entries": 0,
+    "pc_bulk_route": {
+      "path": "/system_service/mb_route_table/system/77",
+      "status": 1,
+      "target": "network",
+      "index": 7,
+      "channel": "bulk",
+      "distance": 0,
+      "protocol": "v1",
+      "bulk": {
+        "dev": "/bulk/pc",
+        "host": 0,
+        "reconnect": 0,
+        "ep_in": 0,
+        "ep_out": 0,
+        "vid": 0,
+        "pid": 0,
+        "interface": 4
+      }
+    },
+    "configuration_overrides": [
+      "DJI_JSON",
+      "ro.boot.json"
+    ],
+    "installed_override_values_known": false
+  },
+  "ftp": {
+    "listener_implementation": {
+      "family": "IPv4",
+      "transport": "TCP",
+      "address": "0.0.0.0",
+      "port": 21
+    },
+    "live_reachability_verified": false,
+    "authentication_source_path": "/etc/ftp.conf",
+    "credentials_read_or_attempted": false,
+    "commands": [
+      {
+        "command": "APPE",
+        "handler": "0x105e00",
+        "entry": "0x10df08"
+      },
+      {
+        "command": "CDUP",
+        "handler": "0x105e60",
+        "entry": "0x10df18"
+      },
+      {
+        "command": "CWD",
+        "handler": "0x105fa0",
+        "entry": "0x10df28"
+      },
+      {
+        "command": "HELP",
+        "handler": "0x1061d0",
+        "entry": "0x10df38"
+      },
+      {
+        "command": "LIST",
+        "handler": "0x106240",
+        "entry": "0x10df48"
+      },
+      {
+        "command": "MODE",
+        "handler": "0x1062a0",
+        "entry": "0x10df58"
+      },
+      {
+        "command": "OPTS",
+        "handler": "0x106340",
+        "entry": "0x10df68"
+      },
+      {
+        "command": "PASS",
+        "handler": "0x106630",
+        "entry": "0x10df78"
+      },
+      {
+        "command": "PASV",
+        "handler": "0x106860",
+        "entry": "0x10df88"
+      },
+      {
+        "command": "PORT",
+        "handler": "0x106b30",
+        "entry": "0x10df98"
+      },
+      {
+        "command": "PWD",
+        "handler": "0x106d50",
+        "entry": "0x10dfa8"
+      },
+      {
+        "command": "QUIT",
+        "handler": "0x106ed0",
+        "entry": "0x10dfb8"
+      },
+      {
+        "command": "REST",
+        "handler": "0x106f50",
+        "entry": "0x10dfc8"
+      },
+      {
+        "command": "RETR",
+        "handler": "0x107040",
+        "entry": "0x10dfd8"
+      },
+      {
+        "command": "SIZE",
+        "handler": "0x1070a0",
+        "entry": "0x10dfe8"
+      },
+      {
+        "command": "STAT",
+        "handler": "0x1072d0",
+        "entry": "0x10dff8"
+      },
+      {
+        "command": "STOR",
+        "handler": "0x107430",
+        "entry": "0x10e008"
+      },
+      {
+        "command": "SYST",
+        "handler": "0x107490",
+        "entry": "0x10e018"
+      },
+      {
+        "command": "TYPE",
+        "handler": "0x107500",
+        "entry": "0x10e028"
+      },
+      {
+        "command": "USER",
+        "handler": "0x107570",
+        "entry": "0x10e038"
+      },
+      {
+        "command": "XCUP",
+        "handler": "0x105e60",
+        "entry": "0x10e048"
+      },
+      {
+        "command": "XCWD",
+        "handler": "0x105fa0",
+        "entry": "0x10e058"
+      },
+      {
+        "command": "XPWD",
+        "handler": "0x106d50",
+        "entry": "0x10e068"
+      }
+    ],
+    "table_evidence_id": "ev_a14d9bd48dc7227248e10c429a3e335e0656444c13b967a1e4b6bd0cd39f0977",
+    "table_bytes_verified": 368,
+    "upload_branch": "STOR -> ftp_xfer_file(mode 1); inspected write path under /blackbox/upgrade/.",
+    "disposition": "No identified playback operation; banner adds no source-control evidence; upload excluded."
+  },
+  "media_control": {
+    "local_service": "dji.media.player",
+    "source_selection": "Local Binder URI setter reaches a native player with network demux/display code.",
+    "external_pc_to_source_setter_traced": false,
+    "local_routes_rule_out_external_forwarding": false,
+    "player_common_table": {
+      "evidence_id": "ev_1341462aa74f015577ca3c9dadea98618de75026e3c57d999d658640de9ddcc9",
+      "requested_bytes": 104,
+      "returned_bytes": 48,
+      "whole_read_complete": false,
+      "two_24_byte_entries_complete": true,
+      "handlers": [
+        "0x110030",
+        "0x110050"
+      ],
+      "meaning": "Ping and version callbacks; optional event-client activation remains conditional."
+    },
+    "wifi_broadcast_gate": {
+      "configuration_key": "modes.wifi_broadcast.supportable",
+      "parent_key_present": false,
+      "config_object_flag_offset": "0x31",
+      "default_flag": false,
+      "mode": 4,
+      "mode_created_only_if_flag_true": true,
+      "separate_wifi_liveview_key_is_not_this_gate": true
+    },
+    "report_decode_ability": "Consumes caller-supplied codec and posts a media message; not a read-only capability query.",
+    "start_stop_pair_for_pc_video_established": false,
+    "disposition": "No diagnostic or live experiment proposed."
+  },
+  "validation": {
+    "repository_unit_tests": {
+      "command": "/usr/bin/python3 -B -m unittest discover -s tests -v",
+      "passed": 64,
+      "result": "PASS"
+    },
+    "duml_self_check": {
+      "command": "/usr/bin/python3 -B orchestrator/duml.py",
+      "result": "PASS",
+      "packets_sent": 0
+    },
+    "artifact_and_bundle_hashes": "PASS",
+    "function_reference_ids_and_coordinates": "PASS",
+    "ftp_table_reconstruction": "PASS",
+    "player_common_table_bounds": "PASS",
+    "configuration_counts_and_selected_callback_counts": "PASS",
+    "sender_loopback_claimed_passing": false,
+    "live_video_or_goggles3_regression_performed": false
+  },
+  "limitations": [
+    "Archive/build match is not proof of installed byte identity or active runtime configuration.",
+    "No IP listener, firewall, authentication state, or forwarding path was observed live.",
+    "Resolved direct socket callers and selected shared transports are not an exhaustive socket census.",
+    "Selected handler analysis does not cover every callback, UI operation, function pointer, or dynamic route.",
+    "An external source-selection bridge could exist outside the inspected entry points; no complete operation was established.",
+    "The negative result does not prove root necessary or all unmodified routes impossible.",
+    "No firmware, full decompilation dump, device identifier, credential, or raw live capture is published."
+  ]
+}

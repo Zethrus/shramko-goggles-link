@@ -20,6 +20,12 @@ check: the first request received a matching reply and the socket closed without
 requests. Host network configuration and cached USB identity matched afterward. This proves
 address resolution on the USB link; no IP application service or video receiver is established.
 
+The approved [stock service and player-control investigation](N3_STOCK_SERVICES.md) then
+traced FTP, system transports, and media dispatch entirely offline. FTP is a file-transfer
+implementation; no stock PC operation was found that selects a network source for the
+native player. No new diagnostic or live experiment is justified by that bounded pass.
+This does not prove all unmodified routes impossible. The N3 can remain powered off.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.

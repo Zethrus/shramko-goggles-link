@@ -16,6 +16,12 @@ Ubuntu-side IP configuration. Offline code tracing recovered `192.168.60.2` as t
 RNDIS address. The approved address-resolution check received a matching reply to its first
 request and stopped, with the socket closed and cached USB/host network configuration
 unchanged. No IP application traffic, network video service, or playback is established.
+The approved [stock service investigation](N3_STOCK_SERVICES.md) is also complete: FTP has
+a listener implementation but no identified playback operation; the native player exposes
+local Binder source selection, with no traced stock PC command to reach it. The inspected
+streaming handlers target an uncreated Wi-Fi broadcast mode or change media state. No new
+diagnostic or live experiment is justified; the goggles can remain off. This phase used
+offline artifacts only, and all 64 unit tests plus the offline DUML self-check passed.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

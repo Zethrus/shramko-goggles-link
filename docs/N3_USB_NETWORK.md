@@ -1,4 +1,4 @@
-# Goggles N3: passive USB networking and a fixed-address lead
+# Goggles N3: USB networking and stock service investigation
 
 Investigated 2026-11-30 on the owner's N3, firmware reported as `01.00.06.00`.
 **A peer on the stock N3 USB link answered ARP for `192.168.60.2`.** The approved check
@@ -8,6 +8,12 @@ service, player-control command, or live PC video has been demonstrated.
 The earlier passive check found a working USB network link but no traffic. Offline analysis
 then recovered `192.168.60.2` as the stock `rndis0` address. The subsequent active result
 below verifies address resolution on the live link without modifying the goggles.
+
+The subsequent approved [offline service investigation](N3_STOCK_SERVICES.md) traced
+an actual FTP listener implementation, system transports, and media/player dispatch.
+It found no suitable service experiment: the stock network player still lacks a traced
+external source-selection operation. No additional device traffic or host configuration
+change occurred. The goggles can remain powered off.
 
 ## Completed live check
 
@@ -85,9 +91,10 @@ revealing the runtime property or proving how the address was configured.
 
 `product_config.sh` sets `dji.network_service` to 0 during normal boot. This does **not**
 by itself disable the separate `dji_sys` RNDIS setup traced above. The script also enables
-`dji.ftpd_service`; neither that service name nor the presence of its binary demonstrates
-a reachable TCP FTP server or a video-control service. No port scan is justified from
-these names alone.
+`dji.ftpd_service`. The later [service trace](N3_STOCK_SERVICES.md#ftp-transport-and-side-effects)
+established an implemented wildcard TCP listener on port 21, login, and file-transfer
+dispatch. Live reachability remains unknown, and no playback operation was identified.
+A banner or port scan would not resolve the missing player-control path.
 
 ## Approved ARP experiment — completed once
 
@@ -164,7 +171,8 @@ remains inconclusive. Any application-level test still needs a specific identifi
 service, a reviewed request, and separate authorization.
 
 The one approved run is complete; it does not authorize repeat probing or application-level
-requests. The next useful work is offline identification of a stock service and its command
-format, then a separately reviewed read-only test if the evidence supports one. The working
-ARP path does not bypass the previously established simulator/DLNA activation obstacles.
-The goggles can remain powered off during that research.
+requests. The subsequent approved offline service/player-control pass is now complete;
+its [negative result and remaining gaps](N3_STOCK_SERVICES.md#remaining-evidence-gaps-and-next-decision)
+do not justify a new live experiment. The working ARP path does not bypass the previously
+established simulator/DLNA activation obstacles. Further hardware testing needs a specific,
+understood operation that advances the video investigation. The goggles can remain powered off.
