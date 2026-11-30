@@ -31,9 +31,13 @@ A subsequent [stage-4 prerequisite check](N3_STAGE4_GATE.md) found the optional
 liveview command controller disabled by the inspected configuration. Remaining
 data-share and local-player candidates did not establish PC input; stages 4–6
 remain technically blocked despite permission to continue within the existing scope.
-A [continuation plan](N3_CONTINUATION_PLAN.md) now scopes the host-command angle
-and its stop conditions. This is a proposed offline investigation, with no new
-device operation or streaming result.
+The approved [continuation plan](N3_CONTINUATION_PLAN.md) is now closed by a
+[bounded host-control report](N3_HOST_CONTROL.md): two official packages screened,
+three firmware candidates examined, and all 213 command-registry rows classified.
+Fly's protected code and Assistant's installer leave host-command tracing
+incomplete; 84 registry rows remain unresolved and most newly examined rows have
+dispatcher coverage only. No qualifying PC input operation was established.
+No device operation or streaming result followed; the goggles can remain off.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

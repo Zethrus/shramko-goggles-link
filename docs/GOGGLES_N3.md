@@ -36,10 +36,16 @@ The [remaining-stage prerequisite check](N3_STAGE4_GATE.md) also found no
 qualifying control operation. It identified an optional liveview-controller
 startup gate and additional state-changing handlers; no device test followed.
 
-The [continuation plan](N3_CONTINUATION_PLAN.md) proposes a bounded examination
-of DJI companion-software commands and remaining firmware handlers. Its outcome
-must justify a specific stock test or close that research pass; stages 4–6 remain
-conditional. No additional powered-on session is needed to perform the offline work.
+The approved [continuation plan](N3_CONTINUATION_PLAN.md) has now produced a
+[bounded host-control report](N3_HOST_CONTROL.md). Two official packages were
+screened, but Fly's protected implementation and Assistant's installer prevented
+complete host-command tracing. Three additional firmware candidates provide a
+fixed greeting, OTG state handling, and relay state handling; none establishes
+PC video input. The [coverage ledger](n3-command-coverage.csv) accounts for all
+213 registry rows, including 84 unresolved rows and explicitly limited dispatcher
+coverage. No live test qualifies; stages 4–6 remain conditional. The goggles can
+stay off, and any later device-dependent work will wait for the owner's explicit
+power-on confirmation.
 
 ## What is implemented
 

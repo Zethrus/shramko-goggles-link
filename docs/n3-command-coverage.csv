@@ -1,0 +1,214 @@
+row,registry_group,group_index,command_id,request_binding,coverage,evidence_refs,note
+1,camera,0,0x1e,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+2,camera,1,0x20,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+3,camera,2,0x28,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+4,camera,3,0x26,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+5,camera,4,0x2a,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+6,camera,5,0x2e,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+7,camera,6,0x3c,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+8,camera,7,0x2c,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+9,camera,8,0x42,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+10,camera,9,0x62,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+11,camera,10,0x16,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+12,camera,11,0x17,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+13,camera,12,0x18,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+14,camera,13,0x01,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+15,camera,14,0x46,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+16,camera,15,0x47,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+17,camera,16,0x1c,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+18,camera,17,0x1d,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+19,camera,18,0x63,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+20,camera,19,0x72,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+21,camera,20,0x78,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+22,camera,21,0x54,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+23,camera,22,0x80,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+24,camera,23,0x81,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+25,camera,24,0x90,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+26,camera,25,0x9f,no,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+27,camera,26,0xa0,no,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+28,camera,27,0x8e,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+29,camera,28,0xab,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+30,camera,29,0xac,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+31,camera,30,0xb5,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+32,camera,31,0xb9,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+33,camera,32,0x1e,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+34,camera,33,0xda,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+35,camera,34,0xdc,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+36,camera,35,0xec,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+37,camera,36,0x7c,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+38,camera,37,0xe1,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+39,camera,38,0xe5,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+40,camera,39,0xe6,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+41,camera,40,0xe8,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+42,camera,41,0x02,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+43,camera,42,0x12,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+44,camera,43,0x16,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+45,camera,44,0x44,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+46,camera,45,0x38,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+47,camera,46,0xe9,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+48,camera,47,0x87,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+49,camera,48,0xb8,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+50,fc,0,0x09,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+51,fc,1,0x0f,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+52,fc,2,0x36,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+53,fc,3,0x37,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+54,fc,4,0x43,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+55,fc,5,0x44,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+56,fc,6,0x48,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+57,fc,7,0x49,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+58,fc,8,0x51,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+59,fc,9,0x55,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+60,fc,10,0x53,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+61,fc,11,0xc1,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+62,fc,12,0xd8,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+63,fc,13,0xda,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+64,fc,14,0xed,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+65,fc,15,0xee,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+66,fc,16,0xce,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+67,fc,17,0x42,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+68,fc,18,0x54,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+69,fc,19,0x67,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+70,fc,20,0x6a,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+71,fc,21,0xad,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+72,fc,22,0x2a,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+73,fc,23,0xf5,no,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+74,fc,24,0xea,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+75,fc,25,0x5b,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+76,fc,26,0x5c,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+77,gimbal,0,0x05,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+78,gimbal,1,0x1c,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+79,gimbal,2,0x66,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+80,gimbal,3,0x30,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+81,rc,0,0x05,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+82,rc,1,0x27,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+83,rc,2,0x57,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+84,rc,3,0x43,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+85,rc,4,0x79,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+86,rc,5,0x81,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+87,rc,6,0x2f,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+88,rc,7,0x5a,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+89,rc,8,0x8c,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+90,rc,9,0x84,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+91,rc,10,0x3a,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+92,rc,11,0xb1,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+93,hdvt,0,0x08,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+94,hdvt,1,0x0d,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+95,hdvt,2,0x1b,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+96,hdvt,3,0x21,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+97,hdvt,4,0x1d,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+98,hdvt,5,0x4d,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+99,hdvt,6,0x4e,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+100,hdvt,7,0x76,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+101,hdvt,8,0xa3,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+102,hdvt,9,0xa4,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+103,hdvt,10,0xa5,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+104,hdvt,11,0xa6,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+105,hdvt,12,0xa7,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+106,hdvt,13,0xaa,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+107,hdvt,14,0x40,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+108,hdvt,15,0xee,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+109,hdvt,16,0x24,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+110,hdvt,17,0x25,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+111,hdvt,18,0x3f,skip,unresolved,registration;request_name,Skip-ack callback identified by registration; its implementation not traced in this pass.
+112,hdvt,19,0x55,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+113,hdvt,20,0x36,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+114,hdvt,21,0xf8,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch;relay_report,Candidate C3: consumes relay status fields and changes callbacks/drone context; no PC video source established.
+115,hdvt,22,0x43,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+116,hdvt,23,0x86,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+117,hdvt,24,0xb8,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+118,hdvt,25,0xb9,yes,newly_examined,registration;request_name;common_request_dispatch;hdvt_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+119,vision,0,0x03,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+120,vision,1,0x06,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+121,vision,2,0x19,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+122,vision,3,0x58,not_impl,excluded_with_evidence,registration;request_name;unsupported_request,This registry request callback logs and returns error 0xe0; other processes and acknowledgment paths are outside this exclusion.
+123,vision,4,0x5a,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+124,vision,5,0xe9,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+125,vision,6,0x2e,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+126,vision,7,0x5b,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+127,djiflight,0,0x08,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+128,djiflight,1,0x09,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+129,djiflight,2,0x1b,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+130,djiflight,3,0x1d,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+131,bvision,0,0x08,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+132,bvision,1,0x09,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+133,bvision,2,0x1b,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+134,bvision,3,0x1d,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+135,bvision,4,0x71,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+136,ads_b,0,0x08,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+137,ads_b,1,0x14,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+138,ads_b,2,0x41,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+139,ads_b,3,0x42,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+140,ads_b,4,0x43,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+141,ads_b,5,0x50,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+142,ads_b,6,0x51,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+143,ads_b,7,0x52,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+144,hms,0,0x05,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+145,hms,1,0x06,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+146,hms,2,0x08,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+147,simulator,0,0x1a,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+148,simulator,1,0x52,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+149,remote_battery,0,0x01,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+150,remote_battery,1,0x02,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+151,remote_battery,2,0x03,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+152,remote_battery,3,0x04,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+153,remote_battery,4,0x08,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+154,remote_battery,5,0x09,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+155,ui,0,0x00,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+156,ui,1,0x01,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+157,ui,2,0x02,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+158,ui,3,0x0f,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+159,ui,4,0x0e,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+160,ui,5,0x04,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+161,ui,6,0x05,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+162,ui,7,0x06,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+163,ui,8,0x07,yes,previously_traced,registration;request_name;common_request_dispatch;ui_dispatch,Prior UI dispatcher trace; deeper accessibility and all indirect effects are not exhaustively covered.
+164,dm368,0,0x41,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+165,special,0,0x02,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+166,djiflight2,0,0x80,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+167,thirdflight,0,0x03,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+168,thirdflight,1,0x0e,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+169,thirdflight,2,0x12,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+170,common,0,0x00,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+171,common,1,0x01,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+172,common,2,0x0b,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+173,common,3,0x0e,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+174,common,4,0x0f,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+175,common,5,0xf0,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+176,common,6,0xf1,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+177,common,7,0xfa,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+178,common,8,0xfb,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+179,common,9,0x32,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+180,common,10,0x36,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+181,common,11,0x63,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+182,common,12,0xfe,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch;self_defined_request;fixed_format_helper,Candidate C1: subtype 1 returns fixed greeting; no external player source selection established.
+183,common,13,0x41,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+184,common,14,0x42,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+185,common,15,0x4a,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+186,common,16,0x4f,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+187,common,17,0x51,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+188,common,18,0x88,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+189,common,19,0x98,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+190,common,20,0xe5,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+191,common,21,0x44,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+192,common,22,0x8d,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+193,common,23,0x99,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+194,common,24,0xde,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+195,common,25,0x2a,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+196,common,26,0xb2,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+197,common,27,0x74,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+198,common,28,0x12,yes,newly_examined,registration;request_name;common_request_dispatch;common_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+199,glass,0,0x05,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+200,glass,1,0xdb,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+201,glass,2,0x08,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+202,glass,3,0x24,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+203,glass,4,0x33,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+204,glass,5,0x34,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch;otg_report;otg_state;otg_setter;otg_notification,Candidate C2: two-byte OTG state report can queue setting-dependent work; no PC video source established.
+205,glass,6,0x51,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+206,glass,7,0x52,yes,newly_examined,registration;request_name;common_request_dispatch;glass_dispatch,Dispatcher inspected; this is not a complete audit of every downstream handler.
+207,extend,0,0x67,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+208,extend,1,0x73,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+209,wlm,0,0x02,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+210,wlm,1,0x04,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.
+211,wlm,2,0x1a,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+212,lte,0,0x40,null,excluded_with_evidence,registration;request_name,No request callback from this registry selector; this does not exclude an acknowledgment path or another process.
+213,smart_func,0,0xb3,yes,unresolved,registration;request_name,Registered generic request dispatch; this command implementation was not traced in this pass.

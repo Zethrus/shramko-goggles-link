@@ -1,7 +1,14 @@
 # Goggles N3: continuation plan after the stock-control blocker
 
 Prepared 2026-11-30 against repository commit `67937f4`.
-**Status: proposed continuation; no new receiver, device test, or video result.**
+**Status: approved; bounded offline pass completed 2026-11-30 with explicit
+host-code coverage gaps. No new receiver, device test, or video result.**
+
+The [execution report](N3_HOST_CONTROL.md), [evidence index](n3-host-control-evidence.json),
+and [213-row coverage ledger](n3-command-coverage.csv) record the outcome. A1
+reached protected-code/container boundaries; A2 examined three candidates without
+establishing PC video input; A3 closed the pass with no qualifying live operation.
+Stages 4–6 remain conditional. The approved scope below is retained for reference.
 
 Recommend one bounded investigation from the companion-software side, followed
 by a decision. The immediate deliverable is an evidence-backed answer about an
@@ -130,11 +137,12 @@ device participation. If none qualifies, publish the negative result and remaini
 coverage gaps, then stop this research pass. Do not automatically add more app
 versions, deeper firmware branches, scans, or repeated identity/ARP tests.
 
-Planned deliverables are `docs/N3_HOST_CONTROL.md` and
-`docs/n3-host-control-evidence.json`, with a linked command-coverage ledger and
-updates to the project status. Retain raw proprietary artifacts locally; publish
-findings, hashes, relevant addresses, and redacted evidence references to the fork.
-These are future deliverables, not files claimed to exist now.
+Deliverables are [the report](N3_HOST_CONTROL.md),
+[evidence index](n3-host-control-evidence.json), and
+[command-coverage ledger](n3-command-coverage.csv), with updates to project status.
+These were produced by the approved offline pass. Raw proprietary artifacts stay
+local; the fork contains findings, hashes, relevant addresses, and redacted
+evidence references.
 
 **Offline completion criterion:** a reproducible candidate dossier meeting the
 criteria above, or a bounded negative report naming the exact unexamined edges.
@@ -160,7 +168,8 @@ and cleanup before the live session. Existing references are
 Present the concrete operation and material effects to the owner, consistent with
 the earlier test-specific review requirement. Do not ask again for general research
 permission. Then request power-on and confirmation that the normal interface is
-visible. Re-identify the device; cached enumeration cannot confirm operating state.
+visible, and pause device-dependent work until the owner explicitly confirms it.
+Re-identify the device; cached enumeration cannot confirm operating state.
 Execute only the specified test, clean up, record the result, and promptly say
 when the goggles can be powered off.
 

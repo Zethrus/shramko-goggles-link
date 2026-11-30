@@ -1,0 +1,700 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-30",
+  "baseline_commit": "192427a08df30fd472902951cf6d56587d99952a",
+  "scope": "Approved offline pass, two official app packages, three firmware candidate chains; no device access.",
+  "result": "No qualifying stock PC-video input operation established. Host command tracing remains incomplete.",
+  "device_state": {
+    "power_on_requested": false,
+    "device_commands_sent": false,
+    "device_modifications": false,
+    "application_execution": false
+  },
+  "downloads": [
+    {
+      "source_page": "https://www.dji.com/goggles-n3/downloads",
+      "requested_url": "https://terra-2-g.djicdn.com/a81c919a2cba4e93a2147801711c04d1/1793008319309-DJIFly-1.21.18.1003(3132440)-android-release-261023-sec.apk",
+      "final_url": "https://terra-2-g.djicdn.com/a81c919a2cba4e93a2147801711c04d1/1793008319309-DJIFly-1.21.18.1003(3132440)-android-release-261023-sec.apk",
+      "retrieved_utc": "2026-11-30T22:49:32.331817+00:00",
+      "content_type": "application/octet-stream",
+      "artifact": "dji-fly.apk",
+      "bytes": 743992356,
+      "sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d"
+    },
+    {
+      "source_page": "https://www.dji.com/goggles-n3/downloads",
+      "requested_url": "https://dl.djicdn.com/downloads/dji_assistant/20260922/DJI%20Assistant%202%28Consumer%20Drones%20Series%29%202.1.42.zip",
+      "final_url": "https://dl.djicdn.com/downloads/dji_assistant/20260922/DJI%20Assistant%202%28Consumer%20Drones%20Series%29%202.1.42.zip",
+      "retrieved_utc": "2026-11-30T22:46:15.286841+00:00",
+      "content_type": "application/zip",
+      "artifact": "dji-assistant.zip",
+      "bytes": 370890731,
+      "sha256": "2a339ac8c6d9e10bc037e68109b24901fac1f5d1a5d024b7acda7f39b4573670"
+    }
+  ],
+  "artifacts": [
+    {
+      "local_artifact": "work/n3/firmware-0600/stock-network/etc/commands.json",
+      "bytes": 15651,
+      "sha256": "09548de71c8f91f3daa37461c5dde214901ad7b00f421a5f76518a7f1933b8c0"
+    },
+    {
+      "local_artifact": "work/n3/firmware-0600/stock/lib64/libapp_util.so",
+      "bytes": 3157208,
+      "sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9"
+    },
+    {
+      "local_artifact": "work/n3/host-control/dji-fly.apk",
+      "bytes": 743992356,
+      "sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d"
+    },
+    {
+      "local_artifact": "work/n3/host-control/dji-assistant.zip",
+      "bytes": 370890731,
+      "sha256": "2a339ac8c6d9e10bc037e68109b24901fac1f5d1a5d024b7acda7f39b4573670"
+    },
+    {
+      "local_artifact": "work/n3/host-control/dji-assistant-2.1.42.exe",
+      "bytes": 371372808,
+      "sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33"
+    },
+    {
+      "local_artifact": "work/n3/host-control/fly-native/libsdk_base.so",
+      "bytes": 7720240,
+      "sha256": "01db6ccd7115cb03a9530b4f1f79de99d0cd0557652d1fb767e4e4461a3cbcd6",
+      "apk_member": "lib/arm64-v8a/libsdk_base.so",
+      "coverage": "layout-and-string-screen-only"
+    },
+    {
+      "local_artifact": "work/n3/host-control/fly-native/libsdk_common.so",
+      "bytes": 2051376,
+      "sha256": "0c7e344f46039965f40717683ea5f96d3f674300d750f0a4a6684c0cd92e7751",
+      "apk_member": "lib/arm64-v8a/libsdk_common.so",
+      "coverage": "layout-and-string-screen-only"
+    },
+    {
+      "local_artifact": "work/n3/host-control/fly-native/libsdk_key_value.so",
+      "bytes": 12799264,
+      "sha256": "54dd7c82d3bd1c8315317de6ec49b7194ab5c5088591b368d54d11eb61905038",
+      "apk_member": "lib/arm64-v8a/libsdk_key_value.so",
+      "coverage": "layout-and-string-screen-only"
+    },
+    {
+      "local_artifact": "work/n3/host-control/fly-native/libsdk_jni.so",
+      "bytes": 91213248,
+      "sha256": "314422188a0c6d8754c02ed9dc4bbd7c7c2760536acb7a839424e72122509f27",
+      "apk_member": "lib/arm64-v8a/libsdk_jni.so",
+      "coverage": "layout-and-string-screen-only"
+    },
+    {
+      "local_artifact": "work/n3/host-control/fly-native/libilink2.so",
+      "bytes": 1534544,
+      "sha256": "ed37a38a32ac56155e7a016728a1ba3ea566fd8e858cc2368094b2f8a1450668",
+      "apk_member": "lib/arm64-v8a/libilink2.so",
+      "coverage": "layout-and-string-screen-only"
+    }
+  ],
+  "new_evidence_bundles": [
+    {
+      "local_artifact": "work/n3/host-control/rea-host-and-firmware-final.json",
+      "bytes": 876057,
+      "sha256": "bf94ef009652b5b0c4334bed8172fd67ad94eed9590b4656efc9c4c922d3e267",
+      "record_count": 29
+    },
+    {
+      "local_artifact": "work/n3/host-control/rea-assistant-container.json",
+      "bytes": 14125,
+      "sha256": "4307ade8b05d9568b31f2dab233e38ba2c28abc3f8789d3134ec02ec2ab94d06",
+      "record_count": 3
+    }
+  ],
+  "reused_evidence_bundle": {
+    "local_artifact": "work/n3/firmware-0600/ui-ipc/rea-ui-command-boundary.json",
+    "bytes": 180486,
+    "sha256": "2cd0a8a332cb6a1bb283501181f762201cb5e6485f32d82e667255dfcf5ffbb4",
+    "selected_records": 4
+  },
+  "evidence_aliases": {
+    "request_name": "ev_52e6c8827c7564c6e7e7b2fab77f1d02652d0977fa8abba7ae5a67175d57a744",
+    "registration": "ev_a901f051b304516af3ec0b004931c6a3475f4ffa9c9221eb777a793726c4c7b4",
+    "ui_dispatch": "ev_87ba787b81e76ac0e73d7322b7ee82f36a0fd144e8fb3272503aa1e659650e58",
+    "common_request_dispatch": "ev_bcb679f5ec4bd7c88f2852ae8aa2194d8ce4e8c9ae71114864b67f337eb3dc10",
+    "unsupported_request": "ev_7107d1ef9d34bdd4477a23ef2c9676007d2d921262d275bc45be0f4188bbbee9",
+    "common_dispatch": "ev_2b47b90874cedeea4875ce9388fbc1bd1199222792ab4737e3e92641de8ecf18",
+    "glass_dispatch": "ev_36523b281af7c93b87a5fb08a0861e42091554799fc24d6e42dbcddad38e2ed3",
+    "hdvt_dispatch": "ev_4beb524b1b49d2122551a428b530bc8367e3cda5eca29974dd684da0a083c262",
+    "self_defined_request": "ev_f0ed1d7d0f596af8dcf03bd59eee61c5352e07958852b5b7b864255b33b1d0e0",
+    "fixed_format_helper": "ev_8a138439e00f2e7a61e7d01164822c21fa32377d0ce7a092c80d535cfd14b34b",
+    "otg_report": "ev_d428ac33246d11039e5e9ae1024b44be16fd010d6ae4a54bb06a61bfeccb9d0f",
+    "otg_state": "ev_9281ebe052885847d17f5d1205dd2cfd5a9fb782ee9f27f92aba358a69ac2ba4",
+    "otg_setter": "ev_141943d80abf5a04ec87e8692b56e4f0ee2556d04afa43c8bd56d5b1c1cc6539",
+    "otg_notification": "ev_28e84c8de748ec3e5ce1f7656f45148735596433814db9e1c86b7586b5e1daba",
+    "relay_report": "ev_dac0401041a350eca2db282727337307f6ee05a6002f09c84bd252ce210ac90a"
+  },
+  "records": [
+    {
+      "evidence_id": "ev_0c48636fb338813b471a996fa40b133c4f1cbd760832b2e13b1e119b12b7dd4b",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_method",
+      "selectors": {
+        "class_name": "com.AppGuard.AppGuard.GXNGN",
+        "method_name": "load"
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_106792e1d9ca323dadaeb04d77fd10e4be4f3c3ddb93f536843a39833423a2c4",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_procedures",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "duss_cmd_not_impl|duss_event_callback_skip_ack"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_13dab6f55e4d63042127f07ff356b73d4c43a793a08f802ea1b96b0adaead252",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_package",
+      "selectors": {},
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_141943d80abf5a04ec87e8692b56e4f0ee2556d04afa43c8bd56d5b1c1cc6539",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x365f70"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_189cf994ec2ad737e2ce23c72583bec219ecf239e9eb5943e22229ab5d4c458d",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "read_bytes",
+      "selectors": {
+        "address": "0x1b34a1",
+        "length": 8
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_1f527e8542b567e23cc20a1a6574d267fa8f4250d83603c50141c31298af0740",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_procedures",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "OtgManager::setOtgStatus|OtgManager::notifyOtgStatus"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_28e84c8de748ec3e5ce1f7656f45148735596433814db9e1c86b7586b5e1daba",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x3660b0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_2b47b90874cedeea4875ce9388fbc1bd1199222792ab4737e3e92641de8ecf18",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x2c1bd0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_36523b281af7c93b87a5fb08a0861e42091554799fc24d6e42dbcddad38e2ed3",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x364400"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_46e34c785ad5c7546e3d92621303d00d30a5f4c3531473c9b3c3330818d4de3d",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_method",
+      "selectors": {
+        "class_name": "com.AppGuard.AppGuard.RGTYT",
+        "method_name": "attachBaseContext"
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_4beb524b1b49d2122551a428b530bc8367e3cda5eca29974dd684da0a083c262",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x346cb0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_4c57539dfb1855d2bc37df6d06afc4b015b2c543887df85812f17dd55a8f062f",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_procedures",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": ".*Cmd::handleCmdReq.*|reqNameToFunc|CommandManager::registerCmdCallback"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_55c2e12ecfa99fd4b3e2d246b07ca3545bca18b12c0e6172ccbe251c1a680168",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_class",
+      "selectors": {
+        "class_name": "com.AppGuard.AppGuard.RGTYT"
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_5ff34959a79c4fc91487113d1a06cf752ca1bc07d3874d751e41f0d55953177d",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_assembly",
+      "selectors": {
+        "procedure": "0x2c3fb0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_63c88ab65b0aad35765ff183f1cb61d64ff636c7ac24e9a6af8360b93c2c1283",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_procedures",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "CommonManager::selfDefine|OtgManager::handleOtgStatusPushSupportMobileAndPc|HdvtManager::handleRelayFuncStatusPush"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_64fff9d12830b670d33682667d63f8e214368744f0a993c20e49371ce5841a70",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_analysis_view",
+      "selectors": {
+        "parent_evidence_id": "ev_13dab6f55e4d63042127f07ff356b73d4c43a793a08f802ea1b96b0adaead252",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_7107d1ef9d34bdd4477a23ef2c9676007d2d921262d275bc45be0f4188bbbee9",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x294220"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_8a138439e00f2e7a61e7d01164822c21fa32377d0ce7a092c80d535cfd14b34b",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x2c4070"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_9281ebe052885847d17f5d1205dd2cfd5a9fb782ee9f27f92aba358a69ac2ba4",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x365a00"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_962f6cf3d9b333e50dea4c38f6221936db8cf68c989af34ba958cf67433dd7b4",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_android_classes",
+      "selectors": {
+        "query": ""
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_9c3465b380f636e6871802015272ba6cc8aaf4396667a96bd0315f9de2f9cb6e",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_android_classes",
+      "selectors": {
+        "query": ""
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_aa1aafd23d492a177f45242578dcb1694cb483295dc0a4ee134f5a9099ea1942",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_class",
+      "selectors": {
+        "class_name": "com.AppGuard.AppGuard.GXNGN"
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_b1d58af44e1fbebd2092633ea732ea32c0c7cdf5880d32b73b04ae9cb7bf44ca",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "read_bytes",
+      "selectors": {
+        "address": "0x1a4aa5",
+        "length": 80
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_b796a7c0d74f4b3322f5267258571911485604f08cc65017ae34328f1866189c",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_pe_certificates",
+      "selectors": {
+        "max_entries": 8,
+        "max_file_bytes": 400000000
+      },
+      "subject_name": "dji-assistant-2.1.42.exe",
+      "subject_sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_c25cac2e91a7823bd1dff1e2463641217aa6417c98064ab0471e8df4dffe9410",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "search_procedures",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "literal",
+        "pattern": "OtgManager::handleOtgStatus"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_ca652912df1b72b0117c3b30c3a0ecec6b95f262b281862cfc09ae566e71da1f",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "inspect_android_method",
+      "selectors": {
+        "class_name": "com.AppGuard.AppGuard.RGTYT",
+        "method_name": "doAttach"
+      },
+      "subject_name": "dji-fly.apk",
+      "subject_sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "authority": "shipped-artifact",
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_d428ac33246d11039e5e9ae1024b44be16fd010d6ae4a54bb06a61bfeccb9d0f",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x3657e0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_dac0401041a350eca2db282727337307f6ee05a6002f09c84bd252ce210ac90a",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x34f8c0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_f0ed1d7d0f596af8dcf03bd59eee61c5352e07958852b5b7b864255b33b1d0e0",
+      "bundle": "rea-host-and-firmware-final.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x2c3fb0"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_3ec335e6752f2d5130638978c31ba210878a81984cb348b2c750b1200edbe29d",
+      "bundle": "rea-assistant-container.json",
+      "operation": "inventory_artifact",
+      "selectors": {
+        "integrity_policy": "fail"
+      },
+      "subject_name": "dji-assistant-2.1.42.exe",
+      "subject_sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_468dcbc91d64578658529a92495291e55038d994d782174e6b2be6faba883fc8",
+      "bundle": "rea-assistant-container.json",
+      "operation": "inspect_analysis_view",
+      "selectors": {
+        "parent_evidence_id": "ev_8df9b26485780042b858c7644d48590826a4564c5a5b249e3ecc7fcf9bdb5311",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "subject_name": "dji-assistant-2.1.42.exe",
+      "subject_sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33",
+      "authority": "shipped-artifact",
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_8df9b26485780042b858c7644d48590826a4564c5a5b249e3ecc7fcf9bdb5311",
+      "bundle": "rea-assistant-container.json",
+      "operation": "inspect_artifact",
+      "selectors": {
+        "detail": "summary",
+        "integrity_policy": "fail"
+      },
+      "subject_name": "dji-assistant-2.1.42.exe",
+      "subject_sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_52e6c8827c7564c6e7e7b2fab77f1d02652d0977fa8abba7ae5a67175d57a744",
+      "bundle": "ui-ipc/rea-ui-command-boundary.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x294720"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_a901f051b304516af3ec0b004931c6a3475f4ffa9c9221eb777a793726c4c7b4",
+      "bundle": "ui-ipc/rea-ui-command-boundary.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x33a580"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_87ba787b81e76ac0e73d7322b7ee82f36a0fd144e8fb3272503aa1e659650e58",
+      "bundle": "ui-ipc/rea-ui-command-boundary.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x36aa70"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_bcb679f5ec4bd7c88f2852ae8aa2194d8ce4e8c9ae71114864b67f337eb3dc10",
+      "bundle": "ui-ipc/rea-ui-command-boundary.json",
+      "operation": "procedure_pseudo_code",
+      "selectors": {
+        "procedure": "0x3b8970"
+      },
+      "subject_name": "libapp_util.so",
+      "subject_sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+      "authority": "shipped-artifact",
+      "confidence": "observed"
+    }
+  ],
+  "command_ledger": {
+    "path": "docs/n3-command-coverage.csv",
+    "sha256": "7ccf98ec5b7c0bbb82e297ca45430dc5219704a8d6213cf473af326f8c16f81d",
+    "rows": 213,
+    "groups": 23,
+    "unique_group_command_pairs": 211,
+    "duplicate_pairs": [
+      {
+        "registry_group": "camera",
+        "command_id": "0x1e",
+        "rows": 2
+      },
+      {
+        "registry_group": "camera",
+        "command_id": "0x16",
+        "rows": 2
+      }
+    ],
+    "coverage_counts": {
+      "excluded_with_evidence": 75,
+      "unresolved": 84,
+      "newly_examined": 45,
+      "previously_traced": 9
+    },
+    "request_binding_counts": {
+      "not_impl": 42,
+      "yes": 130,
+      "no": 3,
+      "null": 30,
+      "skip": 8
+    },
+    "scope_limit": "One archived UI registry. Exclusions concern request callbacks here, not other services or acknowledgment handlers. Newly examined includes dispatcher-only coverage."
+  },
+  "host_package_findings": {
+    "fly": {
+      "package": "dji.go.v5",
+      "version": "1.21.18",
+      "version_code": "3132440",
+      "classes": 984,
+      "resources": 17126,
+      "manifest_application": "com.AppGuard.AppGuard.RGTYT",
+      "application_code_coverage": "Bootstrap visible; intended DJI playback/USB class implementations not in enumerated DEX classes.",
+      "n3_0600_compatibility": "Not established for this newer application package.",
+      "jni_coverage": "Four SDK libraries have altered section/dynamic metadata; raw name strings do not establish command serialization or video direction.",
+      "jar_verification": {
+        "exit_code": 4,
+        "reported_result": "jar verified, with signer errors",
+        "limits": [
+          "Self-signed signer and untrusted certificate chain reported.",
+          "No timestamp and JarFile/JarInputStream ordering warnings.",
+          "Not an Android v2/v3 or publisher-authenticity verdict."
+        ]
+      }
+    },
+    "assistant": {
+      "version": "2.1.42",
+      "container": "ZIP containing one Inno Setup PE installer; signature marker says 6.1.0 (u).",
+      "payload_coverage": "REA inventoried only the PE root; no existing Inno extractor found. Inner application not recovered or executed.",
+      "certificate_coverage": "PE certificate table parsed structurally; Authenticode digest, trust chain and timestamps not verified."
+    }
+  },
+  "candidate_chains": [
+    {
+      "id": "C1",
+      "registry_group": "common",
+      "command_id": "0xfe",
+      "entry": "0x2c1bd0",
+      "handler": "0x2c3fb0",
+      "finding": "Subtype 1 formats the fixed hello glass! literal using a fixed %s helper and responds; other subtype returns 0xe3.",
+      "decision": "No source setter or incoming video path. Greeting query would not answer the video-control gap."
+    },
+    {
+      "id": "C2",
+      "registry_group": "glass",
+      "command_id": "0x34",
+      "entry": "0x364400",
+      "handler": "0x3657e0",
+      "finding": "Two-byte OTG report updates connection/UI state; one branch reads setting 0x2e and queues an OTG mode request.",
+      "decision": "State-changing report with no demonstrated PC video input. Async worker effects and runtime routing not fully traced."
+    },
+    {
+      "id": "C3",
+      "registry_group": "hdvt",
+      "command_id": "0xf8",
+      "entry": "0x346cb0",
+      "handler": "0x34f8c0",
+      "finding": "Consumes eight relay-state bytes, invokes status callbacks and may change selected-drone context.",
+      "decision": "No source URL or encoded PC input established. Indirect callback effects and runtime routing not fully traced."
+    }
+  ],
+  "address_convention": "Native firmware REA addresses include the 0x100000 Ghidra load base.",
+  "analysis_errors": [
+    {
+      "operation": "inspect_apk_signature",
+      "code": "resource_constraint",
+      "reason": "APK size exceeds fixed 536870912-byte parser limit; no smaller substitute selected."
+    },
+    {
+      "operation": "inspect_native_exports",
+      "code": "invalid_request",
+      "reason": "Selected sdk_jni ELF section-name table is not a string table; exports were not recovered."
+    }
+  ],
+  "remaining_unknowns": [
+    "Protected Fly application command construction and N3/0600 dispatch conditions.",
+    "Assistant inner application protocol implementation.",
+    "84 unresolved registry rows; downstream branches of dispatcher-only coverage.",
+    "Runtime routes, authentication, installed configuration and external start/stop operation.",
+    "Actual N3 video playback and Windows integration."
+  ],
+  "stop_decision": "End this bounded pass; keep stages 4–6 blocked. Do not expand versions, install tools, run packages, root, scan or send guessed packets."
+}
