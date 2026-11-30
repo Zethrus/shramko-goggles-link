@@ -11,6 +11,11 @@ network source and starts that player. The bounded investigation is complete wit
 that unresolved link; it does not prove that every unmodified route is impossible
 or that root is necessary.
 
+Subsequent approved work: [the focused UI/IPC trace](N3_UI_IPC.md) resolves the
+stock UI source request through local queues and callbacks into this player.
+It also examines the registered external UI commands, without establishing a
+PC-controlled network-source operation. The hardware-test gate remains unmet.
+
 No device access, diagnostic packet, host adapter reconfiguration, goggles-side
 execution, or firmware/settings change occurred in this phase. The N3 can remain
 powered off. Windows application streaming and head tracking were not implemented.
@@ -203,7 +208,8 @@ target, every UI message handler, or every possible proprietary protocol.
    still leave source selection and display unresolved.
 2. A stock USB-to-player IPC bridge could exist outside the inspected entry points.
    It needs a concrete incoming handler, payload format, availability condition, and
-   start/stop behavior. A larger UI/IPC investigation would be a separate scoped pass.
+   start/stop behavior. The subsequent [scoped UI/IPC pass](N3_UI_IPC.md) resolves
+   the local chain but leaves that external bridge unestablished.
 3. A reproducible stock PC-video example or an official input-control protocol would
    be stronger new evidence than another generic connectivity test. No such example
    was established in this investigation.

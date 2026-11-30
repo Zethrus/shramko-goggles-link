@@ -26,6 +26,13 @@ implementation; no stock PC operation was found that selects a network source fo
 native player. No new diagnostic or live experiment is justified by that bounded pass.
 This does not prove all unmodified routes impossible. The N3 can remain powered off.
 
+The subsequent [focused UI/IPC pass](N3_UI_IPC.md) resolved the stock UI playback
+request through local queues, callbacks, and Binder into the native network-source
+player. Its protobuf queue envelope includes a process-local pointer. The inspected
+external UI commands provide navigation/status/input controls, with no established
+operation that supplies a network video source. Stages 4–6 remain conditional;
+this offline pass added no live experiment or streaming backend.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.

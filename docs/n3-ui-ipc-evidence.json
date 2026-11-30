@@ -1,0 +1,1386 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "report": "N3_UI_IPC.md",
+  "baseline_commit": "a35feaee84f6287dcce71c5fd198d612f52a76f2",
+  "scope": {
+    "approval": "Focused offline stock UI/IPC caller and forwarding trace after stages 1-3.",
+    "outcome": "Local source/playback chain resolved; external PC network-source operation unestablished.",
+    "device_access": false,
+    "device_packets_sent": 0,
+    "host_adapter_reconfiguration": false,
+    "goggles_modification": false,
+    "extracted_code_executed": false,
+    "diagnostic_added": false,
+    "video_input_proven": false,
+    "unmodified_route_impossibility_proven": false,
+    "root_required_proven": false,
+    "stages_4_to_6_executed": false
+  },
+  "provenance": {
+    "document": "N3_FIRMWARE_0600.md",
+    "owner_reported_firmware": "01.00.06.00",
+    "archive_release_label": "01.00.0600",
+    "system_image_bytes": 654311424,
+    "system_image_sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+    "installed_device_dump": false,
+    "manufacturer_signatures_authenticated": false,
+    "analysis_provider": "Ghidra 12.1.4 through REA 6.8.0",
+    "analysis_load_base": "0x100000",
+    "all_native_sessions_closed": true,
+    "raw_bundles_published": false
+  },
+  "coverage": {
+    "new_bundles": 7,
+    "new_records": 101,
+    "new_operations": {
+      "procedure_assembly": 1,
+      "procedure_callers": 7,
+      "procedure_pseudo_code": 73,
+      "procedure_references": 5,
+      "read_bytes": 1,
+      "search_procedures": 14
+    },
+    "decompilation_count_caveat": "73 records, including duss_common_req_handler twice under symbol/address selectors.",
+    "selected_import_inventory_files": 10,
+    "import_inventory_is_complete_image_census": false,
+    "commands_configuration_sets": 23,
+    "commands_configuration_entries": 213,
+    "ui_configured_ids": [
+      "0x00",
+      "0x01",
+      "0x02",
+      "0x0F",
+      "0x0E",
+      "0x04",
+      "0x05",
+      "0x06",
+      "0x07"
+    ],
+    "ui_request_branches_traced": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      7
+    ],
+    "gls_sdr_routes": 63,
+    "gls_sdr_status_1_routes": 63,
+    "gls_sdr_channels": {
+      "local": 63
+    },
+    "gls_sdr_pc_route_keys": [
+      "a0",
+      "a1",
+      "a2",
+      "a3"
+    ],
+    "running_route_or_listener_observed": false,
+    "complete_firmware_or_callback_audit": false
+  },
+  "gui_dispatch": {
+    "artifact": "/system/lib64/libew_gls.so",
+    "message_id": "0x1f0",
+    "envelope_bytes": 16,
+    "envelope_fields": [
+      "32-bit ID",
+      "32-bit payload length",
+      "64-bit process-local payload pointer"
+    ],
+    "handler_slot_base": "0x57f3440",
+    "entry_stride_bytes": 16,
+    "handler_slot": "0x57f5340",
+    "handler_pointer_bytes_little_endian": "e0454f0500000000",
+    "handler": "0x54f45e0",
+    "callback_slot_offset": "0x1d78",
+    "registered_callback": "gs_select_file_to_play",
+    "registered_callback_artifact": "/system/bin/dji_glasses",
+    "registered_callback_address": "0x11dd90",
+    "assembly_evidence_id": "ev_e48fc657bd0362930a68d4e9569c39816a283efe588706ba3d74de4af7772029",
+    "table_evidence_id": "ev_ea0c1d18f587e9e89565d876d24963c46812f3ad3847e22e2bea647b07104eab",
+    "limitation_and_resolution": "Decompiler switch was incomplete; assembly-derived table lookup and raw pointer bytes resolve the source-request handler."
+  },
+  "identifier_namespaces": [
+    {
+      "id": "0x1f0",
+      "namespace": "GUI middleware",
+      "meaning": "DevicePlayerRequestPlay"
+    },
+    {
+      "id": "0",
+      "namespace": "PlayerManager::Message",
+      "meaning": "set source"
+    },
+    {
+      "id": "2",
+      "namespace": "Player Binder transaction",
+      "meaning": "setDataSource"
+    }
+  ],
+  "network_source_chain": {
+    "wrapper_schemes": [
+      "http://",
+      "rtsp://",
+      "rtmp://",
+      "udp://",
+      "tcp://"
+    ],
+    "wrapper_scheme_check_is_substring_based": true,
+    "player_type": 1,
+    "binder_service": "dji.media.player",
+    "external_source_setter_established": false,
+    "external_start_stop_pair_established": false,
+    "codec_transport_and_display_runtime_verified": false,
+    "binder_authorization_audited": false
+  },
+  "artifacts": [
+    {
+      "device_path": "/system/bin/dji_glasses",
+      "local_path": "work/n3/firmware-0600/stock/bin/dji_glasses",
+      "bytes": 258680,
+      "sha256": "7f4589c84ff87bffed59e3d636b7fbd7be8bfceab86b28b024d94c272b7426a4"
+    },
+    {
+      "device_path": "/system/bin/product_config.sh",
+      "local_path": "work/n3/firmware-0600/network-startup/bin/product_config.sh",
+      "bytes": 8941,
+      "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5"
+    },
+    {
+      "device_path": "/system/etc/commands.json",
+      "local_path": "work/n3/firmware-0600/stock-network/etc/commands.json",
+      "bytes": 15651,
+      "sha256": "09548de71c8f91f3daa37461c5dde214901ad7b00f421a5f76518a7f1933b8c0"
+    },
+    {
+      "device_path": "/system/etc/dji.json",
+      "local_path": "work/n3/firmware-0600/stock-network/etc/dji.json",
+      "bytes": 207455,
+      "sha256": "cddd77546abb00c470ddb2406b7f65309dd0207d96ed7a628367b898c5ab6666"
+    },
+    {
+      "device_path": "/system/etc/init/dji_glasses.rc",
+      "local_path": "work/n3/firmware-0600/ui-ipc/dji_glasses.rc",
+      "bytes": 191,
+      "sha256": "0816e36e19ce10fec01efe0fb4cf3994f7b9307943ffd86d760d0349f200a181"
+    },
+    {
+      "device_path": "/system/lib64/libDjiMediaPlayer.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayer.so",
+      "bytes": 101800,
+      "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a"
+    },
+    {
+      "device_path": "/system/lib64/libDjiMediaPlayerServer.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayerServer.so",
+      "bytes": 110064,
+      "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33"
+    },
+    {
+      "device_path": "/system/lib64/libOmxPlayer.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libOmxPlayer.so",
+      "bytes": 605432,
+      "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba"
+    },
+    {
+      "device_path": "/system/lib64/libapp_util.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libapp_util.so",
+      "bytes": 3157208,
+      "sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9"
+    },
+    {
+      "device_path": "/system/lib64/libduml_osal.so",
+      "local_path": "work/n3/firmware-0600/stock-network/lib64/libduml_osal.so",
+      "bytes": 87824,
+      "sha256": "82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4"
+    },
+    {
+      "device_path": "/system/lib64/libew_gls.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libew_gls.so",
+      "bytes": 92753552,
+      "sha256": "4fe586f78ab9c4d4411b1f217d826189cbc19e840b67c93c39f4193d0729eb5c"
+    },
+    {
+      "device_path": "/system/lib64/libmedia_player_remote.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libmedia_player_remote.so",
+      "bytes": 21504,
+      "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac"
+    }
+  ],
+  "local_inventory": {
+    "path": "work/n3/firmware-0600/ui-ipc/client-import-inventory.json",
+    "sha256": "fd94d6033c202e85ed1c93a0d8122be978fe341c3e8a2470f0aafd36ba3935c6",
+    "bytes": 7401
+  },
+  "new_bundles": [
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-player-manager.json",
+      "sha256": "64f4fab491f0a8982ee6f7e5c8ddbdf8ec7df6256787555226b8e09dd541971b",
+      "bytes": 105361,
+      "record_count": 14,
+      "decompilation_record_count": 7,
+      "records": [
+        {
+          "evidence_id": "ev_2f17afe3a1093d757ecc7fed7081ae11d002c8f859b81dcf21efeab52160410d",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2cae10"
+          }
+        },
+        {
+          "evidence_id": "ev_3185d1c6d8c7f62ffe9c73791691d8d5f2c312de06dbdba225092de772d24ea5",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "processCmd|media.*(event|cmd)|cmd.*player|[Pp]layer.*(cmd|event)"
+          }
+        },
+        {
+          "evidence_id": "ev_322a45ec3dd51028d365a41ba6f7bb3e1bccd7daf4afdb5c14d75421843a0cb9",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2cb850"
+          }
+        },
+        {
+          "evidence_id": "ev_5328d4c350cea0abc888298160f2fd5d39e6a0f3620dffcf9738eec41e192159",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2ce9d0"
+          }
+        },
+        {
+          "evidence_id": "ev_63ba9bfe1b62e4b77543e6ae10da8eea108ffbfaf45571e2b2772ef821088e24",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x3e84a0"
+          }
+        },
+        {
+          "evidence_id": "ev_77e238e93c37599f75de13f71129103560ef5fb1df3ae62c42a548a88131f363",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "PlayerManager::(process|do|task|queue|init|start|stop)|gls_player_|[Pp]layer.*([Cc]md|[Cc]ommand)|[Cc]md.*[Pp]lay"
+          }
+        },
+        {
+          "evidence_id": "ev_9780ef30d0125ef71a01f5d4d4bd064dcbc509808421e1bea7335ed0e6855a65",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2cb690"
+          }
+        },
+        {
+          "evidence_id": "ev_a00ec3ece2c3e658c5ceadf49ad93185b7f174197e6cadf458ebd0bbbade1034",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_references",
+          "parameters": {
+            "direction": "incoming",
+            "procedure": "0x24b830"
+          }
+        },
+        {
+          "evidence_id": "ev_a60ae484de1184fd2051f09d722db7e46fa4072fdddee0a34109095098cd092b",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x3e8530"
+          }
+        },
+        {
+          "evidence_id": "ev_b6ea0bb8b0161adfdf2f0f448f452a7297e484a52243b1a8c8b20b46891c7ef6",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_references",
+          "parameters": {
+            "direction": "incoming",
+            "procedure": "0x2ca7a0"
+          }
+        },
+        {
+          "evidence_id": "ev_b7e5569261d8de9b7c64c97bc75968770f507372f622c9f6a792705926ab7e9f",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2ca9b0"
+          }
+        },
+        {
+          "evidence_id": "ev_cab739ace544bdfbfdb32592abee328118787dc19de59c9c93b429c710fed874",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2cb220"
+          }
+        },
+        {
+          "evidence_id": "ev_e9aa519a421f8a341523f113ad5a132bea79d43291f92c940653016ef14536dd",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x3e3100"
+          }
+        },
+        {
+          "evidence_id": "ev_f8068016bcd2382e9e8bd35695d371f2b5e946b1e13775343a40c4bb1b1e7324",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2ca500"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-glasses-callbacks.json",
+      "sha256": "52a0054cab9de342041df1ff87fbcd61c710e72f541cf8ce2c31c6b9c7abf481",
+      "bytes": 151393,
+      "record_count": 10,
+      "decompilation_record_count": 7,
+      "records": [
+        {
+          "evidence_id": "ev_0822eac338bd2be02bffb281711d408c830b56a68edc8ef87854a3d3c141d5ad",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_references",
+          "parameters": {
+            "direction": "incoming",
+            "procedure": "0x11dd90"
+          }
+        },
+        {
+          "evidence_id": "ev_275d38c0458fc0c9f353f44b58045b382c6856ded4ad614a7e23ea9a4d1508cb",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x135370"
+          }
+        },
+        {
+          "evidence_id": "ev_302bcef635dbd3ddeb9f47416f5febee5ba6ce150299ef882014dce5bdfac302",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11e650"
+          }
+        },
+        {
+          "evidence_id": "ev_34d6e92439ad251e066912f42d0ffb89f1db75d9123ef2cc1e9af4f83ccda89c",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11c550"
+          }
+        },
+        {
+          "evidence_id": "ev_4243db6c8774bd98c92afca9c9acf8c4009aeefb48822c60ba89633da4b3e5d6",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1205d0"
+          }
+        },
+        {
+          "evidence_id": "ev_7e4d3228331c748a85e2fd7013ecd5650f11a533cecc9acfe6fea1c5125806de",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11e2a0"
+          }
+        },
+        {
+          "evidence_id": "ev_809eea82d65eae4959b2bee19998e03ea1f405091007778792eb8c4b743e1997",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11c930"
+          }
+        },
+        {
+          "evidence_id": "ev_aec973be876cbc6a05148348b9d74c63bcc903f6b5af7f93302f34f536093250",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "gs_.*(register|init|callback|cmd|select_file)|mw|event|Event|main"
+          }
+        },
+        {
+          "evidence_id": "ev_cd722e3deac44fa5b4edfe44a8ed689d85a7d569d48601c2c424f05c60899fa8",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "^gs_gui_run$|^gs_player_(request_stop|set_play_pause)$|^.*emb_cmd_init$"
+          }
+        },
+        {
+          "evidence_id": "ev_e1b39f8a0fa175cc312ad7d6103d4e2b94411bb4846b8542046216bbf79d7b6b",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x135cf0"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-ew-dispatch.json",
+      "sha256": "b11479286fba0e433e962bdad85ac0cbb697300e2de194580ea37b7e603b591b",
+      "bytes": 226835,
+      "record_count": 38,
+      "decompilation_record_count": 26,
+      "records": [
+        {
+          "evidence_id": "ev_003f12652d4c53b1572da144cf28205420a67a76c989b0e834767a268539ec32",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5e00"
+          }
+        },
+        {
+          "evidence_id": "ev_067369ca91e88c0920120d83f1f416dfc8239c88848d39a2ae97277780641644",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e6100"
+          }
+        },
+        {
+          "evidence_id": "ev_0b19e5cb13ea0501b434bd27b57a6f132444e8a9c16f665ca6623cc692d41732",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x5571600"
+          }
+        },
+        {
+          "evidence_id": "ev_0d785ea3a996a8fa7e9197d7bf4c6adb86cd3fe81c2fc50f16bf040a45cf08d2",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5f60"
+          }
+        },
+        {
+          "evidence_id": "ev_18fc03674449c25b54aabac9c72988879aca671fbb1eb16ebd5aeae86ffbc542",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5ff0"
+          }
+        },
+        {
+          "evidence_id": "ev_1ba56055c848ecdbd002b4f469232a098c2a99f7dc03114ebd0f233202033e35",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x561d930"
+          }
+        },
+        {
+          "evidence_id": "ev_2568093e252d7586bf2101ed33255af9eb55691a9eaa3f471e7fbb0b963eca8e",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "^DjiGui(MW|Mw).*(Init|Msg|Process|Adapter|Task|Stream)|^Mw(MsgProcess|CtxInit)$"
+          }
+        },
+        {
+          "evidence_id": "ev_2a0db464400518f1f23baa7cd564f888fb792c07409e85738dc9744471f06e33",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x563f380"
+          }
+        },
+        {
+          "evidence_id": "ev_33d12b99bc445f41fb4c2eea1861d863f8b76c02c05c3cbce0164e6ce0e12a56",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x55ea2c0"
+          }
+        },
+        {
+          "evidence_id": "ev_3fb30bb779b5bab6eef748669db288bada8ab50df5f65ef63e405083c1795ca7",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5a20"
+          }
+        },
+        {
+          "evidence_id": "ev_4037d30c042c89179114f9e69d9a44758bfd6d79ac1f5dcdb2343c2c724ae807",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x57e7fe0"
+          }
+        },
+        {
+          "evidence_id": "ev_43a97bb500217e8a6de239a147584b59cc28217d5ecdfeb682d0e6ba94fa1e4e",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_references",
+          "parameters": {
+            "direction": "incoming",
+            "procedure": "0x54dd880"
+          }
+        },
+        {
+          "evidence_id": "ev_4637321bab2310261f56d04daefcb60865953e7146963d454ee88b12535ff4ff",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54dd880"
+          }
+        },
+        {
+          "evidence_id": "ev_4ba99e4f0aa3dc851933d135c02f000c7a0fc8a32b3e7bf939787420bd332c60",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5db0"
+          }
+        },
+        {
+          "evidence_id": "ev_574abbe8a64e4e9875d8c070e164d588f11a4327e72f4b5ce0e58879cdf5a4d9",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x57df6c0"
+          }
+        },
+        {
+          "evidence_id": "ev_5a9174c71b90c9cc78b77918a1959cdbde0a40a1061b1c14b32c38dface984a7",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e6070"
+          }
+        },
+        {
+          "evidence_id": "ev_5fb63b2e5fa9cb7a81951d62012750b3605946ff30d1dd83b6966d9925476588",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_references",
+          "parameters": {
+            "direction": "incoming",
+            "procedure": "0x556cd50"
+          }
+        },
+        {
+          "evidence_id": "ev_63f75652ca09a8899fb0995b313f98590d889e150d394939e93794ebe16ccb5b",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x55716a0"
+          }
+        },
+        {
+          "evidence_id": "ev_6b94ffc45352a5c6bd4d4180aa4e0b2113fec08ff12eee159528af19d7db9eef",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x562ada0"
+          }
+        },
+        {
+          "evidence_id": "ev_706694a452094eade74cc43829977c8c06b5355d37eb652a228c095811180cef",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54e5d60"
+          }
+        },
+        {
+          "evidence_id": "ev_7ad9eadf5d91837331c51893a9e6b5d57f886495dd6ec8e1d748417ba1a632e8",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x5641320"
+          }
+        },
+        {
+          "evidence_id": "ev_872b9015c3bb26b9abef5b4cfd8552bde0fe64933015f6dc2a4ec09728096e0c",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "^dji_gui_.*(receive|dispatch|handle|init|loop|start|server|parse)|^DevicePlayerRequestPlay_|^DuGalleryMenuPlayerPage_setFileSource$"
+          }
+        },
+        {
+          "evidence_id": "ev_8d9802bf863b04d31dae6a95a13523868da4b39932736e27f3ef08810d4a0534",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x5571760"
+          }
+        },
+        {
+          "evidence_id": "ev_961bd89f249383ca8806115158b34daa4008fb54b8e242c6dafdb7b15baa2122",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x561d5a0"
+          }
+        },
+        {
+          "evidence_id": "ev_9ce51b05c09ef0fff8707b8a641a5ea6bb0e85b0b0d218035d006a142acd541f",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x57dfd40"
+          }
+        },
+        {
+          "evidence_id": "ev_abe52bdc6a667643acc342d09dcbd6b8ff1b480b6777d08d13cf972bad85911b",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x57e6be0"
+          }
+        },
+        {
+          "evidence_id": "ev_c22b1224672e6171a288a23ad837de73596c1d2ff06e574bd34c9111fde37b20",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x561dcc0"
+          }
+        },
+        {
+          "evidence_id": "ev_c6dd8559d92f0341c888a6f97fc27d36cfb82285b4f4888d0cef4b0405fcf367",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x55ea4d0"
+          }
+        },
+        {
+          "evidence_id": "ev_ca52b8c7089b79e3f91fbf8700512740acd50c209554b74c9fb984f5f7e40890",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x54f45e0"
+          }
+        },
+        {
+          "evidence_id": "ev_ced55c32bb2f33a6af54673c3a6f4e718c51cfdaa134515868f9055ced1b65c2",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x563ff80"
+          }
+        },
+        {
+          "evidence_id": "ev_dbc0aa4072949c854b7ed2acfc181aee587941b207847845453571f0edee5d72",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x556cd50"
+          }
+        },
+        {
+          "evidence_id": "ev_e0239d30c93f76db107e87000e4071236cbf887bc3e1aae770ef6296e5f514e4",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "literal",
+            "pattern": "DjiGuiMW_PostSetMsg"
+          }
+        },
+        {
+          "evidence_id": "ev_e0de32f48d395ada0a82c1a4423953d20022bfb655d5c0a948eb4640f3572679",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "^DuGalleryMenuPlayerPage_(Initialize|Init|onModeChanged|OnSetState|onSwitch|.*[Oo]pen)|^DuGalleryMenuPlayerPage__Init$"
+          }
+        },
+        {
+          "evidence_id": "ev_e48fc657bd0362930a68d4e9569c39816a283efe588706ba3d74de4af7772029",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_assembly",
+          "parameters": {
+            "procedure": "0x54e6100"
+          }
+        },
+        {
+          "evidence_id": "ev_ea0c1d18f587e9e89565d876d24963c46812f3ad3847e22e2bea647b07104eab",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x57f5340",
+            "length": 16
+          }
+        },
+        {
+          "evidence_id": "ev_fc2de6af4878d6ac58e097507be9d12ea3d1644527cfa7c427661fb1b9309aef",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x561dee0"
+          }
+        },
+        {
+          "evidence_id": "ev_fc52eeba0b06cbbcd5920f59c96418c2f127174eb35440ae431dbe9ecd4f37fb",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x562b3f0"
+          }
+        },
+        {
+          "evidence_id": "ev_fec10364ec2acc5ce0501885dd2633a8baf36731583e13b329a65851fadd2620",
+          "artifact": "/system/lib64/libew_gls.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x5491670"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-player-c-wrapper.json",
+      "sha256": "cf1989bdade65cb8f125baa384d1928c1a84091c3a3f34afb41673941652b6bc",
+      "bytes": 32205,
+      "record_count": 5,
+      "decompilation_record_count": 5,
+      "records": [
+        {
+          "evidence_id": "ev_0e7231f43eefcea8135678ae694de08b92919738e69f501ce5ee6daaee7b2e66",
+          "artifact": "/system/lib64/libmedia_player_remote.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x103280"
+          }
+        },
+        {
+          "evidence_id": "ev_6894f214b8c0d3ac74d77c51003063e846cd239b0a59e14752d69a8c396dd154",
+          "artifact": "/system/lib64/libmedia_player_remote.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x103f10"
+          }
+        },
+        {
+          "evidence_id": "ev_795dc1c957b61fe67e00fc1b736b3eccb580516dac85a2c985698858ffa10c84",
+          "artifact": "/system/lib64/libmedia_player_remote.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x103d10"
+          }
+        },
+        {
+          "evidence_id": "ev_c91cb3873fcab1c599f544b48453a401cc8020ff68f697b7cfab1e6999630d7d",
+          "artifact": "/system/lib64/libmedia_player_remote.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1035f0"
+          }
+        },
+        {
+          "evidence_id": "ev_e60c4804c16a7237730db1d4918636eba01317a2542b2aa4c604ce17970b03ff",
+          "artifact": "/system/lib64/libmedia_player_remote.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x103e10"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-binder-client.json",
+      "sha256": "44a9b5e4113c54b433910e916a72873f6b97307254bdae70db8365f0f9de46ea",
+      "bytes": 31820,
+      "record_count": 4,
+      "decompilation_record_count": 3,
+      "records": [
+        {
+          "evidence_id": "ev_0ae9536f81886cd48c4fec32c13dc0bd802f0a2fd9d30bbb6773ada3c4fe6a3f",
+          "artifact": "/system/lib64/libDjiMediaPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10d9e0"
+          }
+        },
+        {
+          "evidence_id": "ev_d6485ba32e0001fe708c8c46c92ac6131dd52ddac27769bf9fde781cb4693328",
+          "artifact": "/system/lib64/libDjiMediaPlayer.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "BpDjiMediaPlayer.*(setDataSource|create|prepare|start|stop)|getMediaPlayerService|getService"
+          }
+        },
+        {
+          "evidence_id": "ev_e2feb92ae503dbbb812f7000f6bfd564eadef37d35121b4c27c3866c7427d479",
+          "artifact": "/system/lib64/libDjiMediaPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10dc10"
+          }
+        },
+        {
+          "evidence_id": "ev_e7cb8cf15c00eff8dddb30be479814571251805a985185f517302bab5e96f972",
+          "artifact": "/system/lib64/libDjiMediaPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10bf70"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-osal-queues.json",
+      "sha256": "e06b08b0fcd4678d6391305f559beec7d0b51c1e035576807fb0fac6c35b8bb3",
+      "bytes": 37984,
+      "record_count": 4,
+      "decompilation_record_count": 4,
+      "records": [
+        {
+          "evidence_id": "ev_13be43168315f6059a5845d4cb56d12c3d514bdc11b03a962793bc8a5a24e817",
+          "artifact": "/system/lib64/libduml_osal.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10b720"
+          }
+        },
+        {
+          "evidence_id": "ev_454f1fcde07aeb729f190c6409ff7cceb414e4f6f71a6be1b85cb6fe2cabc137",
+          "artifact": "/system/lib64/libduml_osal.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10f980"
+          }
+        },
+        {
+          "evidence_id": "ev_49b88d0370052a3d42f9c73db8b8842580720942ea9631066014695c04f542a1",
+          "artifact": "/system/lib64/libduml_osal.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10c150"
+          }
+        },
+        {
+          "evidence_id": "ev_9e64c5342d17a3ec34479a74d0355d8289531e1fe31beee10b2ebc9744f53b6b",
+          "artifact": "/system/lib64/libduml_osal.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10c420"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ui-ipc/rea-ui-command-boundary.json",
+      "sha256": "2cd0a8a332cb6a1bb283501181f762201cb5e6485f32d82e667255dfcf5ffbb4",
+      "bytes": 180486,
+      "record_count": 26,
+      "decompilation_record_count": 21,
+      "records": [
+        {
+          "evidence_id": "ev_0983b0682fbc404eb52a098178ca2c4f5264fc76e474609543edceef31007bce",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "ExhibitManager::|exhibit.*(file|url|path)|processCmd"
+          }
+        },
+        {
+          "evidence_id": "ev_2194d31bece848e4a8efd4404bb2c9067dbe724587f13035cf881cbd93507da7",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2467d0"
+          }
+        },
+        {
+          "evidence_id": "ev_21f05f48a3cceb65b4bcbc3407b2ad21bafcf098a5f23a0d7bdd79afdce13257",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x29b230"
+          }
+        },
+        {
+          "evidence_id": "ev_42df795ce16ecbcaf0cc2a68da520dc0bfa4e22f60078dcdce16fbd0ae5ceb21",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x334d80"
+          }
+        },
+        {
+          "evidence_id": "ev_464707f9d4ff624dacca55b1a085a1c190306e4cf3b231a952ab68808924c15a",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x29a630"
+          }
+        },
+        {
+          "evidence_id": "ev_52e6c8827c7564c6e7e7b2fab77f1d02652d0977fa8abba7ae5a67175d57a744",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x294720"
+          }
+        },
+        {
+          "evidence_id": "ev_570cd5ba6702b8489a81d8e4ffe9555c6d4a1eb956658cd4ad78db7ab7480641",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "handleXrAction|handleNodeGetInfo"
+          }
+        },
+        {
+          "evidence_id": "ev_62dcdf29425380cf7903462ffb751f4291e6c1bf2057659a4311747d97a5e962",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "emb_uav_cmd_task|CommandManager::.*(Init|init|Cmd|cmd)|Exhibit"
+          }
+        },
+        {
+          "evidence_id": "ev_675cc57dc4c1098e2de8df49f16719af717b49ba8cbc80a9aa7816cca8c0ad08",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x28d150"
+          }
+        },
+        {
+          "evidence_id": "ev_755da093ad1ef70a45b2ee61febd7252bbf65e00a0ca1e636a449afecba7ef09",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "handleEwPlatformReq|handleGetEwPlatformOnlineStateReq|handleNodeAction|handleUserInput|duss_common_req_handler"
+          }
+        },
+        {
+          "evidence_id": "ev_757ccbe8628d3e7c0ace8538a7edd7cf619eac6d29a377bda9178b7e497960be",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x33cde0"
+          }
+        },
+        {
+          "evidence_id": "ev_7b241a9a7540a3d40086be823606d37fda84613b3bc60f99839391d0e215ba56",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "duss_common_req_handler"
+          }
+        },
+        {
+          "evidence_id": "ev_7e78043194779cee1f9acc21742ecc879ddb8f757c4f4088e33eec67860efe23",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x28cdc0"
+          }
+        },
+        {
+          "evidence_id": "ev_87ba787b81e76ac0e73d7322b7ee82f36a0fd144e8fb3272503aa1e659650e58",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x36aa70"
+          }
+        },
+        {
+          "evidence_id": "ev_94a765e528cae663db02e6b9f47147231b8d5c45f437251cd9d4674278518b6d",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x335de0"
+          }
+        },
+        {
+          "evidence_id": "ev_97bbcdf79eaf0808560bccdd238d7fb1f79d69543ba7070f28ba02b61f5c7f6a",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x32f0c0"
+          }
+        },
+        {
+          "evidence_id": "ev_98f846b75f467dfaa631355c71f1890637bf2b4a5089b9e9b84bd24167f49905",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x29b940"
+          }
+        },
+        {
+          "evidence_id": "ev_a901f051b304516af3ec0b004931c6a3475f4ffa9c9221eb777a793726c4c7b4",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x33a580"
+          }
+        },
+        {
+          "evidence_id": "ev_a963e9551ca91e6f7dc135fdafae725d12c3237adfd5c82f8d9a88bdd761a9ea",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x264c70"
+          }
+        },
+        {
+          "evidence_id": "ev_bc356cddd76961745fe74129d3d6d38d76085b148b4d25228a2cef67d952137d",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x36ae00"
+          }
+        },
+        {
+          "evidence_id": "ev_bcb679f5ec4bd7c88f2852ae8aa2194d8ce4e8c9ae71114864b67f337eb3dc10",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x3b8970"
+          }
+        },
+        {
+          "evidence_id": "ev_cd7bddd3690b2e42c3afeda8fd3515bab75e83592ecfa35b39d5999ddc23dd9b",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "emb_process_cmd"
+          }
+        },
+        {
+          "evidence_id": "ev_dc0f3b6d2a05bfd1e3e6184f172878b567c3a12acd1bf73d6952c63e0fb28f00",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x339e70"
+          }
+        },
+        {
+          "evidence_id": "ev_e48caf4adfaf290a4fac4b235e5aaa4f8696c49c329ad71eb7ab17f27fc61609",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x246510"
+          }
+        },
+        {
+          "evidence_id": "ev_f2df882bbfb8bf5b0a6dae48a054300d493e54f84bbab7962ad00666dadf77a6",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x29b6d0"
+          }
+        },
+        {
+          "evidence_id": "ev_f65d2a4ac9f83f7d9267cf5a961f96dbec4e45d62aad1ff1b9dde87351aa6c9a",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "UiCmd|UICmd|uiCmd|UiCommand|reqNameToFunc|^.*[uU][iI].*(Request|Req|req|Command|command)"
+          }
+        }
+      ]
+    }
+  ],
+  "reused_bundles": [
+    {
+      "local_path": "work/n3/firmware-0600/rea-ui-player-evidence.json",
+      "sha256": "6dceaf61c29ab476b82d9464ea3435f321894c5c02e2ed9aa2606ae25cabf097",
+      "bytes": 39458,
+      "record_count": 8,
+      "decompilation_record_count": 5,
+      "records": [
+        {
+          "evidence_id": "ev_0f7d29ca54a701abf12729161742738ad6ba55b60babdbbdb1de182fc7daa403",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x24b830"
+          }
+        },
+        {
+          "evidence_id": "ev_175ccd73d452fc8a97da9da2af96c1a1fe7a69c4b47fc5cd1e51c1f52b77dced",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2ca7a0"
+          }
+        },
+        {
+          "evidence_id": "ev_6808857c8b38367c781551de1cba7f3ce7e224370cc88bf92e1e982912a179fc",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x39f890"
+          }
+        },
+        {
+          "evidence_id": "ev_699e236419ba9451c68ca3a881ad598c5b0bbd60827d46ca48c031abe1c02564",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x39f240"
+          }
+        },
+        {
+          "evidence_id": "ev_9ed21f1759103ad12d27c4152738aa022dfb85743167cc12f23debbd72b66ead",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "PlayerManager::(doSetSource|onHandle|process)|player_set_data_source"
+          }
+        },
+        {
+          "evidence_id": "ev_a2d83713e7fffc8f2fdb7bb826f9b789f088991bad293b09c36ff466ecb6952d",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2cab80"
+          }
+        },
+        {
+          "evidence_id": "ev_a9e0a26a74ee7e39da09da61efae7a749b855c0f6f13a9c1b25e541e1d565753",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x24b830"
+          }
+        },
+        {
+          "evidence_id": "ev_fc83e96183e77b449b2dcf216c99aa93cb4a3c349887c625a6cae3b969ffaf23",
+          "artifact": "/system/lib64/libapp_util.so",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x2ca7a0"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/rea-glasses-player-evidence.json",
+      "sha256": "1061c41d552b73b6d549cf8f64efda9310d5ac2e3ecd8285bf72fdb847b7faca",
+      "bytes": 15874,
+      "record_count": 4,
+      "decompilation_record_count": 1,
+      "records": [
+        {
+          "evidence_id": "ev_0537a1fc54aca76dc1a05010d20adb97550e1145126183b8b02a627760f1c7a5",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "literal",
+            "pattern": "gls_player_play_file"
+          }
+        },
+        {
+          "evidence_id": "ev_a4e8d3a69e01e3acafa1aa4a450d06ace250a41fc35e68d0b29009796f97a111",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11dd90"
+          }
+        },
+        {
+          "evidence_id": "ev_f25626e6bbbe0657e03db4146da1f140a973a218f76fe3724171cdeeff775293",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x13a7c0"
+          }
+        },
+        {
+          "evidence_id": "ev_ff6c7a19bf94e1403cfc93bdda99c2def43c27c6b965cdb039da8c30045987f6",
+          "artifact": "/system/bin/dji_glasses",
+          "operation": "procedure_callers",
+          "parameters": {
+            "procedure": "0x11dd90"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/rea-local-player-entry-evidence.json",
+      "sha256": "fc4b51e0d6c414cb2068ff78f73838b5c293d7cdc320f625f0952a4e789f3731",
+      "bytes": 27482,
+      "record_count": 5,
+      "decompilation_record_count": 4,
+      "records": [
+        {
+          "evidence_id": "ev_58370d29d6af53efe5bf8cf13c9db68224d7e3e2496f45364625c7fc338f4a7c",
+          "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10f520"
+          }
+        },
+        {
+          "evidence_id": "ev_6661dfc17d11a71ca52ac558079d1d79f82ff62eb4e404c26d1219367f07664b",
+          "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10f690"
+          }
+        },
+        {
+          "evidence_id": "ev_9d7ec1dece2bcb7c620eb9c3a676bfc4cfa6c7c4a12bc3d234b9625c180b9262",
+          "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+          "operation": "search_procedures",
+          "parameters": {
+            "case_sensitive": false,
+            "mode": "regex",
+            "pattern": "DjiPlayerFactory::createPlayer|MediaDussEvent::_dev|MediaDussEvent::_audio"
+          }
+        },
+        {
+          "evidence_id": "ev_d29da65f44c7fd115a432cbc89b4360249e0b4ee175ede6efb1e2b5fb0f87208",
+          "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10d8a0"
+          }
+        },
+        {
+          "evidence_id": "ev_d5e083c3abdfba565579a37ccbdf000a65ca381c0e57de6fd1211c78ce8745f6",
+          "artifact": "/system/lib64/libDjiMediaPlayerServer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x114a50"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/rea-network-player-evidence.json",
+      "sha256": "cee9c4b1c77cc7627bebecea1a2d668ec28a9e2b4b2cd1a134bbfc86bcd868e4",
+      "bytes": 210967,
+      "record_count": 6,
+      "decompilation_record_count": 6,
+      "records": [
+        {
+          "evidence_id": "ev_0e04cc8315c21990246b3ab9642b59ca524368eaa9d5c6f0cded3adc94fef39f",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1430f0"
+          }
+        },
+        {
+          "evidence_id": "ev_231f133127431fe281db27d576a4207a03f1e06ca43c4e9321904430f42458dc",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x187850"
+          }
+        },
+        {
+          "evidence_id": "ev_35afa67a0aab6860d4c71f7432419b1b2b8e5eb2f506e2d3d5134b3e88f8328a",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x15abb0"
+          }
+        },
+        {
+          "evidence_id": "ev_36b494bb376ce4f058689a8079c112dbc1cb87fbaab93e03fa90b145af299a38",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x14bb30"
+          }
+        },
+        {
+          "evidence_id": "ev_8a7cdfb59b935b395f823e6a121d704dff1c0983789b0bd1484f5e29d6d87cbb",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x160110"
+          }
+        },
+        {
+          "evidence_id": "ev_faec19471895d7213b1fbe320d53adba18d25333ebdfe2bc0ebfd22ab001a501",
+          "artifact": "/system/lib64/libOmxPlayer.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x14b1e0"
+          }
+        }
+      ]
+    }
+  ],
+  "stage_gates": [
+    {
+      "stage": 4,
+      "status": "not_ready",
+      "requires": "Concrete, useful stock external operation with understood transport, payload, availability, effects, bounds and cleanup; exact-test approval."
+    },
+    {
+      "stage": 5,
+      "status": "not_ready",
+      "requires": "Useful control demonstrated; source/start/stop, USB return routing, stream format and recovery understood."
+    },
+    {
+      "stage": 6,
+      "status": "not_ready",
+      "requires": "Repeatable unmodified N3 video, then Windows/EDISON integration and Goggles 3 regression validation."
+    }
+  ],
+  "validation": {
+    "artifact_and_bundle_hashes": "Checked against local retained files.",
+    "evidence_ids_and_selectors": "Checked against retained bundle records.",
+    "dispatch_table": "Assembly formula and retained little-endian pointer bytes agree.",
+    "configuration_counts": "Derived from archived dji.json and commands.json, not runtime measurements.",
+    "documentation_only": true,
+    "application_tests_rerun_this_phase": false,
+    "previous_test_baseline": "64 unit tests and offline DUML self-check passed in the preceding service phase; application code unchanged.",
+    "new_live_validation": false
+  },
+  "limitations": [
+    "Archived code is not proof of installed-device runtime behavior.",
+    "Source-derived decompiler names/types may be incomplete; instruction-level dispatch evidence is retained separately.",
+    "A local queue or Binder service does not exclude an unexamined external forwarding adapter.",
+    "Selected direct-call, table and callback traces do not cover every dynamic caller.",
+    "UI introspection and input handling do not establish a stock feature accepting network source strings.",
+    "No arbitrary input fuzzing, peer spoofing, feature activation, root, installation or live video was attempted."
+  ]
+}
