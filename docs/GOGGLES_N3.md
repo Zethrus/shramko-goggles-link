@@ -6,6 +6,13 @@ video over USB on an unmodified N3. Head tracking is deferred. The target host i
 The owner's firmware reading is **`01.00.06.00`**. No device command has independently confirmed
 or normalized that version.
 
+Offline follow-up: the public `01.00.0600` archive pairs that release label with IMaH version
+bytes `01.00.06.00` and contains the same E3T build date/time as the live identity reply. Its
+simulator parser is present, but simulator mode is disabled and its media implementation library
+is a stub. No complete stock input path or justified new device experiment was established.
+See [the firmware investigation](N3_FIRMWARE_0600.md) for provenance, function-level evidence,
+the media-player lead, and remaining limits. No further USB request was sent in that phase.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.
@@ -166,9 +173,10 @@ other destinations, repeated probing, or video transmission.
 ## Decision gates after identity
 
 1. The successful identity reply establishes the control route and `ZV300` as a concrete research
-   target. Bounded public-source searches for `ZV300` simulator/video input did not establish a
-   stock receiver. This absence is not a firmware capability verdict. Further offline research
-   can use the observed identity; it must not infer video compatibility from these replies.
+   target. Subsequent [offline firmware analysis](N3_FIRMWARE_0600.md) found the simulator stream
+   parser, a disabled simulator mode, and a stub media implementation. The examined player path
+   did not establish a replacement USB input. This is evidence against simply reusing the Goggles 2
+   simulator route on the inspected build; it is not a verdict on every undocumented stock route.
 2. A simulator or video experiment needs specific receiver evidence and a separately reviewed
    procedure. If no candidate is established, stop the port as unproven under the stock-only
    constraint; do not infer hardware impossibility or substitute a rooted solution.

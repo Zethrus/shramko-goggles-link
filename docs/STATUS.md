@@ -4,9 +4,13 @@ Fork update, 2026-11-30: **Goggles N3 answers heartbeat/identity over USB as `E3
 video input remains unproven.** One approved probe sent two packets, received valid matching
 replies, released the interface cleanly, and preserved the cached USB state. The owner confirmed
 that the normal goggles interface was still visible. No simulator/video or privileged command was sent.
+Offline analysis of a public 0600 archive found a retained simulator stream parser, but disabled
+simulator support and a stub media implementation. The media-player investigation did not establish
+another stock USB input. See [N3_FIRMWARE_0600.md](N3_FIRMWARE_0600.md) for evidence and limits;
+no additional live experiment or N3 streaming backend is justified by these findings.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
-falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the proposed active probe.
+falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.
 The active probe is Linux-only and requires explicit `--execute`; its default prints the packet
 plan without device access. The historical upstream release results below have not been repeated
 on this branch's hardware.

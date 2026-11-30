@@ -1,0 +1,492 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-30",
+  "scope": "Offline analysis only; no device commands or target execution",
+  "result": "No complete stock PC-video input path established",
+  "device_reported_firmware": "01.00.06.00",
+  "prior_device_identity": "E3T ZV300 AC Oct 24 2025|12:45:48",
+  "source": {
+    "source_page": "https://aerotab.ru/hackdji/firmware/ddd-6706-zv300-01-00-0600",
+    "download_endpoint": "https://aerotab.ru/hackdji/firmware/ddd-6706-zv300-01-00-0600/download",
+    "final_host": "dji.storage.yandexcloud.net",
+    "retrieved_utc": "2026-11-30T19:06:32.211436+00:00",
+    "bytes": 212264960,
+    "sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "mirror_declared_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "matches_mirror_digest": true,
+    "signature_authenticated": false
+  },
+  "applicability": "Archive manifest and build strings match the reported version/build; not a device dump or installed-file verification",
+  "outer_format_source": "https://github.com/o-gs/dji-firmware-tools/blob/962a13c13c202f38ce3ca63f752c6db81429ed60/dji_imah_fwsig.py#L512",
+  "outer_modules": [
+    {
+      "member": "zv300.cfg.sig",
+      "module_name": "0000",
+      "version_components": [
+        1,
+        0,
+        6,
+        0
+      ],
+      "encryption_key_id_hex": "00000000",
+      "payload_sha256": "ca26fd66e132d8335166b5c7dc57d915e494a3cf3bfd5d1ae8cc934f7c8db2d5",
+      "payload_digest_matches": true,
+      "chunks": [
+        {
+          "id": "0000",
+          "bytes": 2752,
+          "sha256": "ca26fd66e132d8335166b5c7dc57d915e494a3cf3bfd5d1ae8cc934f7c8db2d5"
+        }
+      ]
+    },
+    {
+      "member": "zv300_1403_v48.00.07.45_20240731.pro.fw.sig",
+      "module_name": "1403",
+      "version_components": [
+        48,
+        0,
+        7,
+        45
+      ],
+      "encryption_key_id_hex": "00000000",
+      "payload_sha256": "de5573b28f28c53f9f177bbe8bef5bc8d06972923daa1d329e3aceae9ad4a2ec",
+      "payload_digest_matches": true,
+      "chunks": [
+        {
+          "id": "1403",
+          "bytes": 87240,
+          "sha256": "3b95fc68664b9ea8324bd3017062f12f918b035f4cb902f1081bcc56d32dc496"
+        }
+      ]
+    },
+    {
+      "member": "zv300_2805_v10.00.50.35_20251024.ar0.pro.fw.sig",
+      "module_name": "2805",
+      "version_components": [
+        10,
+        0,
+        50,
+        35
+      ],
+      "encryption_key_id_hex": "00000000",
+      "payload_sha256": "f0b52cce2ae766ac82db4686f0665b13a891f814fa8bb52009a29843f8a0764d",
+      "payload_digest_matches": true,
+      "chunks": [
+        {
+          "id": "2805",
+          "bytes": 212160641,
+          "sha256": "45a69d5ab2a9ff2310e4525452a36e8403e182c902a7a611dba421c2d910622c"
+        }
+      ]
+    }
+  ],
+  "reconstructed_images": [
+    {
+      "partition": "system",
+      "transfer_version": 4,
+      "commands": [
+        "erase",
+        "new",
+        "zero"
+      ],
+      "blocks": 159744,
+      "new_bytes": 367239168,
+      "image_bytes": 654311424,
+      "sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+      "ext_magic": "53ef",
+      "erased_unwritten_blocks": "zero-filled in local reconstruction; not a device dump"
+    },
+    {
+      "partition": "vendor",
+      "transfer_version": 4,
+      "commands": [
+        "erase",
+        "new",
+        "zero"
+      ],
+      "blocks": 36864,
+      "new_bytes": 15208448,
+      "image_bytes": 150994944,
+      "sha256": "7aa32516679278911bf2c7df133f33d5bfbbd871db1ffefc25ec44802e2b57b0",
+      "ext_magic": "53ef",
+      "erased_unwritten_blocks": "zero-filled in local reconstruction; not a device dump"
+    }
+  ],
+  "filesystem_checks": {
+    "system": {
+      "command": "e2fsck -fn system.img",
+      "exit_code": 0
+    },
+    "vendor": {
+      "command": "e2fsck -fn vendor.img",
+      "exit_code": 4,
+      "finding": "Padding at end of inode bitmap is not set",
+      "repaired": false,
+      "used_for_code_findings": false
+    }
+  },
+  "tools": {
+    "rea": "6.8.0",
+    "ghidra": "12.1.4",
+    "e2fsprogs": "1.47.0",
+    "imah_parser": "local bounded range/digest inspection; DJI signature verification not performed",
+    "target_execution": false
+  },
+  "stock_files": [
+    {
+      "path": "/system/build.prop",
+      "bytes": 2045,
+      "sha256": "f9cf20e27af7cddb6f2270347863c58a54ffec0c203db8f6f48856533c950e8a"
+    },
+    {
+      "path": "/system/bin/dji_media_server",
+      "bytes": 153296,
+      "sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf"
+    },
+    {
+      "path": "/system/bin/dji_glasses",
+      "bytes": 258680,
+      "sha256": "7f4589c84ff87bffed59e3d636b7fbd7be8bfceab86b28b024d94c272b7426a4"
+    },
+    {
+      "path": "/system/bin/dji_sys",
+      "bytes": 1729712,
+      "sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe"
+    },
+    {
+      "path": "/system/bin/simulator_test.sh",
+      "bytes": 7579,
+      "sha256": "73b9ac3802116371cdb2b05ffbd39dd9855f85c48aaf0eb3e37bfcc51f7c703d"
+    },
+    {
+      "path": "/system/bin/zv900_app_liveview_test.sh",
+      "bytes": 5035,
+      "sha256": "48f07039e04001c7ff12543f0f22f838207fea7a32f3d3435e4de8fb25dae50e"
+    },
+    {
+      "path": "/system/bin/setup_usb.sh",
+      "bytes": 2973,
+      "sha256": "904d3fd8c4b40640a95de9f289c0e000200b4d40e503f3dc1ef60e2177117e2f"
+    },
+    {
+      "path": "/system/lib64/libMediaSimulatorLinker.so",
+      "bytes": 47336,
+      "sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537"
+    },
+    {
+      "path": "/system/lib64/libWorkModeSimulator.so",
+      "bytes": 3848,
+      "sha256": "2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5"
+    },
+    {
+      "path": "/system/lib64/libMediaServerCommon.so",
+      "bytes": 565936,
+      "sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1"
+    },
+    {
+      "path": "/system/lib64/libWorkModeLiveview.so",
+      "bytes": 293864,
+      "sha256": "85851c4da4c9779d693ac2f663f4987bc5a6500607e4fc8fdc2b9d1ec8a8932b"
+    },
+    {
+      "path": "/system/lib64/libMediaPipeBuilder.so",
+      "bytes": 198208,
+      "sha256": "0a01ff08ed515951452d303edf88c7de78f5812418d67a7b80db7b7ac29f79b8"
+    },
+    {
+      "path": "/system/etc/app_liveview_pipe.json",
+      "bytes": 2248,
+      "sha256": "750b12872eb24a244522286be5a7e10b2f2702deba093e190c100387b1de174e"
+    },
+    {
+      "path": "/system/etc/dji_media_service.json",
+      "bytes": 2172,
+      "sha256": "421da3d1c3787799976e0261678f070f8735acb7c4dca9497649a655bab5bfff"
+    },
+    {
+      "path": "/system/lib64/libmedia_player_service.so",
+      "bytes": 91408,
+      "sha256": "c37fe6e2ea145a654d6c3be2f04f5bac83353e4c9be70d32a48cab7ec2538e34"
+    },
+    {
+      "path": "/system/lib64/libDjiMediaPlayer.so",
+      "bytes": 101800,
+      "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a"
+    },
+    {
+      "path": "/system/lib64/libWorkModeLocalPlayback.so",
+      "bytes": 7272,
+      "sha256": "ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac"
+    },
+    {
+      "path": "/system/lib64/libOmxFFNetDemuxer.so",
+      "bytes": 119112,
+      "sha256": "d540f458c3fa4aeaf2c2b3f472a09236a8e3a16b99d50ac6e1eee4b0c28a99f7"
+    },
+    {
+      "path": "/system/etc/device_newest_version.txt",
+      "bytes": 174,
+      "sha256": "27043c870fec38384898feeb2b9b46ca99b10194bc33029d7d2a9dbeb132fa6a"
+    },
+    {
+      "path": "/system/lib64/libDjiMediaPlayerServer.so",
+      "bytes": 110064,
+      "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33"
+    }
+  ],
+  "declared_media_modes": {
+    "liveview": true,
+    "hdmi_dp_in": false,
+    "wifi_cast": false,
+    "wifi_sink": false,
+    "wifi_liveview": false,
+    "dp_sink": false,
+    "uvc_only": false,
+    "local_playback": true,
+    "remote_playback": false,
+    "simulator": false,
+    "dmp": false
+  },
+  "default_workmode": "liveview",
+  "simulator_stub": {
+    "path": "/system/lib64/libWorkModeSimulator.so",
+    "text_section_bytes": 12,
+    "defined_dynamic_symbols": 0,
+    "observed_text_function": "__on_dlclose",
+    "factory_exports_present": false,
+    "mode_factory_mapping": {
+      "mode": 10,
+      "library": "libWorkModeSimulator.so",
+      "create": "createWorkModeSimulator",
+      "destroy": "destoryWorkModeSimulator",
+      "evidence_id": "ev_522f21a60c173e1703e93663c757a3a9277814ce6851f68d704484812926cd14"
+    }
+  },
+  "functions": [
+    {
+      "artifact": "dji_sys",
+      "artifact_sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe",
+      "ghidra_address": "0x2738d0",
+      "elf_virtual_address": "0x1738d0",
+      "evidence_id": "ev_32785811c047865e298cd6fc25e4ce5dd6fe2b3f5496dd67ae8d9e203f7b121d",
+      "local_bundle": "rea-dji-sys-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "sys_platform_zv900_deinit"
+    },
+    {
+      "artifact": "dji_sys",
+      "artifact_sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe",
+      "ghidra_address": "0x26e070",
+      "elf_virtual_address": "0x16e070",
+      "evidence_id": "ev_d56e4e14689049da69a232750ca3f528ed125b3cbf4c9955282c0344bf840675",
+      "local_bundle": "rea-dji-sys-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "zv900_sm_app_liveview_on"
+    },
+    {
+      "artifact": "libMediaServerCommon.so",
+      "artifact_sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+      "ghidra_address": "0x13b1d0",
+      "elf_virtual_address": "0x3b1d0",
+      "evidence_id": "ev_2fe18fff70eea99482315afa60ac0e442c62dabcee2ba90d5fcf6bae0bb8c625",
+      "local_bundle": "rea-media-config-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "MediaServiceConfig::supportSimulator"
+    },
+    {
+      "artifact": "libMediaServerCommon.so",
+      "artifact_sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+      "ghidra_address": "0x136770",
+      "elf_virtual_address": "0x36770",
+      "evidence_id": "ev_5980a191eccf5be915c38051b6b3c2aa1119eb5bf857d20e67a14715ffb0aef4",
+      "local_bundle": "rea-media-config-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "MediaServiceConfig::loadConfig"
+    },
+    {
+      "artifact": "libMediaServerCommon.so",
+      "artifact_sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+      "ghidra_address": "0x136540",
+      "elf_virtual_address": "0x36540",
+      "evidence_id": "ev_a879e9f1df5517ae4aee368d75cd01f92a1faa6b004da0162bffb1ef3cc111ee",
+      "local_bundle": "rea-media-config-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "MediaServiceConfig::MediaServiceConfig"
+    },
+    {
+      "artifact": "dji_media_server",
+      "artifact_sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "ghidra_address": "0x11e540",
+      "elf_virtual_address": "0x1e540",
+      "evidence_id": "ev_1266fab23a217913f67f495f4ff09d97b108fa636d52cad96bd54ec747bf1133",
+      "local_bundle": "rea-media-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "WorkModeManager::createWorkMode(library, symbol, resources, handle)"
+    },
+    {
+      "artifact": "dji_media_server",
+      "artifact_sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "ghidra_address": "0x11c140",
+      "elf_virtual_address": "0x1c140",
+      "evidence_id": "ev_5bcc4dedbfb17b1804b8840dafb19de057510d3d6d13008d5df112b9d5bd1677",
+      "local_bundle": "rea-media-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "WorkModeManager::WorkModeManager"
+    },
+    {
+      "artifact": "dji_media_server",
+      "artifact_sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "ghidra_address": "0x11c5b0",
+      "elf_virtual_address": "0x1c5b0",
+      "evidence_id": "ev_ac2864e056eb2386b57397bfd13aa3c62500811af55289a0b9c955ca76a5723a",
+      "local_bundle": "rea-media-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "WorkModeManager::createWorkMode(mode)"
+    },
+    {
+      "artifact": "libDjiMediaPlayerServer.so",
+      "artifact_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x1106d0",
+      "elf_virtual_address": "0x106d0",
+      "evidence_id": "ev_923de996d0880023b00ee95bd6004058b16b5454153b9a009b3f00333412b0b0",
+      "local_bundle": "rea-player-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "RxPlayerCtrl::setDataSource(char const*)"
+    },
+    {
+      "artifact": "libDjiMediaPlayerServer.so",
+      "artifact_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x10f7b0",
+      "elf_virtual_address": "0xf7b0",
+      "evidence_id": "ev_d0ac1e03b0a6c2ab94a1afe4b6fd3f73cb5cbc51dc99403845e043eac5e730ad",
+      "local_bundle": "rea-player-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "MediaDussEvent::_start"
+    },
+    {
+      "artifact": "libDjiMediaPlayerServer.so",
+      "artifact_sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+      "ghidra_address": "0x10faa0",
+      "elf_virtual_address": "0xfaa0",
+      "evidence_id": "ev_ecdb14b6bca2ff5d3a06ccf57c9fd27e2d01db1670becd31efdc3fb51b151818",
+      "local_bundle": "rea-player-server-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "MediaDussEvent::SetPlaybackSource(int)"
+    },
+    {
+      "artifact": "libmedia_player_service.so",
+      "artifact_sha256": "c37fe6e2ea145a654d6c3be2f04f5bac83353e4c9be70d32a48cab7ec2538e34",
+      "ghidra_address": "0x1089a0",
+      "elf_virtual_address": "0x89a0",
+      "evidence_id": "ev_9a99a12ac21b137142b5615c037df9600a798d48f84aba8bcd390b31c3ee9684",
+      "local_bundle": "rea-player-start-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "start_player_service"
+    },
+    {
+      "artifact": "libMediaSimulatorLinker.so",
+      "artifact_sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537",
+      "ghidra_address": "0x1092f0",
+      "elf_virtual_address": "0x92f0",
+      "evidence_id": "ev_057058a2a9b52105bf7e25e027cb8e7af1b7334d7e14e2968b231d6d924be451",
+      "local_bundle": "rea-simulator-linker-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "SimulatorLinker::checkMbEvent"
+    },
+    {
+      "artifact": "libMediaSimulatorLinker.so",
+      "artifact_sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537",
+      "ghidra_address": "0x108e30",
+      "elf_virtual_address": "0x8e30",
+      "evidence_id": "ev_6169cff4deebff14e71a85029c39e579971a410784917f08524f620f6d302d61",
+      "local_bundle": "rea-simulator-linker-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "SimulatorLinker::processSimulatorStream"
+    },
+    {
+      "artifact": "libMediaSimulatorLinker.so",
+      "artifact_sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537",
+      "ghidra_address": "0x108970",
+      "elf_virtual_address": "0x8970",
+      "evidence_id": "ev_c6bfe01658b3e7024ec015716d5af72f67ab36bbc0923791d236433156572285",
+      "local_bundle": "rea-simulator-linker-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "SimulatorLinker::inputResourceInit"
+    },
+    {
+      "artifact": "libWorkModeSimulator.so",
+      "artifact_sha256": "2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5",
+      "ghidra_address": "0x101450",
+      "elf_virtual_address": "0x1450",
+      "evidence_id": "ev_4c097d6c983ff2108d3c4d5e5b1a21ef16a30583f3a3698865e392eee7bbdb01",
+      "local_bundle": "rea-simulator-stub-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "__on_dlclose"
+    },
+    {
+      "artifact": "dji_media_server",
+      "artifact_sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+      "ghidra_address": "0x11ef60",
+      "elf_virtual_address": "0x1ef60",
+      "evidence_id": "ev_522f21a60c173e1703e93663c757a3a9277814ce6851f68d704484812926cd14",
+      "local_bundle": "rea-media-mode-maps-evidence.json",
+      "method": "Ghidra static decompilation; runtime reachability unobserved",
+      "function": "_GLOBAL__sub_I_WorkModeManager.cpp"
+    }
+  ],
+  "retained_evidence_bundles": [
+    {
+      "local_bundle": "rea-archive-evidence.json",
+      "sha256": "861a5ee4144fd386e2d947da11886ff714e196c858ea2e645219c20a0e99304d",
+      "record_count": 4
+    },
+    {
+      "local_bundle": "rea-dji-sys-evidence.json",
+      "sha256": "b78a29f4d29783125e84a735db41cc77f9dfe68e8dd8b6e659dd3603797e53b8",
+      "record_count": 6
+    },
+    {
+      "local_bundle": "rea-media-config-evidence.json",
+      "sha256": "1dbbc7f7d27e51db184dc495900895ccc070198e7d8049b12792e9c639915a5a",
+      "record_count": 4
+    },
+    {
+      "local_bundle": "rea-media-server-evidence.json",
+      "sha256": "e708376df310b08e0c9a33d04cac73fe022a3d4c5d7713fc1a08c4e6d78da46a",
+      "record_count": 4
+    },
+    {
+      "local_bundle": "rea-player-server-evidence.json",
+      "sha256": "eb8990926b70988a47bb9626effc09859d602335df6d283923a17cc813dcf091",
+      "record_count": 4
+    },
+    {
+      "local_bundle": "rea-player-start-evidence.json",
+      "sha256": "7ada970e96a632fcbbf108f2b68f31e7d35016e8e33714382122b263d712c452",
+      "record_count": 2
+    },
+    {
+      "local_bundle": "rea-simulator-linker-evidence.json",
+      "sha256": "677a855cb33b7782123bc0fe7a214815a8b66e8b86dd5ecf75859ea37348aaa4",
+      "record_count": 4
+    },
+    {
+      "local_bundle": "rea-simulator-stub-evidence.json",
+      "sha256": "c89fa459b7b43be9c21af0d738770e580ca3620f9a3bc7ea1ab09852b4b62012",
+      "record_count": 2
+    },
+    {
+      "local_bundle": "rea-media-mode-maps-evidence.json",
+      "sha256": "cc16aaa92fce7363dea8dda59606f1e1415c3650aa59fb8f70521f6abdde3bfe",
+      "record_count": 1
+    }
+  ],
+  "not_established": [
+    "Manufacturer signature authenticity",
+    "Byte-for-byte equivalence to the owner's installed firmware",
+    "Stock initialization and display path for the retained simulator stream parser",
+    "An inbound USB entry point for arbitrary-URI player control",
+    "Absence of every other undocumented stock route",
+    "Live N3 video or Windows streaming compatibility"
+  ]
+}
