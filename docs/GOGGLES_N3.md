@@ -32,6 +32,9 @@ player. Its protobuf queue envelope includes a process-local pointer. The inspec
 external UI commands provide navigation/status/input controls, with no established
 operation that supplies a network video source. Stages 4–6 remain conditional;
 this offline pass added no live experiment or streaming backend.
+The [remaining-stage prerequisite check](N3_STAGE4_GATE.md) also found no
+qualifying control operation. It identified an optional liveview-controller
+startup gate and additional state-changing handlers; no device test followed.
 
 ## What is implemented
 

@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "report": "N3_STAGE4_GATE.md",
+  "baseline_commit": "f5c628cbb76ace1fd516a1891c78ce1c90e0767b",
+  "scope": {
+    "authorization": "Owner asked to proceed with the remaining conditional stages; the unmodified-device requirement persists.",
+    "executed": "Targeted offline prerequisite check for stage 4.",
+    "outcome": "No qualifying external stock control operation; stages 4-6 technically blocked.",
+    "device_packets_sent": 0,
+    "device_access": false,
+    "host_network_changes": false,
+    "goggles_changes": false,
+    "extracted_firmware_code_executed": false,
+    "diagnostic_added": false,
+    "stage4_live_test_executed": false,
+    "stage5_video_test_executed": false,
+    "stage6_windows_backend_implemented": false
+  },
+  "provenance": {
+    "owner_reported_firmware": "01.00.06.00",
+    "archive_label": "01.00.0600",
+    "system_image_sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+    "installed_device_dump": false,
+    "manufacturer_signatures_authenticated": false,
+    "extraction": "Host debugfs read-only dump operations; image not opened with -w.",
+    "provider": "Ghidra 12.1.4 through REA 6.8.0",
+    "analysis_load_base": "0x100000",
+    "native_sessions_closed": true,
+    "firmware_and_decompilations_published": false
+  },
+  "coverage": {
+    "new_bundles": 5,
+    "new_decompilation_records": 12,
+    "reused_records": 2,
+    "complete_firmware_or_runtime_audit": false
+  },
+  "controller_gate": {
+    "config_path": "/system/etc/dji_media_service.json",
+    "json_entry": "/modules/liveview_controller",
+    "entry_present": false,
+    "enable_field": "loadable",
+    "config_object_flag_offset": "0x2a",
+    "flag_default": 0,
+    "load_evidence_id": "ev_5980a191eccf5be915c38051b6b3c2aa1119eb5bf857d20e67a14715ffb0aef4",
+    "getter_evidence_id": "ev_46c5bac8893e7dcb797994d92c3b3522a09ce9b682c54ed2ab03973aa896ee10",
+    "start_evidence_id": "ev_2725c5494d7fbfd18601ce7f9778c06c630a0c689dcc85a6e1c0251c344c193d",
+    "inference": "Optional LiveviewController is not started by the inspected configuration.",
+    "ordinary_liveview_mode_supportable": true,
+    "installed_runtime_state_observed": false
+  },
+  "other_findings": [
+    {
+      "candidate": "SDR liveview pipe/tunnel requests",
+      "evidence": "Parsers consume source UUIDs, tunnel IDs and numeric pipeline parameters; handlers depend on controller presence.",
+      "missing": "No PC source-URL operation or encoded-video ingress established."
+    },
+    {
+      "candidate": "hdvt_get_gnd_ability",
+      "evidence": "Consumes caller-supplied dimensions and posts a media message.",
+      "decision": "Not a read-only capability probe."
+    },
+    {
+      "candidate": "datashare",
+      "evidence": "Receive/release requires initialized state, enabled channels and shared-memory handles.",
+      "missing": "No documented PC video input or source-selection operation."
+    },
+    {
+      "candidate": "dji_playerclienttest",
+      "evidence": "Command-line input, local player calls, timed display-parameter demonstrations, then stdin controls.",
+      "missing": "No established stock PC operation to launch it; not executed."
+    },
+    {
+      "candidate": "dji_arhome",
+      "evidence": "Selected import screening found no direct player API import.",
+      "limitation": "Transitive or dynamic behavior not exhaustively traced."
+    }
+  ],
+  "artifacts": [
+    {
+      "device_path": "/system/bin/dji_media_server",
+      "local_path": "work/n3/firmware-0600/stock/bin/dji_media_server",
+      "bytes": 153296,
+      "sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf"
+    },
+    {
+      "device_path": "/system/bin/dji_playerclienttest",
+      "local_path": "work/n3/firmware-0600/stock/bin/dji_playerclienttest",
+      "bytes": 13000,
+      "sha256": "95f81799a2e3262ba599334db2fd7b09f95f1d3abcaa660328ef880755dc2056"
+    },
+    {
+      "device_path": "/system/etc/dji_media_service.json",
+      "local_path": "work/n3/firmware-0600/stock/etc/dji_media_service.json",
+      "bytes": 2172,
+      "sha256": "421da3d1c3787799976e0261678f070f8735acb7c4dca9497649a655bab5bfff"
+    },
+    {
+      "device_path": "/system/lib64/libMediaServerCommon.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libMediaServerCommon.so",
+      "bytes": 565936,
+      "sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1"
+    },
+    {
+      "device_path": "/system/lib64/libduml_frwk.so",
+      "local_path": "work/n3/firmware-0600/stock/lib64/libduml_frwk.so",
+      "bytes": 2566752,
+      "sha256": "a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314"
+    },
+    {
+      "device_path": "/system/lib64/libduml_util.so",
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libduml_util.so",
+      "bytes": 861256,
+      "sha256": "8d35ae5f4d8cac4514ace42186e55e7ae56fbd7f69f89ec5b414768acaf6e0e3"
+    }
+  ],
+  "symbol_screening": [
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/bin/dji_arhome",
+      "sha256": "ca44d7671e6c94fa33f9d78e5b411b27483b875ece7de67971d809be3807e80d",
+      "bytes": 286216,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libMediaBase.so",
+      "sha256": "fcb43350817ce6470dbd7379c2148ba2084d2df0a06c20b55addca1550745737",
+      "bytes": 156504,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libduml_payload.so",
+      "sha256": "3561d1a303773009a75af098e2bfe6d538c15c09699d35ad3f1adeaddf1706a9",
+      "bytes": 23144,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libduml_util.so",
+      "sha256": "8d35ae5f4d8cac4514ace42186e55e7ae56fbd7f69f89ec5b414768acaf6e0e3",
+      "bytes": 861256,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libduml_vcodec.so",
+      "sha256": "1ea128023f42ea8d738a6f19ff16b8a45f62258c22a236e68b9374be1c5a0cd6",
+      "bytes": 302080,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/lib64/libwlm_liveview.so",
+      "sha256": "e0ad1929fae3be52929e240f89b1ced674526f33a1df04c1122cb03e87d8aca8",
+      "bytes": 36232,
+      "coverage": "Selected ELF import/export/dependency screening; deeper analysis only where bundle records identify it."
+    }
+  ],
+  "new_bundles": [
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/rea-remaining-media-handlers.json",
+      "sha256": "e2997b7aeb2f72e9dd590bbe3607e840f4aa4340ff4d628d91febb27e93b64f6",
+      "bytes": 41691,
+      "bundle_records": 6,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_07624aeb91b1cd86f2d2c49b587371fa9ba94c3c48efb048c4ea82f1dbb07aa6",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11a320"
+          }
+        },
+        {
+          "evidence_id": "ev_6cf5a3dc4931c18352dbda3abb8ed732a740e808a1d622bec6fcec9523a46e42",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x117b80"
+          }
+        },
+        {
+          "evidence_id": "ev_806167d954662aaa60ddfd0acb5bcfaa35a5194f8a3421b3c3fbee4b9f95b78c",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x117c20"
+          }
+        },
+        {
+          "evidence_id": "ev_82b673d6c6f7c62420d2e0bd368cce26099453af51d968aa17a785d9cafc5fc9",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11b830"
+          }
+        },
+        {
+          "evidence_id": "ev_a384bcf04b0407481fc86c778f781a5c01d6dfb96104fcb2c29e990279ce4c3e",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x119f70"
+          }
+        },
+        {
+          "evidence_id": "ev_cfb06285df4b3b93d65ab97373284e29cf89ab62f9ff57dd2b5cdd69396eb483",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x11a690"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/rea-datashare-boundary.json",
+      "sha256": "57b5c763ad6b086e0a30db5cd0c938af160f6041a16cf7ca31ad870c0f0933c3",
+      "bytes": 22012,
+      "bundle_records": 2,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_083c62c3aa860b7925563e1659bb2e21c96bc5426dcddb4279933cafd48309d1",
+          "artifact": "/system/lib64/libduml_frwk.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2ee310"
+          }
+        },
+        {
+          "evidence_id": "ev_8056f0d1aaa53124641fc692a33486e11b18ea64436f878fb3fe1b0f2c32cf75",
+          "artifact": "/system/lib64/libduml_frwk.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x2eea40"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/rea-local-client.json",
+      "sha256": "af6ba89c5dad69f11d6740550ff144cc9273678d8f296f091ac7594f24d5e244",
+      "bytes": 16061,
+      "bundle_records": 1,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_390ff393bf6d659f3acd0476482db63d753844e38f0682102ced7f62624c7673",
+          "artifact": "/system/bin/dji_playerclienttest",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "main"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/rea-liveview-request-parsers.json",
+      "sha256": "1050d3309c71ec6ebc029dfb2302bc6dd8fd926bd8462bae9c3df3972885f047",
+      "bytes": 28976,
+      "bundle_records": 2,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_aef0478357e5f5177255dd48656ae4474ce50ccedcacb286efd4a884f1f1d815",
+          "artifact": "/system/lib64/libduml_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x171470"
+          }
+        },
+        {
+          "evidence_id": "ev_e56bac664db648b9811bf2f345d25d7cc81034ac2543bdfc106ad472d61f160f",
+          "artifact": "/system/lib64/libduml_util.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x16f870"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stage4-gate/rea-liveview-controller-gate.json",
+      "sha256": "284cf1b3f1c5da3b9450e8d12c40908a2119961d99e5555bf9756a7b8029d249",
+      "bytes": 3732,
+      "bundle_records": 1,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_46c5bac8893e7dcb797994d92c3b3522a09ce9b682c54ed2ab03973aa896ee10",
+          "artifact": "/system/lib64/libMediaServerCommon.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x13b110"
+          }
+        }
+      ]
+    }
+  ],
+  "reused_bundles": [
+    {
+      "local_path": "work/n3/firmware-0600/rea-media-config-evidence.json",
+      "sha256": "1dbbc7f7d27e51db184dc495900895ccc070198e7d8049b12792e9c639915a5a",
+      "bytes": 182452,
+      "bundle_records": 4,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_5980a191eccf5be915c38051b6b3c2aa1119eb5bf857d20e67a14715ffb0aef4",
+          "artifact": "/system/lib64/libMediaServerCommon.so",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x136770"
+          }
+        }
+      ]
+    },
+    {
+      "local_path": "work/n3/firmware-0600/stock-network/rea-media-entry.json",
+      "sha256": "0949b098965cd4392a046d9d2c76335e0d53e11f29784417ec42eaa46af92ac9",
+      "bytes": 169759,
+      "bundle_records": 13,
+      "indexed_records": [
+        {
+          "evidence_id": "ev_2725c5494d7fbfd18601ce7f9778c06c630a0c689dcc85a6e1c0251c344c193d",
+          "artifact": "/system/bin/dji_media_server",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x112cd0"
+          }
+        }
+      ]
+    }
+  ],
+  "validation": {
+    "hashes_and_references_checked": true,
+    "controller_gate_cross_checked": true,
+    "documentation_only": true,
+    "application_tests_rerun": false,
+    "live_video_proven": false,
+    "root_necessity_proven": false
+  }
+}

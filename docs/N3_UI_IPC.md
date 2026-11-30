@@ -13,6 +13,12 @@ yet; stages 5–6 remain conditional. No device access, packets, host network ch
 or goggles modifications occurred. No extracted firmware code was executed. The
 N3 can remain powered off.
 
+After the owner asked to proceed with the remaining stages, a
+[targeted stage-4 prerequisite check](N3_STAGE4_GATE.md) examined additional media
+handlers and the local player test. It found an unavailable optional controller,
+shared-memory prerequisites, and a state-changing capability-report handler; no
+live experiment qualified.
+
 ## Evidence and scope
 
 The target remains Windows application video from EDISON (RTX 3060 12GB) over USB
