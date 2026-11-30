@@ -10,6 +10,11 @@ reached protected-code/container boundaries; A2 examined three candidates withou
 establishing PC video input; A3 closed the pass with no qualifying live operation.
 Stages 4–6 remain conditional. The approved scope below is retained for reference.
 
+A separately approved [Assistant application follow-up](N3_ASSISTANT_CONTROL.md)
+has since resolved the installer boundary and traced selected N3/host-service
+paths, without identifying a qualifying stock video input. It does not advance
+the hardware stages below.
+
 Recommend one bounded investigation from the companion-software side, followed
 by a decision. The immediate deliverable is an evidence-backed answer about an
 external playback operation. Working video remains conditional on finding one.

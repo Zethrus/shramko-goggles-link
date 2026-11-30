@@ -5,6 +5,11 @@ PC-supplied video was established. Host application command tracing remains
 incomplete.** This closes the approved bounded research pass, not the broader
 question of whether an unmodified N3 can ever receive PC video.
 
+Subsequent approved work [unpacked Assistant and traced selected application
+paths](N3_ASSISTANT_CONTROL.md). That follow-up resolves the installer barrier
+described below; it still establishes no stock PC-video input. This document
+retains the earlier pass's scope and results.
+
 Two official application packages were screened and three firmware candidate
 chains were examined. No candidate meets the prerequisites for stage 4. No new
 diagnostic, video sender, or Windows backend was implemented. The goggles can

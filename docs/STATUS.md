@@ -38,6 +38,12 @@ Fly's protected code and Assistant's installer leave host-command tracing
 incomplete; 84 registry rows remain unresolved and most newly examined rows have
 dispatcher coverage only. No qualifying PC input operation was established.
 No device operation or streaming result followed; the goggles can remain off.
+The subsequent [Assistant unpacking and control trace](N3_ASSISTANT_CONTROL.md)
+resolved that package's installer barrier. Its N3 UI profile and selected native
+paths were recovered: the goggles plugin registers maintenance routes, while
+the simulator command launches the PC's simulator executable. No stock PC-to-N3
+video operation was established. Shared service routing remains a coverage gap;
+no hardware session, settings change, or streaming backend followed.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

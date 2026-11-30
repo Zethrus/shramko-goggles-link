@@ -47,6 +47,13 @@ coverage. No live test qualifies; stages 4–6 remain conditional. The goggles c
 stay off, and any later device-dependent work will wait for the owner's explicit
 power-on confirmation.
 
+The approved [Assistant follow-up](N3_ASSISTANT_CONTROL.md) subsequently resolved
+the installer barrier and recovered the valid application archive contents. It
+identified the N3's explicit goggles-page profile, eight maintenance routes in
+the goggles plugin, and a simulator command that launches a PC process. None
+establishes N3 video input. Shared/base controller routing and most application
+code remain unexamined; no device command or streaming implementation followed.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.

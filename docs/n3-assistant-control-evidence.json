@@ -1,0 +1,851 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-30",
+  "baseline_commit": "0f69c455151a6e6d5cec1f84adee761b0f9db3fc",
+  "scope": "Approved Assistant unpacking and offline N3 host-control follow-up; retained version 2.1.42 only.",
+  "result": "Installer boundary cleared. N3 UI profile and selected native control paths traced; no qualifying stock PC video input established.",
+  "device_work": {
+    "power_on_requested": false,
+    "device_commands_sent": false,
+    "device_modified": false,
+    "assistant_or_installer_executed": false,
+    "system_packages_installed": false
+  },
+  "installer": {
+    "local_artifact": "work/n3/host-control/dji-assistant-2.1.42.exe",
+    "bytes": 371372808,
+    "sha256": "95766b985f38658b3aa8ed7c0b79bada38b9c9571111e55a2f1225349a8c5d33"
+  },
+  "selected_artifacts": [
+    {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIApp/app.asar",
+      "bytes": 192178049,
+      "sha256": "0181e361c777967c51f3fc9f50b26bd63034edbd9e22040b199d3f7c01bec312",
+      "installer_member": "app/DJIApp/app.asar"
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIApp/package.json",
+      "bytes": 140,
+      "sha256": "5b8300bdc8b87c2c3ad4351c026e3d3f37d5c326de86f1d62409b0ee9ee7200d",
+      "installer_member": "app/DJIApp/package.json"
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIEngine/DJIServices/DJIGlsService.dll",
+      "bytes": 6875136,
+      "sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "installer_member": "app/DJIEngine/DJIServices/DJIGlsService.dll"
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIEngine/DJIService.exe",
+      "bytes": 7055872,
+      "sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "installer_member": "app/DJIEngine/DJIService.exe"
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIEngine/DJISimulatorUI.exe",
+      "bytes": 9490320,
+      "sha256": "35037e9fbd32070628fcc9388f8e8a313186bfc3c6a15d9e9e0261a09a5abb1f",
+      "installer_member": "app/DJIEngine/DJISimulatorUI.exe"
+    }
+  ],
+  "extractor": {
+    "packages": [
+      {
+        "Package": "innoextract",
+        "Version": "1.9-0.1build1",
+        "Architecture": "amd64",
+        "Filename": "pool/universe/i/innoextract/innoextract_1.9-0.1build1_amd64.deb",
+        "Size": "212732",
+        "SHA256": "a96789af14186cb50ba968cf85d42881a148c251ae34eb3c42b89953b9d09f81"
+      },
+      {
+        "Package": "libboost-program-options1.83.0",
+        "Version": "1.83.0-2.1ubuntu3.2",
+        "Architecture": "amd64",
+        "Filename": "pool/main/b/boost1.83/libboost-program-options1.83.0_1.83.0-2.1ubuntu3.2_amd64.deb",
+        "Size": "320510",
+        "SHA256": "9e7c21160a9cf2e8847b0789bba7a2b3301a4846f0f999270b41b424afb37559"
+      }
+    ],
+    "binary": {
+      "local_artifact": "work/n3/assistant-control/tools/root/usr/bin/innoextract",
+      "bytes": 563880,
+      "sha256": "442733c0262ca176f9f22b578ad3f6efd0a578c7f21e5ca96118d558c932f7d9"
+    },
+    "upstream_reference": "https://constexpr.org/innoextract/",
+    "method": "APT download and dpkg-deb extraction into ignored local tools directory; one local Boost library. No system installation."
+  },
+  "installer_extraction": {
+    "files": 1118,
+    "bytes": 966862720,
+    "installer_sha1_checks": "All 1118 matched.",
+    "sha256_manifest": {
+      "local_artifact": "work/n3/assistant-control/extracted-manifest.json",
+      "bytes": 256618,
+      "sha256": "c0c24161578287148a2718d2f79154a42e48976bd95c8e7fa97e31fd1d51b054"
+    }
+  },
+  "asar_recovery": {
+    "sha256": "0181e361c777967c51f3fc9f50b26bd63034edbd9e22040b199d3f7c01bec312",
+    "header_entries": 1899,
+    "accepted": 899,
+    "excluded": 1000,
+    "excluded_pattern": {
+      "declared_bytes": 1073741824,
+      "offset": 0
+    },
+    "payload_offset": 143224,
+    "accepted_bytes": 192034825,
+    "coverage": "Accepted non-overlapping ranges cover the entire actual data payload. Malformed entries remain excluded; semantic analysis is selective.",
+    "manifest": {
+      "local_artifact": "work/n3/assistant-control/asar-recovery-manifest.json",
+      "bytes": 380982,
+      "sha256": "a7373fbe75965d802fe8c37c9f60f880e54e8c5559c001d19d7febd11b2cc44c"
+    },
+    "rea_inventory_error": "Malformed ASAR during inventory; recovered only validated ranges without altering or executing the archive."
+  },
+  "source_facts": [
+    {
+      "id": "S1",
+      "asar_member": "build/dass.js",
+      "member_sha256": "391b598d751b3b569767270237c2e0c7c23f23b0f5d23b2da27aeba7ed6e1aea",
+      "property": "Gl_zv300_gl",
+      "webpack_module_id": null,
+      "byte_start": 158416,
+      "bytes": 174,
+      "slice_sha256": "19e2a19acc44cbc8073effbca9005ca1ce034dc337722b4153eb34bc1032ca2c"
+    },
+    {
+      "id": "S2",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "websocket_host_default",
+      "webpack_module_id": null,
+      "byte_start": 17074,
+      "bytes": 45,
+      "slice_sha256": "10d2aa3f2422194af88c79ce62cbe7e0e0caafda64993c1de874beeae12ec15d"
+    },
+    {
+      "id": "S3",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "wsHost",
+      "webpack_module_id": null,
+      "byte_start": 17150,
+      "bytes": 25,
+      "slice_sha256": "97288cf8a8d628794c1a26021a65aaf188d1db4dd6f3ce3f5843bdf4b6df5a49"
+    },
+    {
+      "id": "S4",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "wsHost2",
+      "webpack_module_id": null,
+      "byte_start": 17176,
+      "bytes": 26,
+      "slice_sha256": "a5e7e4caa8275a4ff9ae3db86ed7841365c53d3eea642f0867c013f079aa4c90"
+    },
+    {
+      "id": "S5",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "live_video",
+      "webpack_module_id": null,
+      "byte_start": 33701,
+      "bytes": 430,
+      "slice_sha256": "121fae928046d99f4008cf0eb064927761dcdafaaced3c7926dd70cc12b40aec"
+    },
+    {
+      "id": "S6",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "live_video_h1",
+      "webpack_module_id": null,
+      "byte_start": 34132,
+      "bytes": 66,
+      "slice_sha256": "3c090fa1a464ef7930ba783e5cecee10c27028ba96e95877685cb8ec9d90385a"
+    },
+    {
+      "id": "S7",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "live_video_fpv",
+      "webpack_module_id": null,
+      "byte_start": 34199,
+      "bytes": 68,
+      "slice_sha256": "9fb87c7d19d9b1a7bc13ca89972bde349b3705c97116b9fb371eb012693bddcb"
+    },
+    {
+      "id": "S8",
+      "asar_member": "build/ws.js",
+      "member_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+      "property": "simulator",
+      "webpack_module_id": null,
+      "byte_start": 34268,
+      "bytes": 807,
+      "slice_sha256": "d6c456dabf6f3de6ecd82c8b1f16165447612ec41ee8ae1a421baffa00ca4c23"
+    },
+    {
+      "id": "S9",
+      "asar_member": "build/ws-v2.js",
+      "member_sha256": "54deef00497fc392883f053c3f032251ce67fd2a89154e01797a4b55410c525e",
+      "property": "getAuthStatus",
+      "webpack_module_id": null,
+      "byte_start": 102901,
+      "bytes": 37,
+      "slice_sha256": "302603103f16d46978530f1b1cd260ebe21ce2cefcb898d8ca5377da23245b23"
+    },
+    {
+      "id": "S10",
+      "asar_member": "build/ws-v2.js",
+      "member_sha256": "54deef00497fc392883f053c3f032251ce67fd2a89154e01797a4b55410c525e",
+      "property": "setAuthStatus",
+      "webpack_module_id": null,
+      "byte_start": 102939,
+      "bytes": 55,
+      "slice_sha256": "4b794484729c46fc518d8c80b4e149e3ad7c0c85f05231854b94d18f7d206f93"
+    },
+    {
+      "id": "S11",
+      "asar_member": "build/GLASS.js",
+      "member_sha256": "355529bcc5ccc82e8b9dc1fba4d88eca25c4f60f35bd8da4d940555a874811a1",
+      "property": null,
+      "webpack_module_id": "0",
+      "byte_start": 208,
+      "bytes": 435,
+      "slice_sha256": "8ad91296fa84f6001f6ab71ba4db17cd20a3690770a04beaa3e970fc28a0aa78"
+    },
+    {
+      "id": "S12",
+      "asar_member": "build/GLASS.js",
+      "member_sha256": "355529bcc5ccc82e8b9dc1fba4d88eca25c4f60f35bd8da4d940555a874811a1",
+      "property": null,
+      "webpack_module_id": "710",
+      "byte_start": 1950303,
+      "bytes": 8007,
+      "slice_sha256": "e4be1fb81a6ce4d6f9d51e1096ee90c7ff27137c4c1c1908411d41099b4ee59e"
+    },
+    {
+      "id": "S13",
+      "asar_member": "build/GLASS.js",
+      "member_sha256": "355529bcc5ccc82e8b9dc1fba4d88eca25c4f60f35bd8da4d940555a874811a1",
+      "property": null,
+      "webpack_module_id": "860",
+      "byte_start": 1965413,
+      "bytes": 59,
+      "slice_sha256": "cc1467a8e215a37690d1aa3c159d68b71765312ebb128b433cbb6c0f27ca95f3"
+    },
+    {
+      "id": "S14",
+      "asar_member": "build/GLASS.js",
+      "member_sha256": "355529bcc5ccc82e8b9dc1fba4d88eca25c4f60f35bd8da4d940555a874811a1",
+      "property": null,
+      "webpack_module_id": "993",
+      "byte_start": 1966493,
+      "bytes": 6103,
+      "slice_sha256": "4a56aa5c432cfb3e300709df9c32277eff5adc3351db920ddfa4d888390dc426"
+    }
+  ],
+  "source_scope": {
+    "rea_paths": [
+      "main.js",
+      "build/dass.js",
+      "build/ws.js"
+    ],
+    "rea_parse_failures": 0,
+    "rea_semantic_coverage": "partial; node and alias limits; 95 relevant inventoried files outside selected analysis",
+    "additional_ast_paths": [
+      "build/GLASS.js",
+      "build/index.js",
+      "build/ws-v2.js"
+    ],
+    "ast_parser": "acorn 8.19.0, existing local package",
+    "module_manifest": {
+      "local_artifact": "work/n3/assistant-control/js-module-manifest.json",
+      "bytes": 231142,
+      "sha256": "a9ad7b403446c262c6273535829531346726aa4043248ef1fd62d29817790c5f"
+    },
+    "fact_manifest": {
+      "local_artifact": "work/n3/assistant-control/source-facts.json",
+      "bytes": 6782,
+      "sha256": "c4d90e17cf93f7182cbfee50d8c3a93e2c8b00524d4030239022a3a7e242f0a8"
+    }
+  },
+  "evidence_bundles": [
+    {
+      "local_artifact": "work/n3/assistant-control/rea-initial-inventory.json",
+      "bytes": 826424,
+      "sha256": "b6e92ad328c459ed7fcf127a196d0ff5ec9ec024fde7d40d6ad78d0bee8bc33b",
+      "records": 2
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/rea-gls-and-js.json",
+      "bytes": 56772351,
+      "sha256": "4fbc61e80002a9c611a9dfd04694e5a79b6d855bcb64913024160e38bde9b8ba",
+      "records": 19
+    },
+    {
+      "local_artifact": "work/n3/assistant-control/rea-simulator-service.json",
+      "bytes": 175178,
+      "sha256": "9db5f796175ecefdc45e8b9bc8dda14eb1fecc4f95b2fedde8d7c13379e087ca",
+      "records": 14
+    }
+  ],
+  "supplementary_assembly": {
+    "observation": {
+      "local_artifact": "work/n3/assistant-control/simulator-slot0-assembly.txt",
+      "bytes": 3179,
+      "sha256": "011f9f5a87ebbce4a9281244a2dbc095238f196ee64e1489380ea6b02fd7292c"
+    },
+    "metadata": {
+      "local_artifact": "work/n3/assistant-control/simulator-slot0-assembly.json",
+      "bytes": 575,
+      "sha256": "d4ef6befca764c04f8355c092cf8f17e9cce0feeccf9ba7251260e493f599d26"
+    },
+    "source_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+    "address_start": "0x4d4d9a",
+    "address_end_exclusive": "0x4d4e60",
+    "finding": "Original PE instructions corroborate simulator slot 0 insertion."
+  },
+  "evidence_aliases": {
+    "gls_factory": "ev_14f59fd0a456d48054e6ef9f97a5ab4389fb4f413b39796cf40ead0deac7b870",
+    "gls_constructor": "ev_f03f70edd48679b85f846394d925f8adeaeaa59fe7d9bf46474e255a09b9a3e4",
+    "gls_route_registry": "ev_6b232a881ab359f2399cee4561381545cee41d2136bcd0c8a2f9ee0ccc399ded",
+    "gls_p4_factory": "ev_ce6bd8bbe6f1bfaee540b6a48c075ae70895c646db6e79e61e6107196176835d",
+    "gls_file_log_registry": "ev_d4d8c427e541e4c1a16b1e1799452f635490ab3426e11a817516f5ca58e815a2",
+    "general_command_registry": "ev_71e9df8959f3e91d5043ac0f39189de8b24da3390d4b9a00c737e2e35a48a26c",
+    "simulator_callback": "ev_565272702c42e7573925cc2f13eb81aa371c25f96f6148192bbbbe08b9b2b70a",
+    "simulator_handler": "ev_5331fade799099a7414adfd7b1bd1ec1270e41e85b073a70e594c54d4665f368",
+    "service_app_catalog": "ev_febeaf7ca8aa529d180f4b52781de86bf8cd562738a895e204b26f95b734da7c",
+    "service_app_start": "ev_6a80cedee8b18bb951d313c76140a8dac3bac057874a3e3fd47a5f34ddb5cd0d",
+    "service_app_lookup": "ev_17fc81d40cbf2b8936feec82fcaeaaa46aeb8bb5b3ed50716e7f2f27a837ee74",
+    "external_process_start": "ev_5da84e645e7c1cf4d3e9f82bfc98dc75008a455f786416b304ecffb9926ffaa8",
+    "gls_constructor_assembly": "ev_10b3f40009ad3d99814974e86432a3abe8329bba4cf996cd0e68d1ac1b9d4ac0",
+    "gls_route_vtable_reference": "ev_76c1dd58b8140f6ca002898e53edf64a05e606db4125affc094973df1d459523",
+    "general_command_binding_assembly": "ev_9b9aa57315f7312d290f697825a14b15ddbb6585878044396e50512fcdc67c54",
+    "simulator_callback_table": "ev_8da0679968a38dfbc5bd9503a5b356a00d5c3fbec9fda4c86be5d1180cdbe739",
+    "javascript_analysis": "ev_e84b5387686df2b7671d6eaa34d77d3f47543e8d46b579c697dbc32f924ee654"
+  },
+  "records": [
+    {
+      "evidence_id": "ev_2aaa8307d6ccd890d314ea26dc0f90393914beee03cf50fa65c0ad8b7c8ad0c3",
+      "bundle": "rea-initial-inventory.json",
+      "operation": "inspect_analysis_view",
+      "subject_name": "app",
+      "subject_sha256": "09f32f26e45f1c3b7fc8862b64504d287827f052d5e5f1ec2da1b100f80a8527",
+      "selectors": {
+        "parent_evidence_id": "ev_984ef48b792baf3e9fb03cbd8ab33d0046cbf24a4ca4a10462991d567d4f9d9c",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_984ef48b792baf3e9fb03cbd8ab33d0046cbf24a4ca4a10462991d567d4f9d9c",
+      "bundle": "rea-initial-inventory.json",
+      "operation": "inspect_desktop_application",
+      "subject_name": "app",
+      "subject_sha256": "09f32f26e45f1c3b7fc8862b64504d287827f052d5e5f1ec2da1b100f80a8527",
+      "selectors": {
+        "max_entries": 20000,
+        "max_probe_bytes": 8388608
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_03498564b9232884c5497951483d01a2b636dc0dd4e5bc990824930c2e783396",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "inspect_analysis_view",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "parent_evidence_id": "ev_41b234cc256eebe10c0f504af54a9e2f8ca727a2423b5b6676e60d3d1e40eb90",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_10b3f40009ad3d99814974e86432a3abe8329bba4cf996cd0e68d1ac1b9d4ac0",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_assembly",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x1005e7d0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_1360b17608c60d3a54fb912cfc32d95fac0dad1eba4d93f02896df0216a47261",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "inspect_analysis_view",
+      "subject_name": "asar-valid",
+      "subject_sha256": "af93e7c664659bde355ccba6bdc53331bd299177a7be39fe48a26b1f1185374b",
+      "selectors": {
+        "parent_evidence_id": "ev_e84b5387686df2b7671d6eaa34d77d3f47543e8d46b579c697dbc32f924ee654",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_14f59fd0a456d48054e6ef9f97a5ab4389fb4f413b39796cf40ead0deac7b870",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x10061560"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_2f4aebf5edaba6421c90d68dd65363aa43b5e8ce64414865e1db5ce6d5bd811b",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_info",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x1005ee24"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_41b234cc256eebe10c0f504af54a9e2f8ca727a2423b5b6676e60d3d1e40eb90",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "inspect_native_exports",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "max_file_bytes": 268435456
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_596c5add70e958c0a5f92b97390c94cd3f30e9cea791d22119cc537fb511bf64",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "xrefs",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "address": "0x104d8f1c"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_6b232a881ab359f2399cee4561381545cee41d2136bcd0c8a2f9ee0ccc399ded",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x1005ed80"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_7059269490efdaad4bf778b1bdac61533008eccbdc2c87bfc3dc7e295f1ceb19",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "xrefs",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "address": "0x104d8f7c"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_74ea8077177acc1dbef7eb6838582e165be1f55148a717610555ae9e7dd6ab49",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "inspect_analysis_view",
+      "subject_name": "asar-valid",
+      "subject_sha256": "af93e7c664659bde355ccba6bdc53331bd299177a7be39fe48a26b1f1185374b",
+      "selectors": {
+        "parent_evidence_id": "ev_e84b5387686df2b7671d6eaa34d77d3f47543e8d46b579c697dbc32f924ee654",
+        "view": {
+          "collection": "modules",
+          "kind": "javascript",
+          "limit": 20,
+          "offset": 0,
+          "projection": "references",
+          "where": {
+            "path": "build/dass.js"
+          }
+        }
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_76c1dd58b8140f6ca002898e53edf64a05e606db4125affc094973df1d459523",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "xrefs",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "address": "0x1005ed80"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_a7bc428764d07960cef0bd9faaa4b41f1df1bc02314ad802b4f1bc98a3b8c542",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "xrefs",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "address": "0x1051e894"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_b73d243c2d09ff001e4cf47c496365cc573454e78faf45fd5b7725abcf1be3b6",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "inspect_analysis_view",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "parent_evidence_id": "ev_41b234cc256eebe10c0f504af54a9e2f8ca727a2423b5b6676e60d3d1e40eb90",
+        "view": {
+          "collection": "exports",
+          "kind": "native-exports",
+          "limit": 10,
+          "offset": 0
+        }
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_c5f5abe824f3eec98f02fe5553b770c0e2f1a0c9e10b7756dc54c23a9e492cac",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x10061580"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_ce6bd8bbe6f1bfaee540b6a48c075ae70895c646db6e79e61e6107196176835d",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x1005e040"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_d4d8c427e541e4c1a16b1e1799452f635490ab3426e11a817516f5ca58e815a2",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x10065c90"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_d9ca157823551c71b1254fe4d7c7656943aeb335b69a584f3c29c7d5f32d78be",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "search_strings",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "zv300|GlsService|live_video|simulator|start_video"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_e84b5387686df2b7671d6eaa34d77d3f47543e8d46b579c697dbc32f924ee654",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "analyze_javascript_application",
+      "subject_name": "asar-valid",
+      "subject_sha256": "af93e7c664659bde355ccba6bdc53331bd299177a7be39fe48a26b1f1185374b",
+      "selectors": {
+        "format": "directory",
+        "integrity_policy": "fail",
+        "source_paths": [
+          "main.js",
+          "build/dass.js",
+          "build/ws.js"
+        ]
+      },
+      "confidence": "derived",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_f03f70edd48679b85f846394d925f8adeaeaa59fe7d9bf46474e255a09b9a3e4",
+      "bundle": "rea-gls-and-js.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIGlsService.dll",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selectors": {
+        "procedure": "0x1005e7d0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_0707802e81b799929688272c1b86e3e374ffd7d213eea5c937db6504c7670571",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_info",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4d4dc4"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_07272b2218366534f21bb284d67ce248e89e0c04519867d5b301279ce98a1021",
+      "bundle": "rea-simulator-service.json",
+      "operation": "xrefs",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "address": "0x852524"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_17fc81d40cbf2b8936feec82fcaeaaa46aeb8bb5b3ed50716e7f2f27a837ee74",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4d5550"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_4fdd54726ca29c29668e319b696bfc0a5f5d4eda1f1e5397e95d83e34a2e255a",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_info",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4dd4ac"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_5331fade799099a7414adfd7b1bd1ec1270e41e85b073a70e594c54d4665f368",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4eaa70"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_565272702c42e7573925cc2f13eb81aa371c25f96f6148192bbbbe08b9b2b70a",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4e2f40"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_5da84e645e7c1cf4d3e9f82bfc98dc75008a455f786416b304ecffb9926ffaa8",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x7a94b0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_6a80cedee8b18bb951d313c76140a8dac3bac057874a3e3fd47a5f34ddb5cd0d",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4d6640"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_71e9df8959f3e91d5043ac0f39189de8b24da3390d4b9a00c737e2e35a48a26c",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4dd190"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_8da0679968a38dfbc5bd9503a5b356a00d5c3fbec9fda4c86be5d1180cdbe739",
+      "bundle": "rea-simulator-service.json",
+      "operation": "read_bytes",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "address": "0x853998",
+        "length": 24
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_9002fac052d216b94298eed763dce35b57eba0aef2e40e36c261cb3f8eb9e2ac",
+      "bundle": "rea-simulator-service.json",
+      "operation": "search_strings",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "DJISimulatorUI|start_lite_simulator"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_9b9aa57315f7312d290f697825a14b15ddbb6585878044396e50512fcdc67c54",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_assembly",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4dd190"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_a64dd301ab6d0d24c4b19eb034175fdf174c26916d2363c16c378ac0a8ce3ba0",
+      "bundle": "rea-simulator-service.json",
+      "operation": "xrefs",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "address": "0x8530ac"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "evidence_id": "ev_febeaf7ca8aa529d180f4b52781de86bf8cd562738a895e204b26f95b734da7c",
+      "bundle": "rea-simulator-service.json",
+      "operation": "procedure_pseudo_code",
+      "subject_name": "DJIService.exe",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selectors": {
+        "procedure": "0x4d4af0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    }
+  ],
+  "address_convention": {
+    "kind": "Preferred PE virtual addresses, not firmware addresses or observed runtime addresses.",
+    "DJIGlsService.dll_image_base": "0x10000000",
+    "DJIService.exe_image_base": "0x400000"
+  },
+  "findings": {
+    "n3_profile": {
+      "key": "Gl_zv300_gl",
+      "device_type": "zv300_gl",
+      "page": "GLASS",
+      "initial_view": "#/upgrade",
+      "log_view": "flight-log-v4",
+      "runtime_or_firmware_0600_compatibility": "Not tested."
+    },
+    "pc_websocket_defaults": {
+      "host": "localhost",
+      "ports": [
+        19870,
+        19871
+      ],
+      "limit": "Host may be overridden by localStorage; these are PC application endpoints, not identified N3 network ports."
+    },
+    "gls_routes": [
+      "/upgrade",
+      "/controller/upgrade",
+      "/controller/module_activate",
+      "/controller/flight_record",
+      "/controller/p4_ext",
+      "/config/glass",
+      "/controller/config/user",
+      "/data_clean"
+    ],
+    "p4_ext_registered_commands": [
+      "get_file_list",
+      "download_data_file",
+      "compress_download_data_file",
+      "export_all_data_file",
+      "leave_file_page",
+      "open_local_file_path",
+      "get_info",
+      "get_log_list",
+      "export_log_list",
+      "get_module_list",
+      "export_module_list"
+    ],
+    "simulator_chain": [
+      "0x4dd190",
+      "0x853998",
+      "0x4e2f40",
+      "0x4eaa70",
+      "0x4d6640",
+      "0x7a94b0"
+    ],
+    "simulator_result": "Native handler selects external app slot 0, configured as applicationDirPath/DJISimulatorUI.exe, then calls QProcess::start. No N3 rendered-frame ingress established."
+  },
+  "remaining_unknowns": [
+    "Shared/base service dispatch and all generic controller command implementations.",
+    "Runtime device-to-plugin selection, authentication and USB/DUML serialization for a hypothetical video operation.",
+    "Most recovered application code and the simulator child process implementation.",
+    "Compatibility with installed N3 firmware 01.00.06.00 and any live video behavior.",
+    "Protected DJI Fly code remains outside this Assistant-only follow-up."
+  ],
+  "decision": "No live test or streaming implementation justified. Keep hardware stages conditional; root remains neither authorized nor proven necessary."
+}
