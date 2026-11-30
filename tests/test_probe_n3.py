@@ -144,7 +144,7 @@ class RequestPlanTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(probe_n3.main(['--request-plan']), 0)
         plan = json.loads(output.getvalue())
-        self.assertFalse(plan['transport_implemented'])
+        self.assertTrue(plan['transport_implemented'])
         self.assertEqual([r['frame_hex'] for r in plan['requests']], [
             '551304032a1c0000400000000020000000b5b2',
             '550e04662a3c01004000ff002b4b'])

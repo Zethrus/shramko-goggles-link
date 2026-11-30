@@ -1,10 +1,15 @@
 # Status
 
-Fork update, 2026-11-30: **Goggles N3 is detected over USB; video input remains unproven.**
+Fork update, 2026-11-30: **Goggles N3 answers heartbeat/identity over USB as `E3T ZV300`;
+video input remains unproven.** One approved probe sent two packets, received valid matching
+replies, released the interface cleanly, and preserved the cached USB state. The owner confirmed
+that the normal goggles interface was still visible. No simulator/video or privileged command was sent.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the proposed active probe.
-The historical upstream release results below have not been repeated on this branch's hardware.
+The active probe is Linux-only and requires explicit `--execute`; its default prints the packet
+plan without device access. The historical upstream release results below have not been repeated
+on this branch's hardware.
 
 Updated: 2026-11-29, version 1.2.0.
 

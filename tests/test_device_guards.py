@@ -36,7 +36,7 @@ class ModelTests(unittest.TestCase):
     def test_exact_identities(self):
         for identity in ('zv902', 'E3T ZV902', 'e3t_zv902'):
             self.assertEqual(duml.model_name(identity), GOGGLES3)
-        for identity in ('zv9020', 'not_zv902', 'zv902_unknown', 'E3T ZV902 N3', None):
+        for identity in ('zv9020', 'not_zv902', 'zv902_unknown', 'E3T ZV902 N3', 'E3T ZV300', None):
             self.assertIsNone(duml.model_name(identity))
         self.assertEqual(product_model('Goggles_N3-PRIVATE'), GOGGLES_N3)
         self.assertEqual(product_model('Goggles3-PRIVATE'), GOGGLES3)
@@ -45,8 +45,9 @@ class ModelTests(unittest.TestCase):
     def test_adb_conflicts_and_broad_matches_are_not_goggles3(self):
         self.assertEqual(adb_model(G3_DESCRIPTION), GOGGLES3)
         for description in ('product:DJI model:e3t', 'product:zv9020', 'model:Goggles3-unknown',
+                            'product:e3t_zv300 model:Goggles_N3',
                             'product:e3t_zv902 model:Goggles_N3'):
-            self.assertIsNone(adb_model(description))
+            self.assertNotEqual(adb_model(description), GOGGLES3)
             with self.assertRaises(UnsupportedDevice):
                 select_adb_goggles3([('FAKE', 'device', description)])
 

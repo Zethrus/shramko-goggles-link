@@ -11,6 +11,9 @@ or normalized that version.
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.
   It does not open `/dev/bus/usb`, claim interfaces, send USB requests, invoke ADB, install
   drivers, or change settings. Its separate `--request-plan` option only prints proposed bytes.
+- `scripts/probe_n3_identity.py` prints that plan by default. Explicit `--execute` enables the
+  bounded heartbeat/identity exchange; a new local report path is required. It uses the existing
+  system libusb through ctypes, with no new Python packages, driver changes, or elevated access.
 - Model checks protect the launcher's stock and existing-ADB paths, the lower-level USB
   enable operation, the elevated driver-binding entry point, and direct receiver deployment.
   They require explicit Goggles 3 evidence. Generic DJI names, `e3t` alone, a `dji_glasses`
@@ -86,11 +89,33 @@ demonstrates video leaving the goggles. It does not demonstrate the reverse path
 The existing project's Eyepiece receiver requires goggles-side installation; it cannot satisfy
 the unmodified-device requirement. No suitable stock N3 video receiver has been established.
 
-## Proposed next experiment — not executed
+## Approved identity experiment — completed once
+
+The owner approved implementation, testing, and execution of the exact exchange below. It ran
+once on 2026-11-30 at 18:51:47 UTC from the Ubuntu machine, using system libusb 1.0.27.
+
+- Heartbeat: all 19 request bytes sent; matching successful reply, including valid CRCs.
+- Identity: all 14 request bytes sent; matching successful reply, including valid CRCs.
+- Identity text: **`E3T ZV300 AC Oct 24 2025|12:45:48`**.
+- Three reads returned 144 bytes. One unsolicited frame was ignored; it did not unlock identity.
+- Probe elapsed time through the exchange: 27.027 ms, including host preflight and setup.
+  Including cleanup and cached-state recheck: 28.458 ms. These are not video latency measurements.
+- Interface release succeeded. The redacted device identity, address, configuration, descriptor
+  fingerprint, and required alternate setting matched afterward. No driver remained on MI04.
+- The owner subsequently confirmed **Normal interface** on the goggles.
+
+The reviewed [protocol fixture](../tests/fixtures/n3_identity_exchange.json) retains the two
+requests and matched replies, with no serial or unsolicited payload. The full local report is
+under ignored `work/n3/identity-001.json` and is not published. The identity establishes the
+observed model code and a build string; it does not independently establish the firmware version
+or a video receiver. The owner's firmware value remains `01.00.06.00`.
+
+### Exact procedure and bounds
 
 Purpose: determine whether this N3 firmware answers the known PC heartbeat and identity requests.
 These are active protocol messages, not passive reads. They do not request root, simulator mode,
-firmware changes, file writes, or video playback. Their N3 behavior is not yet verified.
+firmware changes, file writes, or video playback. Only the two successful requests above have
+now been verified on this N3; no simulator or video command was sent.
 
 Preconditions: one N3 with the recorded interface layout; interface 4 alternate setting 0
 already active; access allowed by the host; no bound driver requiring detachment. Stop on
@@ -107,7 +132,8 @@ Use source type/ID `10/1`, DUML V1, acknowledgment requested (`0x40`), bulk OUT 
 
 Maximum **two outgoing packets**, one attempt per request. Each write has a 500 ms timeout;
 each reply has a 1,000 ms deadline, read in intervals of at most 50 ms. The entire experiment
-has a 3,000 ms deadline and a 65,536-byte receive limit. No periodic heartbeat, retries, route
+has a 3,000 ms transfer deadline and a 65,536-byte receive limit, with at most 128 read calls.
+Cleanup always runs afterward and its elapsed time is recorded separately. No periodic heartbeat, retries, route
 scan, firmware-manifest query, simulator activation, or forced video. Release the interface
 and close the handle at the end, including on failure.
 
@@ -118,15 +144,31 @@ do not count as replies. A timeout, rejection, malformed reply, or disconnect en
 Record any returned identity as data; do not assume its model code or interpret a build date
 as the firmware version. Review diagnostic strings before sharing them publicly.
 
-The offline packet plan is implemented; the active transport and reply parser are not. They
-must be built and tested with fake transfers before this experiment is run. Current approval
-covers host changes and preparation, **not sending these packets**.
+The active transport and strict reply parser passed fake-transfer tests before the live run.
+The Linux-specific implementation checks that alternate setting 0 is already active before
+claiming MI04. [libusb 1.0.27's Linux backend](https://github.com/libusb/libusb/blob/v1.0.27/libusb/os/linux_usbfs.c)
+releases through USBFS; the [Linux 7.0 unbind path](https://github.com/torvalds/linux/blob/v7.0/drivers/usb/core/driver.c#L478)
+skips SET_INTERFACE when the interface is already at alternate setting 0. No explicit
+configuration/alternate-setting, reset, halt-clear, or driver-detach call is exposed by this tool.
+Partial bytes returned with read timeouts are retained, as required by the
+[libusb bulk-transfer API](https://libusb.sourceforge.io/api-1.0/group__libusb__syncio.html).
+
+For an explicitly authorized repeat (none was performed):
+
+```bash
+python3 scripts/probe_n3_identity.py --execute --output /tmp/n3-identity-new.json
+```
+
+Without `--execute`, the tool performs no inventory or USB access. Existing report files are
+never overwritten. The one completed experiment does not authorize simulator activation,
+other destinations, repeated probing, or video transmission.
 
 ## Decision gates after identity
 
-1. A valid identity reply establishes the control route only. Compare the resulting identity
-   with primary-source stock-receiver evidence. Lack of a reply establishes only that this
-   bounded exchange failed.
+1. The successful identity reply establishes the control route and `ZV300` as a concrete research
+   target. Bounded public-source searches for `ZV300` simulator/video input did not establish a
+   stock receiver. This absence is not a firmware capability verdict. Further offline research
+   can use the observed identity; it must not infer video compatibility from these replies.
 2. A simulator or video experiment needs specific receiver evidence and a separately reviewed
    procedure. If no candidate is established, stop the port as unproven under the stock-only
    constraint; do not infer hardware impossibility or substitute a rooted solution.
@@ -147,9 +189,11 @@ git diff --check
 
 Tests use the captured descriptors and fake USB/ADB operations. They cover malformed/truncated
 descriptors, redaction, ambiguous selection, blocked modification calls, exact identity matching,
-and the supported Goggles 3 branch. Validation passed: 26 tests, the DUML self-check, AST parsing
-of all 17 Python files, and the seven existing waiting simulations with a fake clock and USB
-inventory. The real N3 has only been used for cached descriptor reads.
+and the supported Goggles 3 branch. Before the live run, 47 tests passed, along with the DUML
+self-check and AST parsing of all 19 Python files. A further regression test now replays the
+reviewed live replies, bringing the suite to 48 tests. The seven existing waiting simulations
+passed with a fake clock and USB inventory in the previous phase. The real N3 has been used
+only for cached descriptor reads and the single approved heartbeat/identity experiment.
 Neither Windows streaming nor live Goggles 3 regression has been run. The pre-existing sender
 loopback harness has a stale argument Namespace (missing `encoder`) and remains a separate
 repair before streaming work; this phase does not claim a passing FFmpeg end-to-end test.

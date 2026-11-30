@@ -143,13 +143,15 @@ def request_plan():
                          'command': '00/%02x' % command, 'sequence': seq,
                          'payload_hex': payload.hex(),
                          'frame_hex': duml.make_pkt(dst, 0, command, payload, 0x40, seq).hex()})
-    return {'mode': 'offline-proposal-only', 'source': source, 'transport_implemented': False,
+    return {'mode': 'offline-proposal-only', 'source': source, 'transport_implemented': True,
+            'active_tool': 'scripts/probe_n3_identity.py --execute --output <new-local-report.json>',
             'interface': 4, 'out_endpoint': '0x04', 'in_endpoint': '0x85',
             'source_route': '10/1', 'requests': requests,
             'execution_rule': 'Send identity only after a valid matching successful heartbeat reply. '
                               'One attempt per request; no retries or ongoing heartbeat.',
             'limits': {'out_packets': 2, 'write_timeout_ms': 500, 'reply_deadline_ms': 1000,
-                       'read_timeout_ms': 50, 'total_deadline_ms': 3000, 'total_receive_bytes': 65536},
+                       'read_timeout_ms': 50, 'total_deadline_ms': 3000, 'total_receive_bytes': 65536,
+                       'read_calls': 128},
             'approval': 'Active USB requests require separate approval; this command sends nothing.'}
 
 

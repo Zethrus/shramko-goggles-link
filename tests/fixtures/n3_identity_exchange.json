@@ -1,0 +1,13 @@
+{
+  "source": "Reviewed heartbeat and identity replies from the owner's Goggles N3",
+  "captured_utc": "2026-11-30T18:51:47.477735+00:00",
+  "firmware_reported_by_owner": "01.00.06.00",
+  "descriptor_sha256": "467f73edfc4665762ab3c3633aff7cd25a03483d3ae7d340e4a51098147f9ee0",
+  "identity_text": "E3T ZV300 AC Oct 24 2025|12:45:48",
+  "heartbeat_request_hex": "551304032a1c0000400000000020000000b5b2",
+  "heartbeat_reply_hex": "5514046d1c2a0000c0000000000020000000e26f",
+  "identity_request_hex": "550e04662a3c01004000ff002b4b",
+  "identity_reply_hex": "552f04633c2a0100c000ff00453354205a56333030204143204f637420323420323032357c31323a34353a3438d453",
+  "privacy_review": "Only matched replies retained; no serial or unsolicited payload included. Full raw report stays under ignored work/.",
+  "video_input_proven": false
+}

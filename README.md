@@ -6,7 +6,8 @@
 
 # Shramko Goggles Link
 
-> **Goggles N3 research fork:** N3 USB enumeration is verified; **N3 video input is not implemented**.
+> **Goggles N3 research fork:** N3 USB enumeration and heartbeat/identity replies are verified;
+> **N3 video input is not implemented**. The tested N3 reports `E3T ZV300`.
 > This branch adds passive Linux diagnostics and guards that restrict service mode and receiver
 > deployment to an explicitly identified Goggles 3. See [the N3 findings and next experiment](docs/GOGGLES_N3.md).
 > The installers linked below are upstream Goggles 3 releases and do not contain these new guards.
