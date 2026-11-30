@@ -18,6 +18,8 @@ import sys
 import time
 from ctypes import wintypes as W
 
+from device_profiles import UnsupportedDevice
+
 VIDPID = 'VID_2CA3&PID_0020'
 # Our own device-interface GUID for the goggles' DUML bulk interface on WinUSB.
 SHRAMKO_GUID = '{5C1B7A0E-3B6D-4E0A-9C55-6A7B0D2E9F31}'
@@ -227,8 +229,9 @@ def list_goggles(nodes=None):
 
     DJI uses the same USB id (2CA3:0020) for several products - a drone on another port has it
     too - so the nodes are grouped by physical device and the one that calls itself "Goggles..."
-    wins. A device with a name this program does not know is still taken (the goggles answer
-    with their model later); a device that is clearly a drone or a controller never is.
+    is a candidate. Unknown names are returned for reporting, not permission to modify them.
+    A device that is clearly a drone or a controller never is selected. Multiple physical
+    devices sharing this ID are rejected: the libusb0 path cannot pin one of them safely.
     """
     if nodes is None:
         nodes = usb_nodes()
@@ -246,11 +249,13 @@ def list_goggles(nodes=None):
     def kind(group):
         return usb_kind(head(group)['bus_name']) if head(group) else 'unknown'
 
-    for want in ('goggles', 'unknown'):
-        for group in groups.values():
-            if kind(group) == want:
-                return group
-    return []          # only other DJI products with this id (a drone, a remote controller)
+    candidates = [group for group in groups.values() if kind(group) in ('goggles', 'unknown')]
+    if not candidates:
+        return []          # only other DJI products (a drone, a remote controller)
+    if len(groups) != 1:
+        raise UnsupportedDevice('Multiple DJI USB devices share the control interface ID. '
+                                'Connect only the intended Goggles 3 before service mode or deployment.')
+    return candidates[0]
 
 
 def goggles_name(nodes):

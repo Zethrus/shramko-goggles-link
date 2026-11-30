@@ -1,5 +1,11 @@
 # Status
 
+Fork update, 2026-11-30: **Goggles N3 is detected over USB; video input remains unproven.**
+The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
+driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
+falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the proposed active probe.
+The historical upstream release results below have not been repeated on this branch's hardware.
+
 Updated: 2026-11-29, version 1.2.0.
 
 ## In short

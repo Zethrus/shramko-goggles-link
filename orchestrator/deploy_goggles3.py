@@ -25,6 +25,7 @@ for _p in (str(HERE), str(REPO / 'eyepiece-pc')):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 from _paths import resource_path, bundled_exe  # noqa: E402
+from device_profiles import select_adb_goggles3, UnsupportedDevice  # noqa: E402
 
 DIST = Path(resource_path('goggles-mods/dist'))
 SENDER = REPO / 'eyepiece-pc' / 'eyepiece_pc.py'  # dev reference; frozen calls run() in-process
@@ -97,20 +98,16 @@ class Adb:
         return rows
 
     def find_goggles(self):
-        """Serial of the goggles in service mode, or None. Remembers it for the next commands."""
-        ready = [(s, d) for s, st, d in self.devices() if st == 'device']
-        for s, d in ready:
-            low = d.lower()
-            if 'zv90' in low or 'e3t' in low or 'dji' in low:
-                self.serial = s
-                return s
-        for s, _d in ready:       # description did not say: ask the device itself
-            r = subprocess.run([self.adb, '-s', s, 'shell', 'pidof dji_glasses'], capture_output=True, text=True,
-                               env=ADB_ENV, creationflags=NO_WINDOW)
-            if (r.stdout or '').strip():
-                self.serial = s
-                return s
-        return None
+        """Select an exact Goggles 3 identity from ADB's list, without shell probes."""
+        serial = select_adb_goggles3(self.devices(), self.serial)
+        if serial:
+            self.serial = serial
+        return serial
+
+    def require_goggles3(self):
+        """Revalidate the pinned device immediately before receiver deployment."""
+        if not self.find_goggles():
+            raise UnsupportedDevice('The selected Goggles 3 is not online; deployment stopped.')
 
     def online(self):
         return bool(self.find_goggles())
@@ -219,6 +216,7 @@ def selinux_permissive(adb, wait_s=30.0, log=print):
 
 
 def deploy(adb, log=print):
+    adb.require_goggles3()
     log('[1/6] SELinux permissive...')
     if not selinux_permissive(adb, log=log):
         raise SystemExit('this goggles firmware is not supported yet (its protection could not be '

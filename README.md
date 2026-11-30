@@ -6,6 +6,11 @@
 
 # Shramko Goggles Link
 
+> **Goggles N3 research fork:** N3 USB enumeration is verified; **N3 video input is not implemented**.
+> This branch adds passive Linux diagnostics and guards that restrict service mode and receiver
+> deployment to an explicitly identified Goggles 3. See [the N3 findings and next experiment](docs/GOGGLES_N3.md).
+> The installers linked below are upstream Goggles 3 releases and do not contain these new guards.
+
 <img src="packaging/icon/shramko-goggles-link.png" alt="Shramko Goggles Link icon: goggles with a PC screen in the visor and a USB cable" width="96" align="right">
 
 **Mirror your PC screen into DJI Goggles 3 over the USB cable — fly any FPV simulator in your goggles, with head tracking. Free and open source.** No HDMI input, no capture card: one launcher turns your monitor into a USB display for the goggles and streams it at 1080p, ~100 fps.
@@ -73,7 +78,9 @@ python shramko_goggles_link.py
 
 The launcher detects the goggles, enables the temporary USB-debug path, installs the receiver and starts streaming. Full agent/developer walkthrough: [AGENT_SETUP.md](AGENT_SETUP.md). You can check the Windows sender on its own, without goggles, with `python eyepiece-pc/selftest.py`.
 
-**Reset:** everything on the goggles is temporary — **reboot the goggles (power off / on) and they return to stock.** Nothing is written to `/system`.
+**Reset:** rebooting clears the running service/root session, but receiver files installed under
+`/vendor/natartos/` remain. This Goggles 3 route modifies the goggles and is outside the N3
+stock-only investigation. Nothing is written to `/system`.
 
 ## The window says "Waiting for the goggles"
 

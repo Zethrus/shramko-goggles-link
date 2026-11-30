@@ -12,7 +12,7 @@ and every one of them is supported here:
                    no DJI software at all - see winpnp.bind_winusb)
   (none)           no driver yet -> NoDriver, the launcher binds WinUSB and comes back
 
-detect()  - read-only handshake, returns model + firmware (does NOT change state)
+detect()  - active DUML handshake for an identified Goggles 3; not a passive USB inventory
 enable()  - run the adb-enable plan (temporary root; the goggles re-enumerate)
 
 DUML handshake/enable flow ported from grom-labs/toolya cli/src/usb.rs (AGPL-3.0). The device
@@ -24,6 +24,7 @@ import sys
 import time
 
 import duml
+from device_profiles import product_model, require_goggles3, UnsupportedDevice
 
 DRAIN_MS = 200
 HS_MS = 300
@@ -284,13 +285,14 @@ class WinUsbLink:
 # ---------------------------------------------------------------------------------------------
 
 class Goggles:
-    def __init__(self, links, iface_summary=(), adb_mode=False, driver='', n_devices=0):
+    def __init__(self, links, iface_summary=(), adb_mode=False, driver='', n_devices=0, model=None):
         self.links = links
         self.pipes = links                  # old name, kept for callers
         self.iface_summary = list(iface_summary)
         self.adb_mode = adb_mode
         self.driver = driver                # human-readable: which driver/DLL carries the link
         self.devices = [None] * n_devices
+        self.model = model
 
     @classmethod
     def open(cls):
@@ -303,8 +305,10 @@ class Goggles:
         nodes = winpnp.list_goggles()
         if not nodes:
             raise NotConnected('goggles not found (VID 0x2CA3 PID 0x0020) - plugged in?')
+        model = product_model(winpnp.goggles_name(nodes))
+        require_goggles3(model)
         if winpnp.mode(nodes) == 'adb':
-            return cls([], adb_mode=True, driver='adb', n_devices=1)
+            return cls([], adb_mode=True, driver='adb', n_devices=1, model=model)
         node = next((n for n in nodes if n['mi'] == DUML_MI), None)
         if node is None:
             raise NoDriver(None, 'the goggles are on USB but their control interface (MI_04) is missing')
@@ -314,7 +318,8 @@ class Goggles:
             for g in guids:
                 path = winpnp.interface_path(g, node['id'])
                 if path:
-                    return cls([WinUsbLink(path)], ['4 via WinUSB %s' % g], driver='WinUSB', n_devices=1)
+                    return cls([WinUsbLink(path)], ['4 via WinUSB %s' % g], driver='WinUSB',
+                               n_devices=1, model=model)
             raise NoDriver(node['id'], 'WinUSB is on the control interface but publishes no usable interface GUID')
         if service.startswith('libusb0'):
             # The DLL carries the same name as the driver service (libusb0_device / libusb0_dji / libusb0).
@@ -329,7 +334,8 @@ class Goggles:
                     continue
                 if links or adb:
                     return cls(links, summary, adb_mode=adb,
-                               driver='%s (%s layout)' % (os.path.basename(dll), layout), n_devices=n)
+                               driver='%s (%s layout)' % (os.path.basename(dll), layout),
+                               n_devices=n, model=model)
                 errors.append('%s: no goggles interface found (%d device node(s))' % (os.path.basename(dll), n))
             raise NoDriver(node['id'], 'driver %s is installed but its library does not reach the goggles: %s'
                            % (service, '; '.join(errors) or 'no %s.dll in System32' % service))
@@ -345,6 +351,12 @@ class Goggles:
         devices = list(usb.core.find(find_all=True, idVendor=duml.VID, idProduct=duml.PID) or [])
         if not devices:
             raise NotConnected('goggles not found (VID 0x2CA3 PID 0x0020) - plugged in?')
+        if len(devices) != 1:
+            raise UnsupportedDevice('Multiple DJI USB devices found; service-mode selection is ambiguous.')
+        # PyUSB may issue a standard string-descriptor read here. This is not the passive
+        # sysfs collector in scripts/probe_n3.py, and sends no DJI protocol requests.
+        model = product_model(devices[0].product)
+        require_goggles3(model)
 
         class Link1(Libusb0Link):
             kind = 'libusb1'
@@ -360,7 +372,7 @@ class Goggles:
                 for ep_out, ep_in in wanted:
                     if ep_out in addrs and ep_in in addrs:
                         links.append(Link1(dev, intf.bInterfaceNumber, ep_out, ep_in, 'libusb-1.0'))
-        return cls(links, summary, adb_mode=adb, driver='libusb-1.0', n_devices=len(devices))
+        return cls(links, summary, adb_mode=adb, driver='libusb-1.0', n_devices=len(devices), model=model)
 
     # ---- low level -------------------------------------------------------
     def _drain(self, link):
@@ -410,7 +422,8 @@ class Goggles:
 
     # ---- public ----------------------------------------------------------
     def detect(self):
-        """Read-only: handshake each link, return dict(model, device_id, firmware)."""
+        """Active Goggles 3 handshake; use scripts/probe_n3.py for passive discovery."""
+        require_goggles3(self.model)
         plan = duml.enable_plan()
         if self.adb_mode:
             return dict(model=None, device_id=None, firmware=None, adb=True,
@@ -432,7 +445,8 @@ class Goggles:
         return last
 
     def enable(self, log=print):
-        """Run the adb-enable plan on the live DUML link. Returns True on success."""
+        """Enable only a Goggles 3, checking its identity again on the actual live link."""
+        require_goggles3(self.model)
         plan = duml.enable_plan()
         for link in self._each_open_link():
             try:
@@ -444,6 +458,7 @@ class Goggles:
                 log('%s: no answer to the handshake' % link.label)
                 continue
             dev_id, fw = duml.parse_version(blob)
+            require_goggles3(duml.model_name(dev_id))
             log('handshake ok (%s) device %s fw %s' % (link.label, dev_id, fw))
             return self._run_enable(link, plan, log)
         raise RuntimeError('the goggles did not answer on USB (%s)' % ('; '.join(self.iface_summary) or self.driver))

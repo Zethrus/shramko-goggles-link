@@ -168,11 +168,10 @@ MODELS = {
 def model_name(device_id):
     if not device_id:
         return None
-    low = device_id.lower()
-    for code, name in MODELS.items():
-        if code in low:
-            return name
-    return None
+    low = ' '.join(device_id.lower().replace('_', ' ').split())
+    if low.startswith('e3t '):
+        low = low[4:]
+    return MODELS.get(low)
 
 
 if __name__ == '__main__':

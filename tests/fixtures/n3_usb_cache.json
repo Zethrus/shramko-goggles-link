@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "source": "linux-sysfs-cache",
+  "host": {
+    "system": "Linux",
+    "release": "7.0.0-44-generic",
+    "machine": "x86_64"
+  },
+  "devices": [
+    {
+      "sysfs_device": "3-1",
+      "vid": "2ca3",
+      "pid": "0020",
+      "model": "DJI Goggles N3",
+      "product": "Goggles_N3",
+      "product_suffix_redacted": true,
+      "bcd_device": "0504",
+      "usb_version": "2.10",
+      "speed_mbps": 480.0,
+      "bus": 3,
+      "address": 2,
+      "active_configuration": 1,
+      "descriptor_hex": "1201100200000040a32c20000405010203010902d5000801048001080b0002e00103070904000001e0010305052400100105240100010424020005240600010705820308000909040100020a000006070581020002000705010200020009040200020806500907058302000200070502020002010904030002ff43010b07050302000200070584020002000904040002ff43010c07050402000200070585020002000904050002ff43010d07050502000200070586020002000904060002ff43010e07050602000200070587020002000904070002ff43010f0705070200020007058802000200",
+      "descriptor_bytes": 231,
+      "descriptor_sha256": "467f73edfc4665762ab3c3633aff7cd25a03483d3ae7d340e4a51098147f9ee0",
+      "configurations": [
+        {
+          "value": 1,
+          "interface_count": 8,
+          "total_length": 213,
+          "interfaces": [
+            {
+              "number": 0,
+              "alternate": 0,
+              "endpoint_count": 1,
+              "class": "e0/01/03",
+              "endpoints": [
+                {
+                  "address": "0x82",
+                  "direction": "in",
+                  "transfer": "interrupt",
+                  "max_packet_size": 8,
+                  "interval": 9
+                }
+              ],
+              "driver": "rndis_host"
+            },
+            {
+              "number": 1,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "0a/00/00",
+              "endpoints": [
+                {
+                  "address": "0x81",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x01",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": "rndis_host"
+            },
+            {
+              "number": 2,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "08/06/50",
+              "endpoints": [
+                {
+                  "address": "0x83",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x02",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 1
+                }
+              ],
+              "driver": "usb-storage"
+            },
+            {
+              "number": 3,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "ff/43/01",
+              "endpoints": [
+                {
+                  "address": "0x03",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x84",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": null
+            },
+            {
+              "number": 4,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "ff/43/01",
+              "endpoints": [
+                {
+                  "address": "0x04",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x85",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": null
+            },
+            {
+              "number": 5,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "ff/43/01",
+              "endpoints": [
+                {
+                  "address": "0x05",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x86",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": null
+            },
+            {
+              "number": 6,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "ff/43/01",
+              "endpoints": [
+                {
+                  "address": "0x06",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x87",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": null
+            },
+            {
+              "number": 7,
+              "alternate": 0,
+              "endpoint_count": 2,
+              "class": "ff/43/01",
+              "endpoints": [
+                {
+                  "address": "0x07",
+                  "direction": "out",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                },
+                {
+                  "address": "0x88",
+                  "direction": "in",
+                  "transfer": "bulk",
+                  "max_packet_size": 512,
+                  "interval": 0
+                }
+              ],
+              "driver": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "selection": "single"
+}

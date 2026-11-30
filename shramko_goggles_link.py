@@ -31,6 +31,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / 'orchestrator'))
 sys.path.insert(0, str(HERE / 'eyepiece-pc'))
 
+from device_profiles import product_model, require_goggles3, UnsupportedDevice  # noqa: E402
+import duml  # noqa: E402
+
 ISSUES = 'https://github.com/AndriiShramko/shramko-goggles-link/issues'
 PAGE = 'https://drony-bydgoszcz.flyreelstudio.eu/en/dji-goggles/'
 DJI_ASSISTANT = 'https://www.dji.com/downloads/softwares/dji-assistant-2-consumer-drones-series'
@@ -183,6 +186,10 @@ def bind_winusb_elevated(argv):
     code = 0
     try:
         import winpnp
+        nodes = winpnp.list_goggles()
+        require_goggles3(product_model(winpnp.goggles_name(nodes)))
+        if inst.upper() not in {n['id'].upper() for n in nodes if n['mi'] in (2, 4)}:
+            raise UnsupportedDevice('The requested driver interface is not on the identified Goggles 3.')
         winpnp.bind_winusb(inst, model=model, log=lines.append)
         lines.append('OK')
     except BaseException as e:  # noqa: BLE001
@@ -380,7 +387,7 @@ class AbsentWait:
 
 
 def reach_service_mode(adb, first=True):
-    """Bring the goggles into service (ADB) mode whatever state the PC and goggles are in."""
+    """Bring an explicitly identified Goggles 3 into service mode; refuse other models."""
     import goggles_usb
     import winpnp
     wait = None
@@ -395,11 +402,15 @@ def reach_service_mode(adb, first=True):
     adb_since = None
     adb_bound = False
     while True:
+        nodes = winpnp.list_goggles()
+        if nodes:
+            # Cached Windows product identity is checked before ADB discovery, driver changes,
+            # Assistant shutdown, or any DJI handshake. VID/PID alone is not model evidence.
+            require_goggles3(product_model(winpnp.goggles_name(nodes)))
         if adb.find_goggles():
             if wait is not None:
                 say('The goggles are back on USB.')
             return
-        nodes = winpnp.list_goggles()
         m = winpnp.mode(nodes)
         if m == 'absent':
             now = time.monotonic()
@@ -526,11 +537,10 @@ def reach_service_mode(adb, first=True):
             time.sleep(2.0)
             continue
         silent_since = None
+        require_goggles3(duml.model_name(info.get('device_id')))
         model = info.get('model') or ('DJI goggles (%s)' % info.get('device_id'))
         say('%s, firmware %s - turning on service mode (temporary, until the goggles are switched off)...'
             % (model, info.get('firmware')))
-        if 'Goggles 3' not in model:
-            say('Note: this version is tested on DJI Goggles 3. Trying anyway.')
         try:
             ok = g.enable(log=lambda s: log_only('    ' + s))
         except goggles_usb.UsbBusy:
@@ -692,7 +702,7 @@ def run():
         else:
             code = 1
             say('\nProblem: %s' % e.code)
-    except Fatal as e:
+    except (Fatal, UnsupportedDevice) as e:
         code = 1
         say('\nProblem: %s' % e)
     except Exception as e:  # noqa: BLE001
