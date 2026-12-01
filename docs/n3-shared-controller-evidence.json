@@ -1,0 +1,957 @@
+{
+  "schema_version": 1,
+  "research_date": "2026-11-30",
+  "baseline_commit": "665dac7f2ded8d97aeee67ac5ae9cadade14b0ac",
+  "scope": "Approved offline trace of Assistant 2.1.42 shared controller and base dispatcher; unmodified N3 video milestone.",
+  "result": "Parameter/command dispatch resolved; no externally reachable stock playback-source setter or video ingress established.",
+  "device_work": {
+    "power_on_requested": false,
+    "device_commands_sent": false,
+    "device_modified": false,
+    "assistant_executed": false
+  },
+  "artifacts": {
+    "gls": {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIEngine/DJIServices/DJIGlsService.dll",
+      "bytes": 6875136,
+      "sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808"
+    },
+    "device": {
+      "local_artifact": "work/n3/assistant-control/extracted/app/DJIEngine/DJIDevice.dll",
+      "bytes": 311296,
+      "sha256": "98d2228b5a173130145845b1ae5f975c83ccedb770984441c627ffcad8e08070"
+    }
+  },
+  "prior_provenance": "n3-assistant-control-evidence.json",
+  "source_fact": {
+    "source": "build/ws.js",
+    "source_sha256": "c6c794fbe4600c93e0c0d2551f5664db2a6770af27b6cc6d476c8485d7734e1a",
+    "property": "controller",
+    "character_start": 21968,
+    "character_end": 25417,
+    "byte_start": 21972,
+    "bytes": 3449,
+    "slice_sha256": "bb34106574b343fa5b5d96e435269872cedf63460ccc8365f570937cef0995cf",
+    "registered_commands": [
+      {
+        "command": "SetParamTable",
+        "parameters": [
+          "VALUE",
+          "INDEX"
+        ]
+      },
+      {
+        "command": "GetParamTable",
+        "parameters": [
+          "INDEX"
+        ]
+      },
+      {
+        "command": "DoMotorTest",
+        "parameters": [
+          "INDEX"
+        ]
+      },
+      {
+        "command": "DoFactoryReset",
+        "parameters": [
+          "INDEX"
+        ]
+      },
+      {
+        "command": "SetEscIndex",
+        "parameters": [
+          "INDEX"
+        ]
+      },
+      {
+        "command": "GetControllerVer",
+        "parameters": []
+      },
+      {
+        "command": "SendEscDebugParams",
+        "parameters": [
+          "PARAM0",
+          "PARAM1",
+          "PARAM2",
+          "PARAM3"
+        ]
+      },
+      {
+        "command": "GetEscDebugParams",
+        "parameters": []
+      },
+      {
+        "command": "GetControllerSN",
+        "parameters": []
+      },
+      {
+        "command": "GetDeviceSN",
+        "parameters": []
+      },
+      {
+        "command": "EnterFcSdcard",
+        "parameters": []
+      },
+      {
+        "command": "LeaveFcSdcard",
+        "parameters": []
+      },
+      {
+        "command": "format",
+        "parameters": []
+      },
+      {
+        "command": "get_info",
+        "parameters": []
+      },
+      {
+        "command": "resetrealname",
+        "parameters": []
+      },
+      {
+        "command": "set_report_cfg",
+        "parameters": [
+          "USER_NAME",
+          "PASSWORD",
+          "REPORT_CFG",
+          "OP_TYPE",
+          "LOCAL_PATH"
+        ]
+      },
+      {
+        "command": "start_test",
+        "parameters": [
+          "TYPE"
+        ]
+      },
+      {
+        "command": "stop_test",
+        "parameters": [
+          "TYPE",
+          "RESULT"
+        ]
+      },
+      {
+        "command": "refresh_dev_connect_status",
+        "parameters": []
+      },
+      {
+        "command": "GetControllerType",
+        "parameters": []
+      },
+      {
+        "command": "reset_all_params",
+        "parameters": []
+      },
+      {
+        "command": "SetCtrlInfo",
+        "parameters": [
+          "LED"
+        ]
+      },
+      {
+        "command": "GetCtrlInfo",
+        "parameters": []
+      },
+      {
+        "command": "StartDebugMode",
+        "parameters": []
+      },
+      {
+        "command": "StopDebugMode",
+        "parameters": []
+      },
+      {
+        "command": "GetParam",
+        "parameters": [
+          "IDLIST"
+        ]
+      },
+      {
+        "command": "SetParam",
+        "parameters": [
+          "DATA"
+        ]
+      },
+      {
+        "command": "GetFtpInfo",
+        "parameters": []
+      },
+      {
+        "command": "SetScanCalibParam",
+        "parameters": [
+          "VALUE"
+        ]
+      },
+      {
+        "command": "GetScanCalibParam",
+        "parameters": []
+      },
+      {
+        "command": "GetSingleCalibParam",
+        "parameters": [
+          "VALUE"
+        ]
+      },
+      {
+        "command": "switch_module_pt",
+        "parameters": [
+          "VALUE"
+        ]
+      },
+      {
+        "command": "EnterRtkSdcard",
+        "parameters": []
+      }
+    ],
+    "methods": [
+      "url",
+      "app",
+      "readyState",
+      "init",
+      "close",
+      "read",
+      "write",
+      "reset",
+      "book",
+      "command"
+    ]
+  },
+  "goggles_route": {
+    "path": "/controller/config/user",
+    "factory": "0x1005e0c0",
+    "constructor": "0x10067d80",
+    "class": "DJIParameterTableView",
+    "commands": [
+      {
+        "name": "read",
+        "callable_vtable": "0x104d979c",
+        "callback_slot": 8,
+        "callback": "0x10069190"
+      },
+      {
+        "name": "write",
+        "callable_vtable": "0x104d97b8",
+        "callback_slot": 8,
+        "callback": "0x10069780"
+      },
+      {
+        "name": "reset",
+        "callable_vtable": "0x104d97d4",
+        "callback_slot": 8,
+        "callback": "0x10069640"
+      },
+      {
+        "name": "book",
+        "callable_vtable": "0x104d97f0",
+        "callback_slot": 8,
+        "callback": "0x10069630"
+      },
+      {
+        "name": "command",
+        "callable_vtable": "0x104d980c",
+        "callback_slot": 8,
+        "callback": "0x10068e10"
+      },
+      {
+        "name": "reset_all_params",
+        "callable_vtable": "0x104d9828",
+        "callback_slot": 8,
+        "callback": "0x10069600"
+      },
+      {
+        "name": "get_info",
+        "callable_vtable": "0x104d9844",
+        "callback_slot": 8,
+        "callback": "0x100692d0"
+      },
+      {
+        "name": "GetControllerVer",
+        "callable_vtable": "0x104d9860",
+        "callback_slot": 8,
+        "callback": "0x10069000"
+      },
+      {
+        "name": "GetControllerType",
+        "callable_vtable": "0x104d987c",
+        "callback_slot": 8,
+        "callback": "0x100694a0"
+      },
+      {
+        "name": "EnterFcSdcard",
+        "callable_vtable": "0x104d9898",
+        "callback_slot": 8,
+        "callback": "0x10069550"
+      },
+      {
+        "name": "LeaveFcSdcard",
+        "callable_vtable": "0x104d98b4",
+        "callback_slot": 8,
+        "callback": "0x10068f50"
+      },
+      {
+        "name": "EnterRtkSdcard",
+        "callable_vtable": "0x104d98d0",
+        "callback_slot": 8,
+        "callback": "0x100692e0"
+      },
+      {
+        "name": "switch_module_pt",
+        "callable_vtable": "0x104d98ec",
+        "callback_slot": 8,
+        "callback": "0x10069390"
+      }
+    ],
+    "scope_limit": "Constructor registrations; runtime model/table availability not observed."
+  },
+  "base_export_targets": {
+    "0x10001767": "0x10010b80",
+    "0x100015f5": "0x10011570",
+    "0x100010cd": "0x100110c0",
+    "0x10001028": "0x100102e0",
+    "0x10001645": "0x10010eb0",
+    "0x100015c8": "0x1000ec10"
+  },
+  "trace_claims": [
+    {
+      "claim": "write converts numeric and string values to a double before parameter-table dispatch",
+      "selectors": [
+        "0x10069780",
+        "0x100687b0",
+        "0x100de260",
+        "0x100db630"
+      ],
+      "artifact": "gls"
+    },
+    {
+      "claim": "command resolves an allowed name, selects DJIDynamicCmdTable, looks up a 16-bit ID, and builds a two-byte request argument for fixed operation 0xe9",
+      "selectors": [
+        "0x10068e10",
+        "0x100dbc40",
+        "0x100d5470",
+        "0x100d3540",
+        "0x100df130",
+        "0x100db190",
+        "0x102b58c0",
+        "0x10338440",
+        "0x1033dc90"
+      ],
+      "artifact": "gls"
+    },
+    {
+      "claim": "unknown or unavailable text commands return the local registered-command list; invalid CMD/SEQ input reaches an error-only virtual method",
+      "selectors": [
+        "0x100015f5",
+        "0x10001645",
+        "0x10001767"
+      ],
+      "artifact": "device"
+    },
+    {
+      "claim": "binary messages require a separately registered binary_data callable; base and parameter-view constructors register no binary callable",
+      "selectors": [
+        "0x100010cd",
+        "0x10001028"
+      ],
+      "artifact": "device"
+    }
+  ],
+  "retained_bundles": [
+    {
+      "local_artifact": "work/n3/shared-controller/rea-gls-controller.json",
+      "bytes": 603564,
+      "sha256": "a6cb153f7e2143dddacb98b4f56c538cdac82a9d7c054d436469af4d2a720e3c",
+      "records": 72
+    },
+    {
+      "local_artifact": "work/n3/shared-controller/rea-device-dispatch.json",
+      "bytes": 115936,
+      "sha256": "162a3b2a16b1104206a25bba51442d74331991b17eaf1d78c7840c5ff1bf2c47",
+      "records": 20
+    }
+  ],
+  "record_counts": {
+    "procedure_pseudo_code": 54,
+    "procedure_assembly": 11,
+    "xrefs": 9,
+    "read_bytes": 4,
+    "procedure_info": 12,
+    "inspect_pe_imports": 1,
+    "inspect_native_exports": 1
+  },
+  "records": [
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10068240",
+      "evidence_id": "ev_074381013a1c8cdfadd113f70c5eab28c90a04a319656f7fac4d1432b07c94a9"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b42e0",
+      "evidence_id": "ev_0b4eb2048350988a8336f4a84c7555d6e241c72998523f1e2b6593707d5ce010"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_assembly",
+      "selector": "0x10067d80",
+      "evidence_id": "ev_0c59f6cba0b8b9a5d5e6e952ad8fb60b5ab84f484afcfdb0363ba6b92ffbd436"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104fdf84",
+      "evidence_id": "ev_17bef0e85cf0fd47088b892b6aadc0375bc9614dbd67a8eda6ffa9ae78ec8e18"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_assembly",
+      "selector": "0x100d3540",
+      "evidence_id": "ev_19bcd13d43d7081ef3bfe54307907fb2be0eca544c432c1c9acfa0b714ba376d"
+    },
+    {
+      "artifact": "gls",
+      "operation": "read_bytes",
+      "selector": "0x104d979c",
+      "evidence_id": "ev_2172a0e91bfd91785a48b7a624645e595d3a693d57a563a16b4840cf0c7ddd7e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x10302a6c",
+      "evidence_id": "ev_21eba01390e9cefd2c8c93b58fb3dbd4c4e224e713643a27c6191fed023d7b57"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_assembly",
+      "selector": "0x102b58c0",
+      "evidence_id": "ev_263ae541278b5bfa323762c53176f2cf9ea41436a056d4c41d8ad1262927aad7"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1005abe0",
+      "evidence_id": "ev_26f53c769f09bc679af4a967fb3daa11c5f96a090d21fa65158eb584591f2d6e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100d7160",
+      "evidence_id": "ev_27a74eca836aa6dfd57489e265a95a6ad5230d36c8d9c08ffd38f26b8fe0ff4a"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069600",
+      "evidence_id": "ev_27e43558c31cea3feda87e7a60c15c35838408eabde63c1b385fd5cf125aa4dd"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dc070",
+      "evidence_id": "ev_292545149fc67a00086e63252dd554ff7d7bdad23458718a1e2e297871b49d74"
+    },
+    {
+      "artifact": "gls",
+      "operation": "read_bytes",
+      "selector": "0x104e00b8",
+      "evidence_id": "ev_296e2b42fcc06e5fed2c298a0d15469f6d351d244ad2be8af3b08e1893dce166"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x100d73f7",
+      "evidence_id": "ev_29f852b2a4fb9e90f78d85c9bdaf49ef51e01b58397c9526c73f7610c207dedc"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b58c0",
+      "evidence_id": "ev_31fbb955058ec14a55199df335493d1aa922ee2a2c43e57653e785632baf90d5"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104dfcb4",
+      "evidence_id": "ev_3711444baded95a83d47f0f70d2dfcdccac7fc3a9f67db3e342ca68df750a993"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dcbe0",
+      "evidence_id": "ev_418d6443d9ff750fdcd8b755d89af70e29faee4b6afa1e1ebeabf879caded14b"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x102a88f6",
+      "evidence_id": "ev_45c754ebb21b85a8146691c244c000522342185f467bead3a40464ff172b0388"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100d6790",
+      "evidence_id": "ev_472bf93bc47171e96de895f05aea7ab05ae9c488a98c167a74ae0175df4f02e4"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069190",
+      "evidence_id": "ev_500e079e84b22bbbc61e5f313398be3e70e7210a2f1298c1b1cae5ebf894c885"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x100dcd58",
+      "evidence_id": "ev_510f0b061f450288a98e0a5a46d483e2a67dae6d57ca3a548addca12478e5132"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_assembly",
+      "selector": "0x100db190",
+      "evidence_id": "ev_53521050d44ee32b8552bfd403f45b9ce73990181e0397d88a8d0a10b4610cfb"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100db190",
+      "evidence_id": "ev_54856d272351c475ca4a6cca9e9e69f313e2bc33edd455800bed05d4483db579"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069630",
+      "evidence_id": "ev_57a0a3014fc5083e88f4a527b5273b8967d8779f0150ddf86a54626f5641fe5e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069780",
+      "evidence_id": "ev_5de10e3d3b668a388ec9436484a1224abc785689e8827709a3823a6253c3c7e3"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100df130",
+      "evidence_id": "ev_66c77164d342fb19f8c32dc72d36a48be5a0b3508cfb9f39a1350d7eb6b5e8d9"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b2970",
+      "evidence_id": "ev_69219986186d63b569cc1adb6648b23b94ef667fbce9090c3db6ba4fe08678bd"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10068f50",
+      "evidence_id": "ev_6a88d4e5dfa3d283de3431cb853a7161e3ae1dbf6bc0361b58cf3316d2a9b139"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100692d0",
+      "evidence_id": "ev_709ab63185177c1d40f531f17fbb7e54f3c74a62d6ae48e045aff6dd769eeb05"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dc5c0",
+      "evidence_id": "ev_7288ba243ab2a6d67a0dda9cab9d96ddeaa61e57b1b000d0fe7e535a2f0a6216"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100db630",
+      "evidence_id": "ev_7470c316b42926c78e8f7846e2fb74d71e23335e70ae0498a3b57df0a063a8c5"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1006d749",
+      "evidence_id": "ev_74daaa0cf95dcf410ea8f0b3a0dfd9f193b2ae5d40714665e0b64b8d7ed95713"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1006d74f",
+      "evidence_id": "ev_75b905b0a0f584ca58efb14630e28087873b350b49fd1247fb3b399a38465b35"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100694a0",
+      "evidence_id": "ev_79cc5d146e581a875c1d54653c7bd4593baab497995721ee48348ea9f0d1ebd5"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1005e0c0",
+      "evidence_id": "ev_7c68e36c86eecc1646f7e5551d599777ba179fd323b07a09ea1e865897983982"
+    },
+    {
+      "artifact": "gls",
+      "operation": "inspect_pe_imports",
+      "selector": null,
+      "evidence_id": "ev_7d529fad513057b1d5bf4403bd9d9ca23347529d78ff88ae66ab5baffb13325e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069e70",
+      "evidence_id": "ev_7e65720a5588051a0ad3627c9730472830c5424973ee8f1318b39a0b7543aab0"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x100dc5c0",
+      "evidence_id": "ev_7f112d189a30e42217158cc6cb87bdb85f6fb53e151e6d303d84cebe3fa517c2"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x102b508e",
+      "evidence_id": "ev_7f660bb619d579bc2f45b48c0539455239cbc06d1740c3f6857044441a82b19a"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100d48e0",
+      "evidence_id": "ev_876ec465f7faeaf4e874169046b58f7d555cd1b9f33af45faede7636eaf2539f"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dbc40",
+      "evidence_id": "ev_88b5cb2b16865c6df5cb869938a96d73d25e5e6644a314bc06a9663498e23629"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102a8860",
+      "evidence_id": "ev_8a5ac85e6eb2ef53d130ede8ec05c36cd8ed1c99160b5d4e49b8b7f7059051f6"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_info",
+      "selector": "0x100d79c3",
+      "evidence_id": "ev_8ace6c7d4b669b16e9e93318acc6ac85a67b661dd2d0a23f6d862357a7dd1f26"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069390",
+      "evidence_id": "ev_8b5aa859d28e09fa2ca2593f0530590edc16fdc1a2088c0fca7f038fafcf9bc7"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100d5470",
+      "evidence_id": "ev_8b9e817abd7bec1a6d5e2a39347f76b9c145cbf3781fce496c11960f74ec7201"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069550",
+      "evidence_id": "ev_97a63dd0591c9974f67d359187b199d495335d8f66223dcfadd577fbe08909b2"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104df9d4",
+      "evidence_id": "ev_99a410d0fac2a6b7019c8f26817e18ad4f2a049f6021c02f4dfc431c7aacd80e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b46b0",
+      "evidence_id": "ev_9b6cd8c7e443deec080550d0786a58c991ff6d058bf08f62836d7a80ad609566"
+    },
+    {
+      "artifact": "gls",
+      "operation": "read_bytes",
+      "selector": "0x105ff07c",
+      "evidence_id": "ev_9bd5bea97d51223e1cd11c2932e92561a20cd9d6260461d56fa098cd179ccdff"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104fdefc",
+      "evidence_id": "ev_9e85e42a2c30c3c761ee7cde27267f307d99f843b896cee87148e0c2421bfdce"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100d3540",
+      "evidence_id": "ev_a45c66d6285a83952d7f08d88b4a8b5d217d005d4b962f3df3f51b0f7dc085fb"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_assembly",
+      "selector": "0x10338440",
+      "evidence_id": "ev_a4846cc48172a0a735a7c0daf4673f109ec8e1142e1682d68c78209c9ddd8d3f"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1033dc90",
+      "evidence_id": "ev_a92118c0a3149398c3a51f4dcc601d119bdb3ec05e1f6b4789ae1a6be745b331"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dda90",
+      "evidence_id": "ev_b42dbfca4d6a4d30e1a59c9977d0f9eed43e05cb7b5f52c7b148949bfa8d2a1e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x10626394",
+      "evidence_id": "ev_c164a24c2751e06b84289ede896e73ab7216e019da2e000186f3e0dbb80a1db0"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b540e",
+      "evidence_id": "ev_c3648c7c0d120a89faa534d36a09bebb08cb0e4824670522d8e6751c1b474c86"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100692e0",
+      "evidence_id": "ev_d695284f80cc99bed5716eb41eeb2d08f6b8e2d5f857b9ad97aef280e5359c9f"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10067d80",
+      "evidence_id": "ev_e05a60272efcabd073ee3f738b0486d557ff07eb79088b240c4a99ca011dd0e2"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069640",
+      "evidence_id": "ev_e2091ba5f5e7d3412d4ca164f90d5a8aae8280fcfdce91487ba54e12498b2c85"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1005a930",
+      "evidence_id": "ev_e34e68fd7af5499f296758cdb68f1bf73042ee8b7c08a6dc4251454acebd70a0"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104df874",
+      "evidence_id": "ev_e544587338a361c73491b1e0ed186ffc7c7b4ef6bbda74d58b84d837991d5dc0"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x104fe168",
+      "evidence_id": "ev_e977b569dd2f63a1a23df8cae807c4dba8b7441d9ce8123911407f30ce690d93"
+    },
+    {
+      "artifact": "gls",
+      "operation": "xrefs",
+      "selector": "0x100dcbe0",
+      "evidence_id": "ev_ea972d1ac097e3ba00ed21e792d33a0cd6a163330bb879e8d89cf80c32b7ba75"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10069000",
+      "evidence_id": "ev_eacea0609ab474911b06ffc9973bf9d29ad72509b57f449846c9eafc1f300c57"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10068e10",
+      "evidence_id": "ev_edcaef2230787b6c0c00c329ab2f8112ada4d7622f71ed28c034fb85e5d0a756"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100dc6e0",
+      "evidence_id": "ev_f32ec9d5f21835d02f5a90de0548abbfae9a52ddbac08a7541d4a526db2514e9"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x102b66d7",
+      "evidence_id": "ev_f5bc6d2f56a6529a3c1a0a3db1bfe1fc33b98a133b11c8b334521c5489b4df79"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100687b0",
+      "evidence_id": "ev_f68178cd17dc6b6594ea5116276f8e13ff8b33da647544f852c14944bf9d0cc7"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100de260",
+      "evidence_id": "ev_f77aa065ca8e1f09f06756e8b8b00f09607a5126cb001787ab2bed17eb0ee032"
+    },
+    {
+      "artifact": "gls",
+      "operation": "read_bytes",
+      "selector": "0x104d9674",
+      "evidence_id": "ev_f90f04e84e19fc40c3a23c19f9a4afa8e6946b808c61834c8986c79ac6660293"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10338440",
+      "evidence_id": "ev_fe177ed15c159b5ff7ce0283effc53a6bbd1b9ff32f554a7924dca9d2594d68e"
+    },
+    {
+      "artifact": "gls",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x103028e0",
+      "evidence_id": "ev_fe2588f4d157c7dc7ce1dc1fb4e5fda1fe8deb71abf076170c229729316a4fb4"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100010cd",
+      "evidence_id": "ev_0045a18247a5465e199cf14a213be7720c61c1fa11844a28dcf8165ca0fd4cfd"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x10001645",
+      "evidence_id": "ev_1176dbce5578c2765c429bab27579b4ac8e01498da2553b9003dc773fbccaef4"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10001767",
+      "evidence_id": "ev_2141fe79062c2b45847fc6f81b7fda1bf1f74a0747ee4bce9a85f57c0d1c35ed"
+    },
+    {
+      "artifact": "device",
+      "operation": "inspect_native_exports",
+      "selector": null,
+      "evidence_id": "ev_30df064515357210a30668c51fcb337ee92bae48fe41389a187dcf3c6d005c41"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x10001645",
+      "evidence_id": "ev_47af197050ada0d63ae2ffd73a3068cc3e364afd33d1cc1764ced4eb7b101750"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x10001028",
+      "evidence_id": "ev_48b7b89459f2753e176a02556b111d49cc055d52a818ce26c316226bd0fb4712"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x10001767",
+      "evidence_id": "ev_4df2a7038a8462b4873a853711a4151bdc9a2eac243edf1c4f43ff66bbc04074"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x100015c8",
+      "evidence_id": "ev_65f6fa28dab2e4e890e0dbbc0cb861c7b7738e536205207875258fc2589d2b7c"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100015f5",
+      "evidence_id": "ev_6cc3df2465028a28fcc69b5c4dd35501d8ceb1623646111f36bf580310d05bb6"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10001645",
+      "evidence_id": "ev_75069bfcd4bbab5605899974e8697780f1a2b2d33f5e50f92bf23c4f092e3896"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x100015c8",
+      "evidence_id": "ev_93b2bcb2b5ea15f148efe4c27249d461feec9a735e555d11b97d93b1aff32008"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x1000137f",
+      "evidence_id": "ev_95c72ac786054d751afce7570623ae79720c8408adcdb4b9dd7a34bc776ae2f6"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x100015c8",
+      "evidence_id": "ev_999483058d0645c8b3fde8a72cfe64990839ae1b0bf03288dc977b9a4a030598"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x100010cd",
+      "evidence_id": "ev_b2b3c2ad092eec2db3380c1f9cc7d9ebe2ef141b2e3c45cdf4035b023ed35ea8"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_pseudo_code",
+      "selector": "0x10001028",
+      "evidence_id": "ev_b2e1b85e7c414b92be230db6c8953eaae75944401b0891913ae7537069e09302"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x100015f5",
+      "evidence_id": "ev_b803c376e412ea09ed7a0fbf8379ac106bc58bc05c066d733bfab0a8bcf9e6e5"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x10001767",
+      "evidence_id": "ev_c5becf85610607d36920eefd82e7b734e9eb263c02346ad5c6b529f344a7051a"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x10001028",
+      "evidence_id": "ev_df8ff81f0422128b44c008384fbd9baaefe76ed3809cb1419ed69639d50d3e46"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_info",
+      "selector": "0x100015f5",
+      "evidence_id": "ev_e241a42ddb0c53f144ddd77f351b3a458fb46c371fe77e5503ec20e8caaf7ebd"
+    },
+    {
+      "artifact": "device",
+      "operation": "procedure_assembly",
+      "selector": "0x100010cd",
+      "evidence_id": "ev_f00bdc63da7c9ff7711ec21a5f6e2e8c467a963e59d9b6ed61faa2389a4d29b0"
+    }
+  ],
+  "coverage_limits": [
+    "Native addresses are preferred PE VAs, base 0x10000000 for each independent DLL.",
+    "DJIDevice export selectors are five-byte jump thunks; body targets verified against original PE bytes.",
+    "Ghidra pseudocode has imperfect argument recovery; key callback/payload decisions were corroborated with assembly and PE bytes.",
+    "N3 runtime table contents, module availability, downstream firmware effects, and complete USB serialization/authentication remain unverified.",
+    "Template resource loading and table-name filters were traced, but encrypted template contents were not decoded.",
+    "This is not a complete audit of all 13 handlers or all Assistant services/routes; explicit maintenance callbacks have limited downstream coverage.",
+    "No matching adapter into the separately traced 0600 local GUI/Binder player chain was established.",
+    "No live playback, Windows sender validation, or proof that root is required."
+  ],
+  "validation": {
+    "source_slice_hash_verified": true,
+    "native_subject_hashes_verified": true,
+    "callback_pointers_verified_against_pe": 13,
+    "base_export_jumps_verified_against_pe": 6,
+    "retained_byte_ranges_verified_against_pe": 4,
+    "records_unique": 92,
+    "sessions_exported_and_closed": true,
+    "application_tests_rerun": false
+  }
+}

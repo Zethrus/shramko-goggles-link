@@ -42,8 +42,13 @@ The subsequent [Assistant unpacking and control trace](N3_ASSISTANT_CONTROL.md)
 resolved that package's installer barrier. Its N3 UI profile and selected native
 paths were recovered: the goggles plugin registers maintenance routes, while
 the simulator command launches the PC's simulator executable. No stock PC-to-N3
-video operation was established. Shared service routing remains a coverage gap;
-no hardware session, settings change, or streaming backend followed.
+video operation was established; no hardware session, settings change, or streaming
+backend followed. The later [shared-controller trace](N3_SHARED_CONTROLLER.md)
+resolved the parameter handler and base text/binary dispatcher: numeric writes,
+named table commands, and a registered-command-list response for unknown commands.
+It found no generic video/source forwarding path. N3 table contents and downstream
+firmware effects remain unverified; hardware testing stays paused and the goggles
+can remain off.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

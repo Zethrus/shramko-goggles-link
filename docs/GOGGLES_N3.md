@@ -51,8 +51,15 @@ The approved [Assistant follow-up](N3_ASSISTANT_CONTROL.md) subsequently resolve
 the installer barrier and recovered the valid application archive contents. It
 identified the N3's explicit goggles-page profile, eight maintenance routes in
 the goggles plugin, and a simulator command that launches a PC process. None
-establishes N3 video input. Shared/base controller routing and most application
-code remain unexamined; no device command or streaming implementation followed.
+establishes N3 video input. No device command or streaming implementation followed.
+
+The subsequent [shared-controller trace](N3_SHARED_CONTROLLER.md) resolved the
+goggles parameter handler and its base WebSocket dispatcher. The handler registers
+13 commands; generic writes carry numbers, and named commands select 16-bit table
+IDs. Unknown commands return the registered-command list, with no generic forwarding
+fallback. No adapter into the stock player's source setter was established. Actual
+N3 table definitions/effects and other service routes remain unresolved. Hardware
+testing stays paused; no power-on or device operation was requested.
 
 ## What is implemented
 

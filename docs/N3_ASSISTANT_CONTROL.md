@@ -177,12 +177,14 @@ The remaining boundary is narrower than the previous installer blocker:
 - Nothing here proves compatibility with the installed `01.00.06.00` firmware,
   actual video playback, or that root is necessary.
 
-Keep hardware tests paused. If stock research continues, a focused next question
-is whether shared controller dispatch can reach an enabled media source setter
-despite its absence from the examined goggles route table. That would require
-new static evidence before a concrete test can be proposed. Repeating USB
-identity/ARP probes or trying the PC WebSocket names on the goggles would not
-answer it. No root or firmware update follows from this result.
+The subsequent approved [shared-controller investigation](N3_SHARED_CONTROLLER.md)
+followed that focused question. It resolved the parameter-view registrations,
+numeric write adapter, indexed command builder, and base WebSocket dispatcher.
+No adapter into the media source setter was established; unknown commands return
+the registered-command list. N3 table definitions and downstream effects remain
+unverified. Keep hardware tests paused. Repeating USB identity/ARP probes or trying
+the PC WebSocket names on the goggles would not answer that residual question.
+No root or firmware update follows from either result.
 
 The owner needs to do nothing for this completed pass. If device-dependent work
 later becomes useful, request power-on and pause until the owner explicitly
