@@ -1,0 +1,2172 @@
+{
+  "schema": "n3-fly-recovery-evidence-v1",
+  "investigated": "2026-11-30",
+  "baseline_commit": "63bb76a9c67ea439362a780b571c914da29c0986",
+  "scope": "One retained Fly APK, offline protected-DEX recovery and three media-control groups.",
+  "decision": "Recovery succeeded; no qualified PC input established. Native SDK tracing incomplete. No new firmware trace or device test.",
+  "target": {
+    "model": "DJI Goggles N3",
+    "owner_reported_firmware": "01.00.06.00",
+    "host": "EDISON Windows, RTX 3060 12GB",
+    "device_modification_allowed": false
+  },
+  "effects": {
+    "device_access": false,
+    "packets_sent": 0,
+    "target_code_executed": false,
+    "root_or_adb": false,
+    "application_code_changed": false,
+    "analysis_session_closed": true,
+    "startup_deadline_restored": true
+  },
+  "inputs": {
+    "apk": {
+      "path": "work/n3/host-control/dji-fly.apk",
+      "bytes": 743992356,
+      "sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d"
+    },
+    "native_sdk": {
+      "path": "work/n3/host-control/fly-native/libsdk_jni.so",
+      "bytes": 91213248,
+      "sha256": "314422188a0c6d8754c02ed9dc4bbd7c7c2760536acb7a839424e72122509f27"
+    },
+    "package": "dji.go.v5",
+    "version_name": "1.21.18",
+    "version_code": 3132440,
+    "signature_limit": "Prior jarsigner result had signer errors; these hashes/checksums are not publisher authentication."
+  },
+  "artifacts": [
+    {
+      "path": "work/n3/fly-recovery/libAppGuard.so",
+      "bytes": 1157290,
+      "sha256": "7cb08cc794e10fe7f7a4208ac91af4ed5b886be13c38e1f53ae224526110312a"
+    },
+    {
+      "path": "work/n3/fly-recovery/libAppGuard.analysis.so",
+      "bytes": 1157290,
+      "sha256": "3cdd8f4d409e7f9f97dedd30e18a276949e39e6ef4b5db6456e12d76ac8920c6"
+    },
+    {
+      "path": "work/n3/fly-recovery/libAppGuard.inner.so",
+      "bytes": 1036333,
+      "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+    },
+    {
+      "path": "work/n3/fly-recovery/libdatajar.so",
+      "bytes": 219237712,
+      "sha256": "39d57900b050cf8610a56d950e84dc577e72fdd349d8559fab9de1e0f4a0df57"
+    },
+    {
+      "path": "work/n3/fly-recovery/classes.dex",
+      "bytes": 2206688,
+      "sha256": "1300c80412ccb9c08df6ecd986fef48de02f3e79b79e7f934af40eab71d140f1"
+    },
+    {
+      "path": "work/n3/fly-recovery/libsdk_jni.analysis.so",
+      "bytes": 91213248,
+      "sha256": "39a21fbe1a5eff451755048d795db7d28855ab3603a638cd0e9e52ec830ac65c"
+    },
+    {
+      "path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+      "bytes": 242180368,
+      "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+    },
+    {
+      "path": "work/n3/fly-recovery/recover_appguard.py",
+      "bytes": 2100,
+      "sha256": "c54e53277642f1f9db123045ebee6912c5f1df05c89eead6b5f0c2a1d0e2410b"
+    },
+    {
+      "path": "work/n3/fly-recovery/recover_dex.py",
+      "bytes": 2911,
+      "sha256": "2f4a7f3bc103565178c08756198b3fb53aa667e266a647d7aa99e0f9f860f44c"
+    },
+    {
+      "path": "work/n3/fly-recovery/class-index.json",
+      "bytes": 33193854,
+      "sha256": "e6a52fbfd04ce758ce9a7644e9607f170edf89d323a5f6e9342fb3892da4276d"
+    },
+    {
+      "path": "work/n3/fly-recovery/dex-recovery-report.json",
+      "bytes": 7755,
+      "sha256": "b921be62ab8daa3e9cf17c8ccfea3d547917fec492749b9818e0b47f90e7b3f5"
+    }
+  ],
+  "metadata_repairs": [
+    {
+      "source": "work/n3/fly-recovery/libAppGuard.so",
+      "source_sha256": "7cb08cc794e10fe7f7a4208ac91af4ed5b886be13c38e1f53ae224526110312a",
+      "derived": "work/n3/fly-recovery/libAppGuard.analysis.so",
+      "derived_sha256": "3cdd8f4d409e7f9f97dedd30e18a276949e39e6ef4b5db6456e12d76ac8920c6",
+      "purpose": "Ignore invalid section table; retain load segments and dynamic table; analysis-only copy, never executed",
+      "edits": [
+        {
+          "offset": "0x28",
+          "before": 144,
+          "after": 0
+        },
+        {
+          "offset": "0x29",
+          "before": 150,
+          "after": 0
+        },
+        {
+          "offset": "0x2a",
+          "before": 17,
+          "after": 0
+        },
+        {
+          "offset": "0x3a",
+          "before": 64,
+          "after": 0
+        },
+        {
+          "offset": "0x3c",
+          "before": 19,
+          "after": 0
+        },
+        {
+          "offset": "0x3e",
+          "before": 18,
+          "after": 0
+        }
+      ]
+    },
+    {
+      "source": "work/n3/host-control/fly-native/libsdk_jni.so",
+      "source_sha256": "314422188a0c6d8754c02ed9dc4bbd7c7c2760536acb7a839424e72122509f27",
+      "derived": "work/n3/fly-recovery/libsdk_jni.analysis.so",
+      "derived_sha256": "39a21fbe1a5eff451755048d795db7d28855ab3603a638cd0e9e52ec830ac65c",
+      "dynamic_declared_offset": "0x56fcae0",
+      "dynamic_mapped_offset": "0x55db2d0",
+      "purpose": "Analysis-only ELF header repair; removed invalid section table and aligned PT_DYNAMIC file offset with PT_LOAD mapping; never executed",
+      "edits": [
+        {
+          "offset": "0x28",
+          "before": 192,
+          "after": 0
+        },
+        {
+          "offset": "0x29",
+          "before": 204,
+          "after": 0
+        },
+        {
+          "offset": "0x2a",
+          "before": 111,
+          "after": 0
+        },
+        {
+          "offset": "0x2b",
+          "before": 5,
+          "after": 0
+        },
+        {
+          "offset": "0x3a",
+          "before": 64,
+          "after": 0
+        },
+        {
+          "offset": "0x3c",
+          "before": 4,
+          "after": 0
+        },
+        {
+          "offset": "0x3e",
+          "before": 1,
+          "after": 0
+        },
+        {
+          "offset": "0xf0",
+          "before": 224,
+          "after": 208
+        },
+        {
+          "offset": "0xf1",
+          "before": 202,
+          "after": 178
+        },
+        {
+          "offset": "0xf2",
+          "before": 111,
+          "after": 93
+        }
+      ]
+    }
+  ],
+  "recovery": {
+    "dex_count": 22,
+    "bytes": 219150216,
+    "class_definitions": 182914,
+    "dex_version": "037",
+    "original_sha1_and_adler32_all_match": true,
+    "checksum_fields_regenerated": false,
+    "dex_files": [
+      {
+        "index": 0,
+        "path": "work/n3/fly-recovery/recovered-dex/classes.dex",
+        "container_offset": "0x500c",
+        "descriptor_bytes": 12676580,
+        "header_file_size": 12676580,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "5f8d7fd97d00f668947bcd6f5959370084a682c20c1de4349d422cdcd6e4ae7f",
+        "class_defs_count": 8531
+      },
+      {
+        "index": 1,
+        "path": "work/n3/fly-recovery/recovered-dex/classes2.dex",
+        "container_offset": "0xc1c00c",
+        "descriptor_bytes": 290736,
+        "header_file_size": 290736,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "87a4170202fa00ee7b75bb4edcbf3204aca681ef20b4f38dcb57554f02e2989c",
+        "class_defs_count": 159
+      },
+      {
+        "index": 2,
+        "path": "work/n3/fly-recovery/recovered-dex/classes3.dex",
+        "container_offset": "0xc6300c",
+        "descriptor_bytes": 10390412,
+        "header_file_size": 10390412,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "5e894a91ae78d1f9965aefcc437a3d766fded92ea90bf7d4ba106d06b5d598fc",
+        "class_defs_count": 12148
+      },
+      {
+        "index": 3,
+        "path": "work/n3/fly-recovery/recovered-dex/classes4.dex",
+        "container_offset": "0x164c00c",
+        "descriptor_bytes": 10336820,
+        "header_file_size": 10336820,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "9b70d9a292931ef39338649bc4623c6eabfb7945d5ccd258292b842f4b4e84a7",
+        "class_defs_count": 10683
+      },
+      {
+        "index": 4,
+        "path": "work/n3/fly-recovery/recovered-dex/classes5.dex",
+        "container_offset": "0x202800c",
+        "descriptor_bytes": 13226136,
+        "header_file_size": 13226136,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "c7b7a16c11e166532fa316e06a41260bd930e0dfdbf10f9bbd39ab04d907cb0e",
+        "class_defs_count": 9432
+      },
+      {
+        "index": 5,
+        "path": "work/n3/fly-recovery/recovered-dex/classes6.dex",
+        "container_offset": "0x2cc600c",
+        "descriptor_bytes": 11371032,
+        "header_file_size": 11371032,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "11fba706442f6b64e8d03f8c09281c7ea297ad74792085c2d0238c10c45318ac",
+        "class_defs_count": 8027
+      },
+      {
+        "index": 6,
+        "path": "work/n3/fly-recovery/recovered-dex/classes7.dex",
+        "container_offset": "0x379f00c",
+        "descriptor_bytes": 12431536,
+        "header_file_size": 12431536,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "668019869d060de569289209159aded487df2d1879cc8746ae91da4ce5ad4032",
+        "class_defs_count": 8394
+      },
+      {
+        "index": 7,
+        "path": "work/n3/fly-recovery/recovered-dex/classes8.dex",
+        "container_offset": "0x437b00c",
+        "descriptor_bytes": 11535408,
+        "header_file_size": 11535408,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "4b1b09e1539fb0bb56ec6fd5913d6939c2b5c9d26d03208a1f1a19b6fe153a52",
+        "class_defs_count": 8419
+      },
+      {
+        "index": 8,
+        "path": "work/n3/fly-recovery/recovered-dex/classes9.dex",
+        "container_offset": "0x4e7c00c",
+        "descriptor_bytes": 10281464,
+        "header_file_size": 10281464,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "b75d805598055e74b4daebb096477bedde4fcb064973eb84d01ad15a791bdc13",
+        "class_defs_count": 10125
+      },
+      {
+        "index": 9,
+        "path": "work/n3/fly-recovery/recovered-dex/classes10.dex",
+        "container_offset": "0x584b00c",
+        "descriptor_bytes": 9094696,
+        "header_file_size": 9094696,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "461cf5d2fe104d0786d568ef3f336309b1726761dd374c659007eb199e8c90bd",
+        "class_defs_count": 11551
+      },
+      {
+        "index": 10,
+        "path": "work/n3/fly-recovery/recovered-dex/classes11.dex",
+        "container_offset": "0x60f800c",
+        "descriptor_bytes": 9019496,
+        "header_file_size": 9019496,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "b32bb3fbad55002be65027bbdf6cb9689da0110c62cd84fcac58ba526bed1eb2",
+        "class_defs_count": 6038
+      },
+      {
+        "index": 11,
+        "path": "work/n3/fly-recovery/recovered-dex/classes12.dex",
+        "container_offset": "0x699300c",
+        "descriptor_bytes": 10137280,
+        "header_file_size": 10137280,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "d9aaf2e1ac194bc800cd3e2cac53f6bf03da47d87e3124046c872d22592524d0",
+        "class_defs_count": 6245
+      },
+      {
+        "index": 12,
+        "path": "work/n3/fly-recovery/recovered-dex/classes13.dex",
+        "container_offset": "0x733e00c",
+        "descriptor_bytes": 10014324,
+        "header_file_size": 10014324,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "0bcbccad6f944aa08a63e414b6556e0db718b55ea88122e2e526e0b0ed0ccbd9",
+        "class_defs_count": 8415
+      },
+      {
+        "index": 13,
+        "path": "work/n3/fly-recovery/recovered-dex/classes14.dex",
+        "container_offset": "0x7ccb00c",
+        "descriptor_bytes": 9603596,
+        "header_file_size": 9603596,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "847efb253fa8325e2e9173fa4643d3fbe465980e40bf692b2bc408ae6e84a13b",
+        "class_defs_count": 9906
+      },
+      {
+        "index": 14,
+        "path": "work/n3/fly-recovery/recovered-dex/classes15.dex",
+        "container_offset": "0x85f400c",
+        "descriptor_bytes": 12966600,
+        "header_file_size": 12966600,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "f87f70302868c5562116593cb587b9c6c7020acecc3211b40dbd151edc4d103f",
+        "class_defs_count": 8894
+      },
+      {
+        "index": 15,
+        "path": "work/n3/fly-recovery/recovered-dex/classes16.dex",
+        "container_offset": "0x925200c",
+        "descriptor_bytes": 11369172,
+        "header_file_size": 11369172,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "640aa86d4db2af32b7bbf91030717d82d56d6db46c25a38c697d216d7071d3f6",
+        "class_defs_count": 7831
+      },
+      {
+        "index": 16,
+        "path": "work/n3/fly-recovery/recovered-dex/classes17.dex",
+        "container_offset": "0x9d2a00c",
+        "descriptor_bytes": 9828624,
+        "header_file_size": 9828624,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "a2013b6a21d49561ca34fd8dfbf462459d053a30cd3a1b42f12d8dd51a35df4d",
+        "class_defs_count": 5507
+      },
+      {
+        "index": 17,
+        "path": "work/n3/fly-recovery/recovered-dex/classes18.dex",
+        "container_offset": "0xa68a00c",
+        "descriptor_bytes": 10630072,
+        "header_file_size": 10630072,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "89800c0f3d9bc2ac24f10ccc2c3a9d589fe6f24012e1d1fca6923ecae0bbeb28",
+        "class_defs_count": 5897
+      },
+      {
+        "index": 18,
+        "path": "work/n3/fly-recovery/recovered-dex/classes19.dex",
+        "container_offset": "0xb0ae00c",
+        "descriptor_bytes": 11399360,
+        "header_file_size": 11399360,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "5151d0c4120e9ea4f978a35f9d1b29573dd1d9f0b562596eb2e20bb4b340c0fa",
+        "class_defs_count": 9968
+      },
+      {
+        "index": 19,
+        "path": "work/n3/fly-recovery/recovered-dex/classes20.dex",
+        "container_offset": "0xbb8e00c",
+        "descriptor_bytes": 10531832,
+        "header_file_size": 10531832,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "a90c666911780fd9aea22a991871288c746c27cbea00c3d07875b9c05e043123",
+        "class_defs_count": 12462
+      },
+      {
+        "index": 20,
+        "path": "work/n3/fly-recovery/recovered-dex/classes21.dex",
+        "container_offset": "0xc59a00c",
+        "descriptor_bytes": 9942252,
+        "header_file_size": 9942252,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "b32d564bf86c4ffd8247c1c131f674937435fa96c81a4a92c842ead1db473136",
+        "class_defs_count": 12893
+      },
+      {
+        "index": 21,
+        "path": "work/n3/fly-recovery/recovered-dex/classes22.dex",
+        "container_offset": "0xcf1600c",
+        "descriptor_bytes": 2072788,
+        "header_file_size": 2072788,
+        "sha1_matches_stored": true,
+        "adler32_matches_stored": true,
+        "sha256": "29e4f60403376388cc988e9b882e1c40753756c47b1395e36ff20edc9466b4d1",
+        "class_defs_count": 1389
+      }
+    ]
+  },
+  "model_resources": {
+    "values": {
+      "source": "work/n3/fly-recovery/resources-decoded/res/values/strings.xml",
+      "sha256": "ef4527386c91a9ba27380dcdcd7a48595c6c7401a4d0d599adff6821503365cb",
+      "string_count": 12657,
+      "model_names": {
+        "product_official_name_GLS114": "DJI Goggles Integra",
+        "product_official_name_GLS135": "DJI Goggles N3",
+        "product_official_name_GLS153": "DJI Goggles 3",
+        "product_official_name_GLS79": "DJI Goggles 2"
+      }
+    },
+    "values-en": {
+      "source": "work/n3/fly-recovery/resources-decoded/res/values-en/strings.xml",
+      "sha256": "500a82cbc4e6fd5e785fdf54b1c58458ac02cf4f62ccbdac5d4d699d558dc39c",
+      "string_count": 2915,
+      "model_names": {
+        "product_official_name_GLS114": "DJI Goggles Integra",
+        "product_official_name_GLS135": "DJI Goggles N3",
+        "product_official_name_GLS153": "DJI Goggles 3",
+        "product_official_name_GLS79": "DJI Goggles 2"
+      }
+    }
+  },
+  "findings": [
+    {
+      "id": "usb_entry",
+      "verdict": "Accessory attachment is handled; no input URI or encoded-frame operation in the inspected startup method.",
+      "evidence_ids": [
+        "ev_26b5c58b776148d69cacffd6bae15256d2ab69eb5fd9ced64aef812b2f64cb12",
+        "ev_6be90189a201d1fc40fce021a958583c75a31ecd77949ef51c28a862b3728604"
+      ]
+    },
+    {
+      "id": "hdvt_mode",
+      "candidate_group": 1,
+      "verdict": "Shared API supplies NORMAL_LATENCY or LOW_LATENCY, not a media source; native serialization unresolved.",
+      "evidence_ids": [
+        "ev_a248b7e3a526f646a0d87ffadf991ec0914dff6eef4823c2d8446c4c5fdf35da",
+        "ev_a80fa702d97528959aa507d6a3d73b29a1617469b58f5290f8fe5b22f3b36ac6"
+      ]
+    },
+    {
+      "id": "source_management",
+      "candidate_group": 2,
+      "verdict": "Source get/listen records and source-ID OPEN/CLOSE management expose no input URI or frames. A separate transport remains possible but unestablished; N3 support/native effects unresolved.",
+      "evidence_ids": [
+        "ev_a0f48ab426412f535ad02315454d352e431c802f7d089c966b41f3942de09387",
+        "ev_b8bcfae46ad3bec011e151e5190d9ce83a4acc8f01d922b04c1cfb7a10d5b9e3",
+        "ev_e2acfdb7ee81d666cca6ef95b4fe08fcafaf41287dd5ed09bcd19b2048a690ca",
+        "ev_7e0f810433d1c3efab64421e687bbdc11e062fdfe4bc3eb80a03d97448ef7b96",
+        "ev_242fad89eedfd86073fcf888b0766ed1c9cc2f7c08615c0af6a44fc54f63bbbd",
+        "ev_8d1288144d7b1236cf2d21c984788078854e3b99447388f8eb0ebaee3f1ba085",
+        "ev_c6a03275c3252300a8b4cf9757c33cc3697e9475a4dc447c086cd5ab279fc215",
+        "ev_b00a891a1615d994c7fb10e6936267a12dbfa3778a3d508a41af639999cb52e3"
+      ]
+    },
+    {
+      "id": "wifi_screen_mirror",
+      "candidate_group": 3,
+      "verdict": "Inspected KMP goggles capability map has only GLS153/Goggles 3; GLS135/N3 absent. This is a specific code-path gate, not an exhaustive device capability result or proof of video direction.",
+      "evidence_ids": [
+        "ev_4c2d68319bc7f6ba9533fec7e84e66ec1561f4d3fe9a7af8b84f8b97cf62e547",
+        "ev_a2474f7d18e2801a568dbf9bb7aab6e0f3ec070f3d886234ad699c7171de623a",
+        "ev_55e40ce305b7e7d10abf08beefa29a80b2b46b6ba16f00f57a11e32d6c4e5e07",
+        "ev_8eaaa28d09eb6f7db88d6d0c8c173c616374e1aa19d0474ddba4884dc01f013e",
+        "ev_a6281a131d5ed32007fdda1a2a7d68e4d1b5e77ce438ea1dda794a1aab19c5d8"
+      ]
+    }
+  ],
+  "native_attempts": {
+    "requested_procedure": "0x390a720",
+    "target": "work/n3/fly-recovery/libsdk_jni.analysis.so",
+    "attempts": [
+      {
+        "startup_timeout_ms": 330000,
+        "status": "provider_timeout",
+        "message": "Ghidra did not finish importing and analyzing the target within its configured 330000 ms startup deadline (REA_GHIDRA_STARTUP_TIMEOUT_MS). Ghidra's output for this operation is incomplete. No OutOfMemoryError was confirmed; a memory cause cannot be ruled out.",
+        "provider": "12.1.4",
+        "configured_jvm_max_heap": "2G",
+        "output_incomplete": true,
+        "confirmed_out_of_memory": false
+      },
+      {
+        "startup_timeout_ms": 900000,
+        "status": "client_tool_call_failed_with_provider_still_running",
+        "completed_handler_result_received": false,
+        "log": "work/n3/fly-recovery/sdk-retry-ghidra.log"
+      }
+    ],
+    "final_cleanup": {
+      "analysis_session_open": false,
+      "cleanup_pending": false,
+      "retry_process_present": false,
+      "startup_timeout_ms": 330000,
+      "startup_timeout_source": "default",
+      "observed_at": "2026-12-01T01:19:18.979363+00:00"
+    }
+  },
+  "native_symbol_summary": {
+    "name": "libsdk_jni.so",
+    "symbol_count": 80770,
+    "named": 80769,
+    "hits": 893,
+    "dynamic_declared": "0x56fcae0",
+    "dynamic_mapped": "0x55db2d0"
+  },
+  "supporting_metadata": [
+    {
+      "path": "work/n3/fly-recovery/native-attempts.json",
+      "bytes": 1108,
+      "sha256": "b73303a3a3e2d44796fb97cb017767fe509c353aa38645f831010012a678dc13"
+    },
+    {
+      "path": "work/n3/fly-recovery/sdk-retry-ghidra.log",
+      "bytes": 2840374,
+      "sha256": "bf3f3b45841270195052475c1327568dd2a3f5dbc71bde111b820df303e3de2b"
+    },
+    {
+      "path": "work/n3/fly-recovery/sdk-retry-log-observation.json",
+      "bytes": 355,
+      "sha256": "9552c9dc3e194740ac993e082588cd88968426076324040933fe898b71f503ca"
+    },
+    {
+      "path": "work/n3/fly-recovery/libsdk_jni.so.dynamic-symbols.json",
+      "bytes": 19150774,
+      "sha256": "b86b66f835d6ff65f7a10b3ae9379b8546ab6a9918f642c5c7b89f6367b849da"
+    },
+    {
+      "path": "work/n3/fly-recovery/native-symbol-summary.json",
+      "bytes": 3552,
+      "sha256": "ed0e82cd09f10ae1276c1eb5e412cee1c0b24322f0e8b60bfd685eb0ff8022a3"
+    },
+    {
+      "path": "work/n3/fly-recovery/model-resource-map.json",
+      "bytes": 926,
+      "sha256": "799027229a92f99df35d5cbe358995fd7f3a039e7b7c18934d3d603dcbd05f35"
+    }
+  ],
+  "native_symbol_locations": [
+    {
+      "name": "GLS135GlassAbs::CreateCharacteristics",
+      "elf_va": "0x380a720",
+      "ghidra_query": "0x390a720",
+      "coverage": "symbol identity/location; no completed body result"
+    },
+    {
+      "name": "GlassAbstraction::SetHdvtMode",
+      "elf_va": "0x2a22e04",
+      "coverage": "symbol identity/location only"
+    },
+    {
+      "name": "MasterScreenLogic::SetupMasterScreen",
+      "elf_va": "0x2603a58",
+      "coverage": "symbol identity/location only"
+    }
+  ],
+  "coverage_limits": [
+    "Recovered class count is payload inventory, not reviewed class count.",
+    "Native SDK command serialization and N3/0600 source-selection effects remain unresolved.",
+    "Shared SDK APIs and product identifiers are not device command IDs or proof of N3 support.",
+    "Java reference coverage does not include hidden native/reflection uses or equivalent APIs.",
+    "Resource provider inventory was truncated; model mapping uses retained full XML tables instead.",
+    "No direction of video is inferred solely from screen mirror wording.",
+    "No new 0600 firmware handler body was traced; prior 213-row registry and 84 unresolved rows are unchanged.",
+    "A source-control API can use a separate data transport; no such PC-to-N3 input path has been established.",
+    "Current Fly version is not proof of compatibility with owner-reported 0600 firmware.",
+    "Tool failure is not evidence of code absence or impossibility of an unmodified route."
+  ],
+  "retained_bundles": [
+    {
+      "path": "work/n3/fly-recovery/rea-appguard-loader.json",
+      "bytes": 44968,
+      "sha256": "56f586154e0654f2a5e8e8a35e1f345a1710d1768a1f9e3e86183d28fe12acdc",
+      "record_count": 2
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-appguard-original.json",
+      "bytes": 18034,
+      "sha256": "6dc6fec8e3ec720fd03178d593ba47e07c47e3817c7a4591fc94d7e41bd71529",
+      "record_count": 3
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-fly-final.json",
+      "bytes": 1780529,
+      "sha256": "44c1265491440a270a423d0d3a0646e8162592f89ecb461a0d1d7f209181f14d",
+      "record_count": 44
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-inner-loader.json",
+      "bytes": 332863,
+      "sha256": "cf21e5025115622ed50aea53555918d1f7756c59695282b69c6249f078d68a5d",
+      "record_count": 10
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-java-and-sdk-timeout.json",
+      "bytes": 914105,
+      "sha256": "ecac0e8fcf909cbcc089f408e311fad3c590bbff03cb4724d6b4d15f6c326898",
+      "record_count": 15
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-java-initial.json",
+      "bytes": 875441,
+      "sha256": "e91ac859995841e3c45efa2d5ff8b1b1fa164fca6ea1d6d985b8ada4e8e68d18",
+      "record_count": 11
+    }
+  ],
+  "records": [
+    {
+      "evidence_id": "ev_08a34d449ea67985b6a9c179f6228c3f5518e63a4f0284823a7ff5074ae5b3ea",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.wififast.generate.GLS135WifiFastProductConfig",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_0f733d566ec763285c0345da05a464f6af701dc429179284a7256f39479c4beb",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.LiveVideoSourceInfo",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_15e7b9b4bd88bb3d5c97a9c43d9c30180ee0d85e9add8b308e7f29d58e0b6419",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.ManageSourceParams",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_1b65c5d2a595dffbf9c50f44fab7cfcb5e3daa68f9c6e4b93c2c99d897d95f61",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x1561e0"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_227654a50787b21d5dda87cb459942950576468bcbbee5ffa8156dababeb01f2",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.productnames.generate.GLS135ProductNamesConfig",
+        "method_name": "b",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_242fad89eedfd86073fcf888b0766ed1c9cc2f7c08615c0af6a44fc54f63bbbd",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.VideoSourceEntity",
+        "method_name": "toBytes",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_247deacf41d1683bef918cd07edac306738631342e65331bb88bb6b96fe61d30",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x1243bc"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_26b5c58b776148d69cacffd6bae15256d2ab69eb5fd9ced64aef812b2f64cb12",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "com.dji.component.application.activity.DJIAoaActivity",
+        "method_name": "<init>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_27c4857f4e9fdcbe0b46277cec9b651aeaef4e606fe0a97ab0371b4a77751844",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x120424"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_2abf8515bf48e497dbbe42b3f8a52f0df8579b75dc0cf484ba7c05ed950cf814",
+      "operation": "xrefs",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "address": "0x1cf539"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_33e8695bec6b66bb43f4b05114760ef9afb928c80420a46f1c5a68ddee2aeaeb",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.midware.data.config.P3.CmdIdGlass",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_3447c837fb88ed6dcbfee29e15a2ebd136b83eea5f993e36566702fb55e8d604",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "com.uav.component.application.activity.AoaActivity",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_34f443a9e2bfd9f1e66ce4e7aae7c162b21ba71b83c88957dd81000abde1100a",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "com.dji.component.application.activity.DJIAoaActivity",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_3cd653c41e1bce0202412b895891f3757fe315db9c30dd4b6008205ae36d5e13",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.wifi.WiFiDeviceCapability",
+        "method_name": "<clinit>",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_4ac96d5b1c314e73f9642b8d238e87863cfb335c825bf5fac0523489dafcf07a",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.common.SourceMajorType",
+        "method_name": "<clinit>",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_4be700584ffb0823406889a71826c4b453adb0b59bc522a9ff1bf1c83e161418",
+      "operation": "decode_android_resources",
+      "provider": {
+        "id": "apktool",
+        "name": "Apktool",
+        "version": "2.12.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "include_strings": true,
+        "locales": [
+          "en"
+        ],
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "string_tables_only": true
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_4c2d68319bc7f6ba9533fec7e84e66ec1561f4d3fe9a7af8b84f8b97cf62e547",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.ksdk.keyvalue.value.glass.GlassType",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_4d10eb60e62c4559dd743de05fe00f3de9228ba1c390a37999a2b74cd9e8cc70",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.infra.flymodel.handwrite.goggles.goggleswifi.v1.V1GogglesWifiKt",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_50b2d48112b1c7271c27b3f2d1106197d413a9a5e6524b552c94b7f94d537adf",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.wififast.generate.GLS135WifiFastProductConfig",
+        "method_name": "c",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_528109a13876be200fb25cce5bd4f01910e0f91f932aa687f9eab44810dcdcff",
+      "operation": "trace_android_references",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.wifi.WiFiDeviceCapability",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_55e40ce305b7e7d10abf08beefa29a80b2b46b6ba16f00f57a11e32d6c4e5e07",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.infra.flymodel.handwrite.goggles.goggleswifi.v1.V1GogglesWifiKt",
+        "method_name": "f",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_5ae4ddb605c53d484b9782563faba9223621fb90e12e938448a395768aebb7a6",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.VideoSourceEntity",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_5c1e206191bf26e66a2ad4da3818f2445b7f2de157111eab77be705b4128b864",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x109210"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "3cdd8f4d409e7f9f97dedd30e18a276949e39e6ef4b5db6456e12d76ac8920c6"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.analysis.so",
+        "name": "libAppGuard.analysis.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_5d6c7ef883d6c1711a5c7734f96e10bf4cb2ac6860ef17de971f651f42d926bf",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.LiveVideoSourceEntity",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_6504785968629f67fbd8821b8ba4712f177399d9b3ad660c518ac4a2db12836c",
+      "operation": "search_procedures",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "JNI_OnLoad|Java_|dex|decrypt|rc4|aes"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_6be90189a201d1fc40fce021a958583c75a31ecd77949ef51c28a862b3728604",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "com.uav.component.application.activity.AoaActivity",
+        "method_name": "onCreate$$d0ea2b02b353d02626e9fcc4d7e518ed$$AndroidAOP",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_6e866e4bcc4412045f1fa3e3bc47b99d0514943ca385c90e7313a34a13474912",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.wififast.generate.GLS135WifiFastProductConfig",
+        "method_name": "f",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_7e0f810433d1c3efab64421e687bbdc11e062fdfe4bc3eb80a03d97448ef7b96",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVKeyInfoBase",
+        "method_name": "toString",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_817ce0c9420576c584fb46a82d0c8996f885ae028fded567f1294b7799771188",
+      "operation": "inspect_native_exports",
+      "provider": {
+        "id": "rea-native-exports",
+        "name": "REA PE/ELF export table reader",
+        "version": "1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "max_file_bytes": 268435456,
+        "path": "work/n3/fly-recovery/libAppGuard.so"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "7cb08cc794e10fe7f7a4208ac91af4ed5b886be13c38e1f53ae224526110312a"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.so",
+        "name": "libAppGuard.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_82dd8e3bae119b0e9305d11a6169830aad07f6d3779fde7fa9cf2634a3749385",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x13530c"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_859e1816e716b49bb9a2c3c58f77b7d251f2c4cd5fcfc4b3bca3a5c5f31e68b8",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x108cec"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "3cdd8f4d409e7f9f97dedd30e18a276949e39e6ef4b5db6456e12d76ac8920c6"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.analysis.so",
+        "name": "libAppGuard.analysis.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_8c259a6a68f8223c2e08d15bff0c1c7f6712a7ced40df2b82ed07d39622b4d4e",
+      "operation": "trace_android_references",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.infra.flymodel.generated.api.backlog.WifiCapability",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_8d1288144d7b1236cf2d21c984788078854e3b99447388f8eb0ebaee3f1ba085",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.LiveVideoSourceEntity",
+        "method_name": "toBytes",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_8eaaa28d09eb6f7db88d6d0c8c173c616374e1aa19d0474ddba4884dc01f013e",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.services.homepage.impl.ui.business.startfly.GoNextByWifiCapabilitiesUseCase",
+        "method_name": "c",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_9e7e3f193ea757221a3b09c7014d7b8041b40e6bcd227942455022d2f1d307bb",
+      "operation": "trace_android_references",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.LiveVideoSourceInfo",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a0f48ab426412f535ad02315454d352e431c802f7d089c966b41f3942de09387",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVAirlinkKey",
+        "method_name": "<clinit>",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a2474f7d18e2801a568dbf9bb7aab6e0f3ec070f3d886234ad699c7171de623a",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.infra.flymodel.handwrite.goggles.goggleswifi.v1.V1GogglesWifiKt",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a248b7e3a526f646a0d87ffadf991ec0914dff6eef4823c2d8446c4c5fdf35da",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVGlassKey",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a281b9be63b9fde803cc8bd56d508482e5034c4f5c892764a66f1dfc8d6dda96",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x156038"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a6281a131d5ed32007fdda1a2a7d68e4d1b5e77ce438ea1dda794a1aab19c5d8",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.services.homepage.impl.ui.business.startfly.GoNextByWifiCapabilitiesUseCase",
+        "method_name": "d",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_a80fa702d97528959aa507d6a3d73b29a1617469b58f5290f8fe5b22f3b36ac6",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.common.HdvtMode",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_b00a891a1615d994c7fb10e6936267a12dbfa3778a3d508a41af639999cb52e3",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.ManageSourceAction",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_b1b05b8542869218ee323551429d95ce69ab60cfc5b2a1705e9233c27b1eeb24",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.productnames.generate.GLS135ProductNamesConfig",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_b5bb661357e4bdb0e1a1f334873fa96a42a562ed88a31b5d9e31f8173d2b6ff7",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.umbrella.kmp.productconfig.wififast.generate.GLS135WifiFastProductConfig",
+        "method_name": "a",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_b8bcfae46ad3bec011e151e5190d9ce83a4acc8f01d922b04c1cfb7a10d5b9e3",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVKeyInfo",
+        "method_name": "n",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_c5bc370e888e6f35917bf1126f332fc4609c90fbec3339351b195f5fd22cb719",
+      "operation": "search_procedures",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "."
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7cb08cc794e10fe7f7a4208ac91af4ed5b886be13c38e1f53ae224526110312a"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.so",
+        "name": "libAppGuard.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_c6a03275c3252300a8b4cf9757c33cc3697e9475a4dc447c086cd5ab279fc215",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.ManageSourceParam",
+        "method_name": "toBytes",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_cb95401c269f2d17505998976356f95388c40e37abe8da79acb207e90ac4b299",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.midware.data.config.P3.CmdIdGlass$CmdIdType",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_cc5fa1cfef0a0331f20828d77af6bcb57d36eb1f1f083ceaea7ce5cf162ea8ed",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.services.homepage.impl.ui.business.startfly.GoNextByWifiCapabilitiesUseCase",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_ccd81dec3df246879c5ecca6879998169bea709003af9c4a8c4f35577409ef3d",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x124270"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_d9744dcf523cf2087725547b5c8849a797b6198ec4a88dc425200431c115d7a8",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.ManageSourceParam",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_da8aaf990e6b763d7a894377e806130b74dd3283ba187ced319d9629c18cbd7c",
+      "operation": "trace_android_references",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.airlink.ManageSourceParams",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_dccf3aae4087af62051e786e9f0ac026362eff9b385c547d3003323c8119e465",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "0x134edc"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_e2acfdb7ee81d666cca6ef95b4fe08fcafaf41287dd5ed09bcd19b2048a690ca",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVKeyInfo",
+        "method_name": "q",
+        "overload_index": 0,
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_e2e5b0e76029e887b59ec3a659a6e5adfccede1033279c7640553331565dba7d",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.key.UAVKeyInfoBase",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_e9d255028f057c7570210b7f5d4007b47fccdd017623792b26ca695677c19299",
+      "operation": "inspect_android_method",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "class_name": "uav.sdk.keyvalue.value.glass.GlassType",
+        "method_name": "<clinit>",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_ebd95b9957baa210daccee45da7aed505405ec83b2867e1e0db4cf5857071968",
+      "operation": "procedure_pseudo_code",
+      "provider": {
+        "id": "ghidra",
+        "name": "Ghidra",
+        "version": "12.1.4"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "procedure": "JNI_OnLoad"
+      },
+      "subject": {
+        "architecture": "arm64",
+        "digest": {
+          "sha256": "7f9bc0fbe97c3dc8f4d5c46fabc3e8eb462fa9856b27712b8d886bfeebe4f2da"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.inner.so",
+        "name": "libAppGuard.inner.so"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_ef59ab56c72e8729d49b8d8a7f3dad1f2871906bea67befb8813ce95e963210c",
+      "operation": "inspect_android_class",
+      "provider": {
+        "id": "jadx",
+        "name": "JADX headless",
+        "version": "0.7.1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "parameters": {
+        "class_name": "com.uav.flymodel.handwrite.aircraft.aircraftwifi.v1.V1AircraftWifiKt",
+        "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "cdb679c6f60f19882a3e936b2bd14ae7e6fd08a0f81e0f90c1b737de483e5087"
+        },
+        "format": "apk",
+        "local_path": "work/n3/fly-recovery/fly-recovered-analysis.apk",
+        "name": "fly-recovered-analysis.apk"
+      },
+      "relationship_coverage": null
+    },
+    {
+      "evidence_id": "ev_f3211858abd2e2c963b167e793fe8792e1722f591650e0ca3b2eb46a770a9d63",
+      "operation": "inspect_analysis_view",
+      "provider": {
+        "id": "rea-analysis-view",
+        "name": "REA analysis view projection",
+        "version": "1"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "derived",
+      "parameters": {
+        "parent_evidence_id": "ev_817ce0c9420576c584fb46a82d0c8996f885ae028fded567f1294b7799771188",
+        "view": {
+          "kind": "summary"
+        }
+      },
+      "subject": {
+        "architecture": null,
+        "digest": {
+          "sha256": "7cb08cc794e10fe7f7a4208ac91af4ed5b886be13c38e1f53ae224526110312a"
+        },
+        "format": "elf",
+        "local_path": "work/n3/fly-recovery/libAppGuard.so",
+        "name": "libAppGuard.so"
+      },
+      "relationship_coverage": null
+    }
+  ],
+  "publication": "Metadata and findings only; proprietary bytes, decompiled bodies, reconstruction parameters and local helper code remain ignored under work/.",
+  "validation": {
+    "original_and_derived_hashes_checked": true,
+    "dex_original_checksums_checked": 22,
+    "exact_repair_diffs_checked": true,
+    "full_xml_model_mappings_checked": true,
+    "finding_evidence_ids_resolve": true
+  }
+}

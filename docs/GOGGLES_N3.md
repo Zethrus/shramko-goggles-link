@@ -70,6 +70,14 @@ This closes the Assistant-table lead without a device test. Keep the goggles
 off; resume this lead only with new evidence of a specific stock input operation.
 The unmodified route remains unproven, and root is not shown necessary.
 
+The approved [offline DJI Fly investigation](N3_FLY_RECOVERY.md) then recovered
+22 protected DEX files, all matching their original checksums. The inspected
+goggles Wi-Fi capability map lists screen mirroring for Goggles 3, not N3.
+Other screened controls describe latency or source IDs, with no established
+PC input transport. Native SDK body tracing remains incomplete after tool
+limits; no candidate qualified for a new 0600 firmware trace or device test.
+The goggles can remain off, and root is still not proved necessary.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.

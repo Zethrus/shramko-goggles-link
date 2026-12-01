@@ -55,6 +55,12 @@ the table manager, but the files only label existing device table items. No
 qualifying media operation emerged from the bounded screen or selected 0600
 literal comparison. This closes the Assistant-table lead; no live test or Windows
 streaming implementation follows. The N3 can stay off. Root is not proved necessary.
+The approved [Fly recovery and media-control pass](N3_FLY_RECOVERY.md) subsequently
+recovered 22 protected DEX files with all original checksums intact. Its three
+screened groups establish latency/source controls and a Goggles 3-only entry
+in the inspected Wi-Fi screen-mirror map; none establishes N3 PC input.
+Native SDK handler tracing remains incomplete after analysis/tool limits.
+No candidate advanced into a new firmware trace or hardware test; the N3 can stay off.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

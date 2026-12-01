@@ -10,6 +10,11 @@ paths](N3_ASSISTANT_CONTROL.md). That follow-up resolves the installer barrier
 described below; it still establishes no stock PC-video input. This document
 retains the earlier pass's scope and results.
 
+The later [offline Fly recovery](N3_FLY_RECOVERY.md) also resolves the protected
+DEX barrier: all 22 recovered files match their original checksums. Three
+media-control groups were screened, but no PC-video input was established.
+Native SDK handler tracing remains incomplete after analysis/tool limits.
+
 Two official application packages were screened and three firmware candidate
 chains were examined. No candidate meets the prerequisites for stage 4. No new
 diagnostic, video sender, or Windows backend was implemented. The goggles can
