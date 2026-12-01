@@ -1,0 +1,1139 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "baseline_commit": "fe5c595f34374dbbe30792e0632cfcac8127ef5a",
+  "report": "docs/N3_NATIVE_SOURCE_SELECTION.md",
+  "scope": "Targeted offline native follow-up on three Fly SDK entry points and relevant dependencies; no target code execution or device access.",
+  "target": {
+    "device": "DJI Goggles N3",
+    "owner_reported_firmware": "01.00.06.00",
+    "host": "Windows / EDISON / RTX 3060 12GB",
+    "milestone": "PC application video over USB; unmodified goggles; head tracking deferred"
+  },
+  "decision": {
+    "stock_pc_video_established": false,
+    "device_test_qualified": false,
+    "root_necessary_proved": false,
+    "goggles_may_remain_off": true,
+    "native_tooling_obstacle_resolved": true
+  },
+  "artifacts": {
+    "fly_apk": {
+      "local_path": "work/n3/host-control/dji-fly.apk",
+      "bytes": 743992356,
+      "sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d"
+    },
+    "sdk_original": {
+      "local_path": "work/n3/host-control/fly-native/libsdk_jni.so",
+      "bytes": 91213248,
+      "sha256": "314422188a0c6d8754c02ed9dc4bbd7c7c2760536acb7a839424e72122509f27"
+    },
+    "sdk_analysis": {
+      "local_path": "work/n3/fly-recovery/libsdk_jni.analysis.so",
+      "bytes": 91213248,
+      "sha256": "39a21fbe1a5eff451755048d795db7d28855ab3603a638cd0e9e52ec830ac65c"
+    },
+    "firmware_media_server": {
+      "local_path": "work/n3/firmware-0600/stock/bin/dji_media_server",
+      "bytes": 153296,
+      "sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf"
+    },
+    "firmware_system_image": {
+      "sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40",
+      "source": "retained public 01.00.0600 archive; not an owner device dump"
+    }
+  },
+  "provenance_limits": [
+    "Fly is 1.21.18/code 3132440, newer than the reported goggles firmware.",
+    "Checksums establish artifact identity; publisher authentication and installed-state equivalence remain unestablished.",
+    "Original SDK untouched. Analysis copy differs only at ten previously documented ELF metadata bytes."
+  ],
+  "sdk_metadata_changed_file_offsets": [
+    "0x28",
+    "0x29",
+    "0x2a",
+    "0x2b",
+    "0x3a",
+    "0x3c",
+    "0x3e",
+    "0xf0",
+    "0xf1",
+    "0xf2"
+  ],
+  "method": {
+    "engine": "Ghidra CLI 12.1.4",
+    "automatic_analysis": false,
+    "image_base_delta": "0x100000",
+    "decompile_budget_seconds_per_function": 45,
+    "span_limit_bytes": 65536,
+    "noreturn_annotations": [
+      "_Unwind_Resume",
+      "__stack_chk_fail"
+    ],
+    "annotation_note": "Known no-return imports annotated during iterative local analysis to remove false fallthrough; latest firmware handler output uses both. No executable bytes patched.",
+    "rizin": "Unavailable on this host; capability probe reported ENOENT. No installation performed.",
+    "native_results_are_rea_evidence": false
+  },
+  "selected_spans": [
+    {
+      "id": "n3_characteristics",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk3key14GLS135GlassAbs21CreateCharacteristicsEv",
+      "elf_va": "0x380a720",
+      "ghidra_address": "0x390a720",
+      "span_bytes": 4688,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "5505a38b6295cc0a285437fdcfff5c8e163b3f99abfff08149574177c13162b6",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 665,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/n3_characteristics.asm",
+        "bytes": 41928,
+        "sha256": "eb6b4cb173a829a75122dca734ee5fbb9e41d5791bb74dc2b02786cdca64e1a2"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/n3_characteristics.c",
+        "bytes": 27290,
+        "sha256": "227ee577aa49fb67da16b8503d833c858ae4f153daa540b552ac3e9b68181739"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "set_hdvt_mode",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk16GlassAbstraction11SetHdvtModeERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENS5_8functionIFviEEE",
+      "elf_va": "0x2a22e04",
+      "ghidra_address": "0x2b22e04",
+      "span_bytes": 832,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "b799d673e2919c3bb067bcdd171e51a35014769ad582eccf1d2cd6a16836b0f8",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 144,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/set_hdvt_mode.asm",
+        "bytes": 6115,
+        "sha256": "51da1f356756772c46de9fbebbb30c431a334c17e4597a0b06dcee352e9ea2ad"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/set_hdvt_mode.c",
+        "bytes": 3871,
+        "sha256": "d34d27ade2827a353219dcb0fa2fd53c3a532c7028490f1e32949e1f41985ae3"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "setup_master_screen",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogic17SetupMasterScreenENSt6__ndk110shared_ptrIKNS0_13CameraTypeMsgEEE",
+      "elf_va": "0x2603a58",
+      "ghidra_address": "0x2703a58",
+      "span_bytes": 668,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "1f163f0dd8f7daf9676f7d5301b5759e8fa3c5428f0cac286fa2b9c3dc8c0219",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 161,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass3/setup_master_screen.asm",
+        "bytes": 6799,
+        "sha256": "40bfbc3495f2f76267ab051bc72c32196f722263a6ebf6a80e41ea9c0fe175ac"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass3/setup_master_screen.c",
+        "bytes": 4806,
+        "sha256": "01f2c92f31829c5b4ea13be7f579c0e4e24656ab1a45c853f7f04a485e21e5ef"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass3/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_poststart",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogic9PostStartEv",
+      "elf_va": "0x26033b8",
+      "ghidra_address": "0x27033b8",
+      "span_bytes": 1448,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "bba0e08575d2ed09bc00ea34ee14e733916f0213427e9a7a4b28305c6037498e",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 295,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass3/master_screen_poststart.asm",
+        "bytes": 12715,
+        "sha256": "0d55700fe772ce7a4d23cf3e9a1490e5acb8bc09b9903a79c6afad31e46edacd"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass3/master_screen_poststart.c",
+        "bytes": 9228,
+        "sha256": "f3a2cc888935df766b0569793ec9c86e44c66af16b2348622fa5b8c847740a84"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass3/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "special_command_media_init",
+      "artifact": "sdk",
+      "symbol": "_Z37SpecialCommandReceiverMediaServerInitPN3uav3sdk3key11KeyHandlersERKNS0_15CharacteristicsE",
+      "elf_va": "0x37dec04",
+      "ghidra_address": "0x38dec04",
+      "span_bytes": 408,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "af0cbb0f0b8f647a50c907b4147158da510d7dc3c6590653c3f13acbde58ce02",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 67,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass3/special_command_media_init.asm",
+        "bytes": 2631,
+        "sha256": "cd12a8c741ccc9d82781cb6afdedc18c9214317c3e14ac4c5946024b39171311"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass3/special_command_media_init.c",
+        "bytes": 1713,
+        "sha256": "196d89664e0c146af5de5c6780d5b762332a8b5138c781ead7ee70520f8c2406"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass3/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "n3_mix_characteristics",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk3key6MixAbsINS0_16GlassAbstractionENS1_14GLS135GlassAbsEE21CreateCharacteristicsEv",
+      "elf_va": "0x2856c84",
+      "ghidra_address": "0x2956c84",
+      "span_bytes": 136,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "3fd805f1753defaebf68a838de2b2f7fcb0f5f529e9bacb1debac64e4a0b4aa7",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 25,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/n3_mix_characteristics.asm",
+        "bytes": 1384,
+        "sha256": "0b9bec6aaa1a870a01c8854207835fee7dac20d29063ebf7826ee734e4c6ab73"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/n3_mix_characteristics.c",
+        "bytes": 850,
+        "sha256": "928d117fefe5b49a21a38638d689ffc8f855ddda2712edc1b0d8b8a65dc308bb"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "airlink_characteristics",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk18AirlinkAbstraction21CreateCharacteristicsEv",
+      "elf_va": "0x2b9d3ac",
+      "ghidra_address": "0x2c9d3ac",
+      "span_bytes": 7544,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "cf4eb2a2ca4ab6d83ddf3515db0830a8dbadded65b557db96bf34c6faa63a870",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 1045,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/airlink_characteristics.asm",
+        "bytes": 60337,
+        "sha256": "c7ff70fe46ae8ce957b4bc8e28d89b312f2876e91057e4b01951e9b690cd3441"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/airlink_characteristics.c",
+        "bytes": 39468,
+        "sha256": "ccd2220a06a8573e843dbc2f84094aa9fe8a757b050443bf540ccd49dcf7044c"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "hdvt_request_constructor",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav4core16uav_cmd_base_reqILh1ELh9ELh78E33uav_ofdm_set_hdvt_mode_switch_req33uav_ofdm_set_hdvt_mode_switch_rspEC2Ev",
+      "elf_va": "0x2a2eea0",
+      "ghidra_address": "0x2b2eea0",
+      "span_bytes": 148,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "f709d948f77493136ba2272a33cebb6893833dd9d52a05110321226ec22fc1a9",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 37,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/hdvt_request_constructor.asm",
+        "bytes": 1451,
+        "sha256": "c26f9a516ceca313ebca39eea6db6cf976dee8000cf094e7429a1e5902ef9a23"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/hdvt_request_constructor.c",
+        "bytes": 800,
+        "sha256": "9b41b55817ddcb9068386f761c4aa9d7f6a65659fa78f2476119158e6af22c09"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "hdvt_send_set_pack",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk15BaseAbstraction11SendSetPackINS_4core23ofdm_set_hdvt_mode_packEEEiRNS3_11uav_cmd_reqERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENSA_8functionIFviEEEbNSF_IFiPKNT_7RspTypeEEEE",
+      "elf_va": "0x2a2d6e0",
+      "ghidra_address": "0x2b2d6e0",
+      "span_bytes": 836,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "7d1b23a50f481961964efff39f1728a4144f39e77f04bc07cd630e71b2444f23",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 187,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass2/hdvt_send_set_pack.asm",
+        "bytes": 7830,
+        "sha256": "213f410a2d7704ec3cf1eea30d82cfb27101041ceb5beb8a395de3e14abc06a1"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass2/hdvt_send_set_pack.c",
+        "bytes": 18798,
+        "sha256": "de1e146030c03edb8d38a5465d1dde7a5cc70d6886250382c79c49f21d768fb7"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass2/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "glass_characteristics",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk16GlassAbstraction21CreateCharacteristicsEv",
+      "elf_va": "0x2a177c0",
+      "ghidra_address": "0x2b177c0",
+      "span_bytes": 37000,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "a6d2bea56e10c8ca09eff96eb625c77d5da73fdb5ff1033202a1a314ec94aadb",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 4831,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass3/glass_characteristics.asm",
+        "bytes": 283194,
+        "sha256": "2065462b3c605708c8e948e3cbe02daaacad08159e6949156cc519def88aa9d5"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass3/glass_characteristics.c",
+        "bytes": 182936,
+        "sha256": "62f03f3d8077766f1637c7926864b54d785ac0a89e33c749901e143fda684aca"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass3/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "ocusync_characteristics",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk25OcuSyncAirLinkAbstraction21CreateCharacteristicsEv",
+      "elf_va": "0x2cff75c",
+      "ghidra_address": "0x2dff75c",
+      "span_bytes": 22176,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "bac01223a39d5f067226fb3e22ac55a5c6acb60941d22cb6d57362fb6d99a0a3",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 3135,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass3/ocusync_characteristics.asm",
+        "bytes": 184711,
+        "sha256": "2bcd97bcc0d4d8e51029f7434367396c38cfbcb97d485db54e978b804b84e192"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass3/ocusync_characteristics.c",
+        "bytes": 122159,
+        "sha256": "bc0095cae1f15b4355f6dc0fad8ba0caeff019a7e5ad39badfd826ee48d0db47"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass3/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "observe_glass_receiver",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk21SpecialCommandManager27SpecialCommandOneDeviceImpl21ObserverGlassReceiverEv",
+      "elf_va": "0x4999b4c",
+      "ghidra_address": "0x4a99b4c",
+      "span_bytes": 504,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "1347c2ef74773998abcbadd4521ec391b7fd3cacc4d4fb4894d58fcea111d637",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 119,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/observe_glass_receiver.asm",
+        "bytes": 5071,
+        "sha256": "77e263fe3390920c50fa3bc1430669a32a37d74a9308a1501aca9be883a3a023"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/observe_glass_receiver.c",
+        "bytes": 3626,
+        "sha256": "f683f297139104266fb7e3cfd1457684e460c3ccd9137d0d7d0a222b675332aa"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "glass_receiver_callback",
+      "artifact": "sdk",
+      "symbol": "_ZZN3uav3sdk21SpecialCommandManager27SpecialCommandOneDeviceImpl21ObserverGlassReceiverEvENKUlRKNS0_8CacheKeyENSt6__ndk110shared_ptrIKNS0_8UavValueEEESA_E_clES5_SA_SA_",
+      "elf_va": "0x499a6e8",
+      "ghidra_address": "0x4a9a6e8",
+      "span_bytes": 624,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "3a207e5fc646d06213b09670dafe232cc2d026617f985a0364a6f588fcab4be6",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 113,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/glass_receiver_callback.asm",
+        "bytes": 4685,
+        "sha256": "5d8b44732794cf2a35bcd673a9bf60829f5bbd3516b2db8debb7488923a7f9ec"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/glass_receiver_callback.c",
+        "bytes": 2666,
+        "sha256": "b6b510325dea16928025952a4972ba16c61e4ba2bb4f642d96b526a4178f4f34"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "update_special_receiver",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk21SpecialCommandManager27SpecialCommandOneDeviceImpl14UpdateReceiverEv",
+      "elf_va": "0x4999d44",
+      "ghidra_address": "0x4a99d44",
+      "span_bytes": 1788,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "fe6c6f2822809de9b489f4966dcc12aff750d45296cb81941382e4462f3f8818",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 305,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/update_special_receiver.asm",
+        "bytes": 12499,
+        "sha256": "61ff68b165ed8ad41dfc7f2e6a0bf600d1171101e299b227e810ca16725a955b"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/update_special_receiver.c",
+        "bytes": 7920,
+        "sha256": "96290de7b7ebf48074b6440bdb5166d664896c37359c58dc6fff64a4b37128cb"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "send_special_control",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk21SpecialCommandManager27SpecialCommandOneDeviceImpl23SendSpecialControllPackEv",
+      "elf_va": "0x499b300",
+      "ghidra_address": "0x4a9b300",
+      "span_bytes": 1792,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "a5d7a7cab7d2eaee7a75df1a5b6c5b128be3be6a358d11484d6914809361d3ef",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 362,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/send_special_control.asm",
+        "bytes": 14582,
+        "sha256": "eba3ce6fb3e54f675ce3b9f3c29a2ce2b9d159f98b0b2faef748967639a52927"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/send_special_control.c",
+        "bytes": 6469,
+        "sha256": "ca6fb3c2351c383d19ff449a3171f6cccb69a85e7cbdbf8cfc0c27344c7da872"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "request_liveview_iframe",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk21SpecialCommandManager27SpecialCommandOneDeviceImpl24RequestIFrameForLiveViewEv",
+      "elf_va": "0x49993e8",
+      "ghidra_address": "0x4a993e8",
+      "span_bytes": 548,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "859944ef416b307791ced3a12ee644c614eb293a0ab1ab639ed14fb643ef6ab3",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 94,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/request_liveview_iframe.asm",
+        "bytes": 3721,
+        "sha256": "e30637df4b6b9705d31a200cb7fb495a63bf9e9947a2edcbac4837fb47d1c1f9"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/request_liveview_iframe.c",
+        "bytes": 1710,
+        "sha256": "7395ba4716494771bc7ce960f909e20aac33f61d9d30ef8135b07a9912789cb0"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_registration",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogic12PostRegisterEv",
+      "elf_va": "0x2603088",
+      "ghidra_address": "0x2703088",
+      "span_bytes": 524,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "d497379738f1b9149b0c7bdf7f582902e8fc0a54d77b4235727a53b29082eec9",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 127,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass4/master_screen_registration.asm",
+        "bytes": 5398,
+        "sha256": "0bab8646f668e016e03aba9888df0fd51c97144e031a976d973466aa04a99d02"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass4/master_screen_registration.c",
+        "bytes": 3523,
+        "sha256": "f794dd9930c4887834224676eb3c4312b7316585ad3854d629661047b4c21044"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass4/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "special_control_request_ctor",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav4core16uav_cmd_base_reqILh1ELh1ELh1E29uav_special_special_ctrl_push28uav_special_special_ctrl_rspEC2Ev",
+      "elf_va": "0x499ba00",
+      "ghidra_address": "0x4a9ba00",
+      "span_bytes": 148,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "e314456255a571fbd0004cbf25cfb2aa07b989cb6e4623342c6e822ecd905bc4",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 37,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass5/special_control_request_ctor.asm",
+        "bytes": 1637,
+        "sha256": "3770c55537af52641ed68a8ec99a04c8075fae2000d882c23061b80210930e9b"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass5/special_control_request_ctor.c",
+        "bytes": 961,
+        "sha256": "aca051be2174aeb8f6f47f98408b7a9b8b50af843e13ed9eae19a8aa3ff3b464"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass5/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_should_start",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogic11ShouldStartEv",
+      "elf_va": "0x260338c",
+      "ghidra_address": "0x270338c",
+      "span_bytes": 8,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "2b59db05426e0f313d72b30f3398c65721de2562a59dc46ceeba224f98d0b876",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 2,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass5/master_screen_should_start.asm",
+        "bytes": 51,
+        "sha256": "2e4165da08bdb3e46405b94dc89f665242cb3f5e60281683889dcaa01bddbc3d"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass5/master_screen_should_start.c",
+        "bytes": 82,
+        "sha256": "855f3fceec7a6ba71d8565882a850fcdb61ea96d1f23c7c7ee2388de632a5475"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass5/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_constructor",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogicC2EPNS0_17ISDKFrameworkCoreE",
+      "elf_va": "0x2602d58",
+      "ghidra_address": "0x2702d58",
+      "span_bytes": 336,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "9bdd3160a21d82457a680b19c62412aa2cb453507f44a2b30a844d7894dacdd2",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 63,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass5/master_screen_constructor.asm",
+        "bytes": 2440,
+        "sha256": "cd56c3d7c6ad223b117bf618453a6df5bad6c874522858467a4d22c53f247cc7"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass5/master_screen_constructor.c",
+        "bytes": 1635,
+        "sha256": "a9cbf4a06ac215e2b7105075194b022e874e134f2d3df768395df7ccadd7f258"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass5/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_product_callback",
+      "artifact": "sdk",
+      "symbol": null,
+      "elf_va": "0x2603e20",
+      "ghidra_address": "0x2703e20",
+      "span_bytes": 532,
+      "boundary_basis": "vtable operator() target through next vtable function entry; bounded span, not exported size",
+      "raw_bytes_sha256": "53e2d4933e0a571822be38f39cc49a2ffda93167bea4685ccde45fd3b4f6880f",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 104,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass6/master_screen_product_callback.asm",
+        "bytes": 4614,
+        "sha256": "698abef9933ae0dfcb97cdbb27c19a0acc4994c5f3dc4b9529e458da18b56866"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass6/master_screen_product_callback.c",
+        "bytes": 3363,
+        "sha256": "5967bca4ffcb6e53aa735864634d748acf754877feb75b2a33ad89c5ee8fa093"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass6/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "logic_update_start_stop",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk9BaseLogic15UpdateStartStopEv",
+      "elf_va": "0x2276e68",
+      "ghidra_address": "0x2376e68",
+      "span_bytes": 144,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "92ec9d5a12c6f75bb273a083da5077c4bf625e9258f30e40b00855fff8db4aaf",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 36,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass7/logic_update_start_stop.asm",
+        "bytes": 1435,
+        "sha256": "9f8438455460a6a2bfbe4e44f504b05888285564bd785c0284660d43fae9af96"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass7/logic_update_start_stop.c",
+        "bytes": 579,
+        "sha256": "8098c544e7e77757b70edf19e4d6ca0971c665a5e05dbd4afa316f47a18c7de7"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass7/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "master_screen_should_stop",
+      "artifact": "sdk",
+      "symbol": "_ZN3uav3sdk17MasterScreenLogic10ShouldStopEv",
+      "elf_va": "0x2603394",
+      "ghidra_address": "0x2703394",
+      "span_bytes": 36,
+      "boundary_basis": "exported ELF dynamic symbol size",
+      "raw_bytes_sha256": "09d2a7b423f5a2ff4e5533b4af7e01e5f6df7d8699821a79f5be5882051f3fa5",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 9,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/pass7/master_screen_should_stop.asm",
+        "bytes": 290,
+        "sha256": "b9064ac3bca8274537bdcbc9192037297f13eda426d3ec15d6709523a1f43c9f"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/pass7/master_screen_should_stop.c",
+        "bytes": 154,
+        "sha256": "21c785dac0532e7bb3a739de4c97195c9c82082675b96a2623664664b9e14dab"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/pass7/profile.json",
+        "bytes": 175,
+        "sha256": "4f1986a6a640cfe1701d57a74bde7a358fa319548d5f7123769678e54b066d1e"
+      }
+    },
+    {
+      "id": "media_event_registration",
+      "artifact": "firmware_media_server",
+      "symbol": "_Z25media_service_start_eventPvPP17duss_event_client",
+      "elf_va": "0x16fd0",
+      "ghidra_address": "0x116fd0",
+      "span_bytes": 2808,
+      "boundary_basis": "retained REA procedure entry through terminal stack_chk_fail at 0x117ac4; bounded extent",
+      "raw_bytes_sha256": "3c83366c60e9e3626f863dc703bbdbdacadbd51ce79fac2d5b4a29c190b933f3",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 702,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/firmware-media/media_event_registration.asm",
+        "bytes": 26821,
+        "sha256": "b532be9005d3fa42cae2fed1e9cdbd72706692ba81fae1b0953e94cf8795d8ab"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/firmware-media/media_event_registration.c",
+        "bytes": 25291,
+        "sha256": "f9ecae82872c335116eda47900ae9f3580674d52752f5108475d8f7a292083e0"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/firmware-media/profile.json",
+        "bytes": 175,
+        "sha256": "d80c899f63d0f3a6a3d4e22f789559c52c53ac30ee46ede11eb49be2043b2013"
+      }
+    },
+    {
+      "id": "firmware_set_sdr_liveview_mode",
+      "artifact": "firmware_media_server",
+      "symbol": "_ZL36_on_event_hdvt_set_sdr_liveview_modeP17duss_event_clientP10duss_eventPv",
+      "elf_va": "0x1ae50",
+      "ghidra_address": "0x11ae50",
+      "span_bytes": 400,
+      "boundary_basis": "callback pointer through next callback entry; bounded span",
+      "raw_bytes_sha256": "b731e336d3467bea17cfc6e8d48b3537d02e89544eb5e74770bee7fc2da5d458",
+      "original_bytes_match": true,
+      "decoded_instruction_count": 100,
+      "decompile_completed": true,
+      "decompile_diagnostic": "",
+      "assembly": {
+        "local_path": "work/n3/native-source-selection/firmware-latency/firmware_set_sdr_liveview_mode.asm",
+        "bytes": 3928,
+        "sha256": "715e018ee6ff1e6ef38fba0806fec474b0c845051a8ed688f6985ca0b88316dd"
+      },
+      "pseudocode": {
+        "local_path": "work/n3/native-source-selection/firmware-latency/firmware_set_sdr_liveview_mode.c",
+        "bytes": 1919,
+        "sha256": "da4d99616f541b3c966b4267fb06b879e2a91fee2b49741ed72dde2ad698d600"
+      },
+      "profile": {
+        "local_path": "work/n3/native-source-selection/firmware-latency/profile.json",
+        "bytes": 175,
+        "sha256": "d80c899f63d0f3a6a3d4e22f789559c52c53ac30ee46ede11eb49be2043b2013"
+      }
+    }
+  ],
+  "checked_relocations": [
+    {
+      "label": "N3 receiver initializer",
+      "slot_elf_va": "0x55e9a20",
+      "relocation_type": 1025,
+      "target_symbol": "_Z37SpecialCommandReceiverMediaServerInitPN3uav3sdk3key11KeyHandlersERKNS0_15CharacteristicsE",
+      "target_elf_va": "0x37dec04"
+    },
+    {
+      "label": "Shared Hdvt setter vtable slot",
+      "slot_elf_va": "0x54f14c8",
+      "relocation_type": 257,
+      "target_symbol": "_ZN3uav3sdk16GlassAbstraction11SetHdvtModeERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENS5_8functionIFviEEE",
+      "target_elf_va": "0x2a22e04"
+    },
+    {
+      "label": "MasterScreen ShouldStart",
+      "slot_elf_va": "0x5497e00",
+      "relocation_type": 257,
+      "target_symbol": "_ZN3uav3sdk17MasterScreenLogic11ShouldStartEv",
+      "target_elf_va": "0x260338c"
+    },
+    {
+      "label": "MasterScreen ShouldStop",
+      "slot_elf_va": "0x5497e08",
+      "relocation_type": 257,
+      "target_symbol": "_ZN3uav3sdk17MasterScreenLogic10ShouldStopEv",
+      "target_elf_va": "0x2603394"
+    },
+    {
+      "label": "ProductType observer function-object invoke slot",
+      "slot_elf_va": "0x5497eb8",
+      "relocation_type": 1027,
+      "target_elf_va": "0x2603e20"
+    }
+  ],
+  "checked_plt_bindings": [
+    {
+      "plt_va": "0x5423e20",
+      "slot": "0x56045a8",
+      "type": 1026,
+      "name": "_ZN3uav4core16uav_cmd_base_reqILh1ELh9ELh78E33uav_ofdm_set_hdvt_mode_switch_req33uav_ofdm_set_hdvt_mode_switch_rspEC2Ev",
+      "value": "0x2a2eea0",
+      "size": 148
+    },
+    {
+      "plt_va": "0x5406470",
+      "slot": "0x55f58d0",
+      "type": 1026,
+      "name": "_ZN3uav6common6Buffer6assignEPKhj",
+      "value": "0x0",
+      "size": 0
+    },
+    {
+      "plt_va": "0x5423e30",
+      "slot": "0x56045b0",
+      "type": 1026,
+      "name": "_ZN3uav3sdk15BaseAbstraction11SendSetPackINS_4core23ofdm_set_hdvt_mode_packEEEiRNS3_11uav_cmd_reqERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENSA_8functionIFviEEEbNSF_IFiPKNT_7RspTypeEEEE",
+      "value": "0x2a2d6e0",
+      "size": 836
+    },
+    {
+      "plt_va": "0x5432080",
+      "slot": "0x560b6d8",
+      "type": 1026,
+      "name": "_ZN3uav3sdk17UavComponentParamC1Eii",
+      "value": "0x0",
+      "size": 0
+    },
+    {
+      "plt_va": "0x5420770",
+      "slot": "0x5602a50",
+      "type": 1026,
+      "name": "_ZN3uav3sdk16GlassAbstraction21CreateCharacteristicsEv",
+      "value": "0x2a177c0",
+      "size": 37000
+    },
+    {
+      "plt_va": "0x5420800",
+      "slot": "0x5602a98",
+      "type": 1026,
+      "name": "_ZN3uav3sdk3key14GLS135GlassAbs21CreateCharacteristicsEv",
+      "value": "0x380a720",
+      "size": 4688
+    },
+    {
+      "plt_va": "0x5424090",
+      "slot": "0x56046e0",
+      "type": 1026,
+      "name": "_ZZN3uav3sdk15BaseAbstraction11SendSetPackINS_4core23ofdm_set_hdvt_mode_packEEEiRNS3_11uav_cmd_reqERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENSA_8functionIFviEEEbNSF_IFiPKNT_7RspTypeEEEEENUliPKNS3_11uav_cmd_rspEE_C2EOSR_",
+      "value": "0x2a33164",
+      "size": 268
+    },
+    {
+      "plt_va": "0x54240a0",
+      "slot": "0x56046e8",
+      "type": 1026,
+      "name": "_ZZN3uav3sdk15BaseAbstraction11SendSetPackINS_4core23ofdm_set_hdvt_mode_packEEEiRNS3_11uav_cmd_reqERKNS0_15CharacteristicsENSt6__ndk110shared_ptrIKNS0_8UavValueEEENSA_8functionIFviEEEbNSF_IFiPKNT_7RspTypeEEEEENUliPKNS3_11uav_cmd_rspEE_D2Ev",
+      "value": "0x2a32f30",
+      "size": 268
+    },
+    {
+      "plt_va": "0x5439c80",
+      "slot": "0x560f4d8",
+      "type": 1026,
+      "name": "_ZN3uav4core16uav_cmd_base_reqILh1ELh1ELh1E29uav_special_special_ctrl_push28uav_special_special_ctrl_rspEC2Ev",
+      "value": "0x499ba00",
+      "size": 148
+    },
+    {
+      "plt_va": "0x5408770",
+      "slot": "0x55f6a50",
+      "type": 1026,
+      "name": "_ZN3uav4core18uav_cmd_req_header16SetReceiverIndexERKh",
+      "value": "0x0",
+      "size": 0
+    },
+    {
+      "plt_va": "0x540d5b0",
+      "slot": "0x55f9170",
+      "type": 1026,
+      "name": "_ZN3uav4core9send_dataERKNSt6__ndk112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEEtRKNS0_11uav_cmd_reqENS1_8functionIFvmS9_tPNS0_11uav_cmd_rspEEEENSD_IFvmS9_tEEE",
+      "value": "0x52bb2ec",
+      "size": 112
+    },
+    {
+      "plt_va": "0x5411c30",
+      "slot": "0x55fb4b0",
+      "type": 1026,
+      "name": "_ZN3uav3sdk9BaseLogic15UpdateStartStopEv",
+      "value": "0x2276e68",
+      "size": 144
+    }
+  ],
+  "claims": [
+    {
+      "id": "n3_registration",
+      "confidence": "high for inspected artifact",
+      "evidence": [
+        "n3_characteristics",
+        "n3_mix_characteristics",
+        "glass_characteristics"
+      ],
+      "observation": "N3 registration adds six explicit keys and mixes shared Glass characteristics, including HdvtMode; six keys are not the complete capability set."
+    },
+    {
+      "id": "hdvt_control",
+      "confidence": "high for inspected setter and callback",
+      "evidence": [
+        "set_hdvt_mode",
+        "hdvt_request_constructor",
+        "hdvt_send_set_pack",
+        "media_event_registration",
+        "firmware_set_sdr_liveview_mode"
+      ],
+      "command_set": 9,
+      "command_id": 78,
+      "sender_payload_bytes": 1,
+      "firmware_table_base_ghidra": "0x12b840",
+      "entry_stride": 24,
+      "request_slot_ghidra": "0x12bf90",
+      "receiver_ghidra": "0x11ae50",
+      "internal_media_message_id": "0x45",
+      "observation": "Firmware rejects zero payload length, reads first byte, constructs media message with null data pointer, submits virtual service call, and acknowledges success/error.",
+      "limit": "Downstream message effect and external routing/owner-device acceptance are not established. Not a URI or encoded-frame ingress."
+    },
+    {
+      "id": "master_screen_lifecycle",
+      "confidence": "high for default lifecycle; unresolved downstream key setter",
+      "evidence": [
+        "setup_master_screen",
+        "master_screen_poststart",
+        "master_screen_registration",
+        "master_screen_product_callback",
+        "logic_update_start_stop",
+        "master_screen_should_start",
+        "master_screen_should_stop"
+      ],
+      "observation": "MasterScreen uses CameraTypeMsg/AIRLINK. ProductType callback calls UpdateStartStop, whose vtable start predicate returns zero.",
+      "limit": "Not an exhaustive reachability proof. Explicit starts, other libraries and implementations unexamined. MasterScreenSource is a distinct key."
+    },
+    {
+      "id": "special_receiver_control",
+      "confidence": "high for registration/serialization; firmware reachability unresolved",
+      "evidence": [
+        "n3_characteristics",
+        "special_command_media_init",
+        "observe_glass_receiver",
+        "glass_receiver_callback",
+        "update_special_receiver",
+        "send_special_control",
+        "special_control_request_ctor",
+        "request_liveview_iframe"
+      ],
+      "initializer_arguments": [
+        28,
+        7
+      ],
+      "command_set": 1,
+      "command_id": 1,
+      "payload_bytes": 11,
+      "keyframe_request": {
+        "control_byte_offset": 5,
+        "bit_mask": "0x20"
+      },
+      "observation": "N3 receiver value routes fixed control traffic. Keyframe request sets a bit, not a frame payload.",
+      "limit": "Do not interpret wire receiver type through the separate Java key ComponentType namespace."
+    },
+    {
+      "id": "firmware_special_mismatch",
+      "confidence": "high for selected initialization routine only",
+      "evidence": [
+        "media_event_registration"
+      ],
+      "observation": "Table pointers at stack+0x440 and counts at stack+0x84 initialize slot 1 to zero; no later slot-1 assignment occurs before duss_event_create_client.",
+      "limit": "Does not cover other processes, forwarding, registration routines, installed overrides or runtime behavior."
+    }
+  ],
+  "reference_screen": {
+    "artifact": {
+      "local_path": "work/n3/native-source-selection/address-construction-candidates.json",
+      "bytes": 3782,
+      "sha256": "31597c21a2e6be473b8808d64271e46b2ca42d50fcf603729fb3279ebcc89a28"
+    },
+    "method": "ADRP plus ADD within eight following instructions for two exact literal addresses in executable PT_LOAD regions",
+    "master_screen_candidates": 1,
+    "special_receiver_candidates": 10,
+    "coverage": "Pattern candidates only, not exhaustive references or dataflow proof"
+  },
+  "rea_java": {
+    "bundle": {
+      "local_path": "work/n3/native-source-selection/rea-java-routing.json",
+      "bytes": 57010,
+      "sha256": "22cf67cc0d36cf3aba85a06898129781b7d27063e835ba09462d3118296d31ce"
+    },
+    "records": [
+      {
+        "evidence_id": "ev_0d2a7931bc46a1cddbdbeb07d076688beac8d871bb7744c859b8360bbcb63ac8",
+        "operation": "inspect_android_method",
+        "parameters": {
+          "class_name": "uav.sdk.keyvalue.key.ComponentType",
+          "method_name": "<clinit>",
+          "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+        }
+      },
+      {
+        "evidence_id": "ev_422b4f8a5ec0f8e84776623ba0d3f6777fb7dc6e02a4a5d0046cde3abaa3fc22",
+        "operation": "inspect_android_class",
+        "parameters": {
+          "class_name": "uav.sdk.keyvalue.value.product.UavComponentParam",
+          "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+        }
+      },
+      {
+        "evidence_id": "ev_a6099496723c250b05c5c0e2094d4ad19968f285975faa7b030541c45507f260",
+        "operation": "inspect_android_method",
+        "parameters": {
+          "class_name": "uav.sdk.keyvalue.value.product.UavComponentParam",
+          "method_name": "<init>",
+          "overload_index": 2,
+          "path": "work/n3/fly-recovery/fly-recovered-analysis.apk"
+        }
+      }
+    ],
+    "session_closed": true
+  },
+  "reused_firmware_rea": {
+    "bundle": {
+      "local_path": "work/n3/firmware-0600/stock-network/rea-media-entry.json",
+      "bytes": 169759,
+      "sha256": "0949b098965cd4392a046d9d2c76335e0d53e11f29784417ec42eaa46af92ac9"
+    },
+    "evidence_id": "ev_50bef14eb81fe77069df53d57a13b16459d79c5db66f6b2147c8ad42b5f4b5f9",
+    "operation": "procedure_pseudo_code",
+    "parameters": {
+      "procedure": "0x116fd0"
+    },
+    "note": "Reused registration pseudocode; new CLI instruction output independently checks selected table fields."
+  },
+  "local_helpers": [
+    {
+      "local_path": "work/n3/native-source-selection/scripts/N3Focused.java",
+      "bytes": 7240,
+      "sha256": "ecaadb35e4efd8d3c8d6aa3eda92a03095ee0a9a1e2d89f3a0aa14ea370d0f39"
+    },
+    {
+      "local_path": "work/n3/native-source-selection/elf_focus.py",
+      "bytes": 3160,
+      "sha256": "4e81bde5da0f64beaed3a9e2d3721bbc0dd534dcb01718792e5f008f770f1fd9"
+    },
+    {
+      "local_path": "work/n3/native-source-selection/registration_scan.py",
+      "bytes": 2860,
+      "sha256": "4e065c75c7fadc115d1f2e102845857c54c509d462aa8a6c963ff4d0e5aabf15"
+    },
+    {
+      "local_path": "work/n3/native-source-selection/adrp_refs.py",
+      "bytes": 1598,
+      "sha256": "7f0daaa131aa571cd214a80a6afc777b5206afd34e64979cbed6c8491212d776"
+    },
+    {
+      "local_path": "work/n3/native-source-selection/build_evidence_index.py",
+      "bytes": 15159,
+      "sha256": "39a6759c59003b196cc1d2b4bbc415a92dda2a1bec187fad041eec4653c620ae"
+    }
+  ],
+  "validation": {
+    "unique_sdk_spans": 23,
+    "firmware_spans": 2,
+    "completed_decompilations": 25,
+    "span_hashes_match_original_files": true,
+    "decoded_instruction_bytes_checked": 12765,
+    "direct_branch_targets_checked": 1737,
+    "master_screen_zero_return_bytes_checked": true,
+    "hdvt_member_pointer_constant_checked": {
+      "elf_va": "0x13ae760",
+      "fields": [
+        "0x1f8",
+        "0x1"
+      ]
+    },
+    "metadata_only_sdk_differences": 10,
+    "app_tests_run": false,
+    "hardware_tests_run": false,
+    "test_rationale": "Documentation-only static investigation; application/live checks would not prove these findings."
+  },
+  "limitations": [
+    "Decompilation completion does not prove complete function, exception-path, callgraph or program coverage.",
+    "22 SDK spans use exported sizes; one callback uses an explicitly bounded vtable-target span. Firmware extents are separately bounded and checked through observed terminal instructions.",
+    "Disassembled instruction counts can be smaller than span size due to unvisited exception/unreachable regions.",
+    "Unknown prototypes and virtual-call targets remain; assembly and relocations support concrete constants and bindings.",
+    "No source management transport, enabled N3 receiver for PC video, or installed device behavior was established.",
+    "The 213-row UI command ledger is unchanged; media-server tables are a separate registry."
+  ],
+  "remaining_boundary": "Separate bounded trace of MasterScreenSource/ManageSDRSource implementation, N3 model gate, and source-ID-to-transport mapping. A concrete matching 0600 input receiver is required before hardware planning."
+}

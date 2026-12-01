@@ -59,8 +59,13 @@ The approved [Fly recovery and media-control pass](N3_FLY_RECOVERY.md) subsequen
 recovered 22 protected DEX files with all original checksums intact. Its three
 screened groups establish latency/source controls and a Goggles 3-only entry
 in the inspected Wi-Fi screen-mirror map; none establishes N3 PC input.
-Native SDK handler tracing remains incomplete after analysis/tool limits.
-No candidate advanced into a new firmware trace or hardware test; the N3 can stay off.
+At that boundary native SDK tracing was incomplete after analysis/tool limits.
+The subsequent [targeted native pass](N3_NATIVE_SOURCE_SELECTION.md) resolved
+that obstacle. It matched the one-byte latency command to a 0600 media-server
+handler, found a false default start predicate in MasterScreen logic, and traced
+N3 receiver selection to an 11-byte live-view control packet. None establishes
+PC video input. The separate source-management transport remains unresolved;
+no hardware test or Windows backend qualifies, and the N3 can stay off.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

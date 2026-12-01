@@ -74,9 +74,17 @@ The approved [offline DJI Fly investigation](N3_FLY_RECOVERY.md) then recovered
 22 protected DEX files, all matching their original checksums. The inspected
 goggles Wi-Fi capability map lists screen mirroring for Goggles 3, not N3.
 Other screened controls describe latency or source IDs, with no established
-PC input transport. Native SDK body tracing remains incomplete after tool
-limits; no candidate qualified for a new 0600 firmware trace or device test.
-The goggles can remain off, and root is still not proved necessary.
+PC input transport. Native SDK body tracing was incomplete at that boundary.
+
+The subsequent [targeted native analysis](N3_NATIVE_SOURCE_SELECTION.md) resolved
+the tooling barrier and inspected the three selected entry points. The latency
+setter sends one byte and has a matching 0600 media-server callback. The inspected
+MasterScreen lifecycle has a false start predicate. N3's special receiver value
+routes an 11-byte live-view control packet, including a keyframe-request bit;
+it does not supply video frames. The separate source-management implementation
+and its transport mapping remain unresolved. No device experiment or Windows
+streaming backend qualifies. The goggles can remain off, and root is still not
+proved necessary.
 
 ## What is implemented
 

@@ -7,7 +7,13 @@ Offline recovery produced 22 DEX files containing 182,914 class definitions.
 Every file matches its original stored SHA-1 signature and Adler-32 checksum;
 neither field was regenerated to make a file pass. This makes the actual Fly
 Java/Kotlin implementation available for investigation. Native SDK handler
-tracing remains incomplete, and PC video input is not established.
+tracing was incomplete at the end of this pass, and PC video input was not established.
+
+Follow-up: [targeted native analysis](N3_NATIVE_SOURCE_SELECTION.md) subsequently
+resolved the tooling obstacle and inspected all three entry points below. It
+matched the latency control to an archived 0600 callback, traced the master-screen
+start condition, and resolved N3 special-control routing. No PC input transport
+or hardware experiment qualified. The original pass and its limits are retained below.
 
 The target remains Windows application video from EDISON/RTX 3060 over USB to
 an unmodified Goggles N3 on reported firmware `01.00.06.00`. Head tracking is
