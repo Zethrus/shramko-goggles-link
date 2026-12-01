@@ -1,0 +1,839 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-30",
+  "baseline_commit": "74d35e6bf5b4949384380e6f4501e827be060e28",
+  "report": "docs/N3_SOURCE_MANAGEMENT.md",
+  "scope": "Approved bounded offline MasterScreenSource / ManageSDRSource investigation; no target execution or device access.",
+  "target": {
+    "model": "DJI Goggles N3",
+    "reported_firmware": "01.00.06.00",
+    "firmware_reference": "Retained public 01.00.0600 archive; no new firmware span promoted in this pass",
+    "host": "Windows EDISON, RTX 3060 12GB",
+    "milestone": "Application video over USB, goggles unmodified; head tracking deferred"
+  },
+  "decision": {
+    "qualifying_pc_video_transport_found": false,
+    "n3_specific_source_handler_established": false,
+    "new_device_test_justified": false,
+    "root_required_proven": false,
+    "windows_streaming_backend_added": false,
+    "stop": "Close this bounded lead unless new model registration, source-to-receiver mapping, or reproducible stock PC-input evidence becomes available."
+  },
+  "artifacts": {
+    "keyvalue": {
+      "original_path": "work/n3/host-control/fly-native/libsdk_key_value.so",
+      "original_sha256": "54dd7c82d3bd1c8315317de6ec49b7194ab5c5088591b368d54d11eb61905038",
+      "analysis_path": "work/n3/source-management/libsdk_key_value.analysis.so",
+      "analysis_sha256": "893e513a29f3f6752c5cdc5f8f5aa5a11974c9b7893a3b9ec95a3798673e62b9",
+      "bytes": 12799264,
+      "metadata_changed_offsets": [
+        "0x28",
+        "0x29",
+        "0x2a",
+        "0x3a",
+        "0x3c",
+        "0x3e",
+        "0xf0",
+        "0xf1",
+        "0xf2"
+      ]
+    },
+    "sdk": {
+      "original_path": "work/n3/host-control/fly-native/libsdk_jni.so",
+      "original_sha256": "314422188a0c6d8754c02ed9dc4bbd7c7c2760536acb7a839424e72122509f27",
+      "analysis_path": "work/n3/fly-recovery/libsdk_jni.analysis.so",
+      "analysis_sha256": "39a21fbe1a5eff451755048d795db7d28855ab3603a638cd0e9e52ec830ac65c",
+      "bytes": 91213248,
+      "metadata_changed_offsets": [
+        "0x28",
+        "0x29",
+        "0x2a",
+        "0x2b",
+        "0x3a",
+        "0x3c",
+        "0x3e",
+        "0xf0",
+        "0xf1",
+        "0xf2"
+      ]
+    },
+    "fly_apk": {
+      "path": "work/n3/host-control/dji-fly.apk",
+      "sha256": "a4d0bcfb6be9731bcc07dc66b67a3492c770ceda9d0fa94ec247df2889be8a0d",
+      "bytes": 743992356,
+      "version": "1.21.18",
+      "version_code": 3132440
+    }
+  },
+  "method": {
+    "tool": "Ghidra CLI 12.1.4, selected static disassembly, -noanalysis",
+    "native_results_are_rea_records": false,
+    "rea_java_records_exported": 8,
+    "ghidra_address_bias": "0x100000",
+    "boundary_sources": [
+      "exported symbol size",
+      "matching GNU exception-frame table/FDE spans"
+    ],
+    "primary_registration_evidence": "original instruction bytes, literal references, callee-saved register definition chains, GOT relocations, and map insertion template signatures",
+    "reference": "https://refspecs.linuxfoundation.org/LSB_4.1.0/LSB-Core-generic/LSB-Core-generic/ehframechpt.html"
+  },
+  "selected_spans": [
+    {
+      "artifact": "keyvalue",
+      "label": "source_key_registry_0",
+      "elf_va": "0x7fbae4",
+      "ghidra_address": "0x8fbae4",
+      "size": 71900,
+      "bytes_sha256": "b9dc9dbac8b095b5895042098322fbd04849fbc835483a7eecb06c0b048fff38",
+      "boundary_basis": "PT_GNU_EH_FRAME table + CIE zR encoding 0x1b + FDE span",
+      "decoded_instructions": 17975,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_0.asm",
+          "sha256": "94b16b445dd0896e89777ed3f75779209650c468b82ee6e24cf1f5a76787c81c"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_0.c",
+          "sha256": "22570c71bc1133e9507049e806f893e6a718dfa476486304caa3032e2744035c"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "source_key_registry_1",
+      "elf_va": "0x80d53c",
+      "ghidra_address": "0x90d53c",
+      "size": 71900,
+      "bytes_sha256": "244dbc124acec77889d1926a3fcdec8fac807437e114319ea390ae6315523453",
+      "boundary_basis": "PT_GNU_EH_FRAME table + CIE zR encoding 0x1b + FDE span",
+      "decoded_instructions": 17975,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_1.asm",
+          "sha256": "f1e6716421d415bcb62eb7b05508c17422fce99f98659e70215fe425bf074976"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_1.c",
+          "sha256": "cde0f64c50af8185cb5557fd5c5f7ea087891e78cb3d33bc49d89fd260899b6a"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "source_key_registry_2",
+      "elf_va": "0x81ef94",
+      "ghidra_address": "0x91ef94",
+      "size": 71900,
+      "bytes_sha256": "f5dbe73adea691cc769a2636137fb6a1c527591d5bcc9b231ed5c1546d4e3661",
+      "boundary_basis": "PT_GNU_EH_FRAME table + CIE zR encoding 0x1b + FDE span",
+      "decoded_instructions": 17975,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_2.asm",
+          "sha256": "b3da2a76350acffd2c3963614a27a9636bc2f610d7eb3859ca85085ed187f6bc"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass1/source_key_registry_2.c",
+          "sha256": "c63fbd7d06626631269747e810ebc60a08bb1631e32c564341d1e74750a70a48"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "buffer_factory_insert",
+      "elf_va": "0x80d3c0",
+      "ghidra_address": "0x90d3c0",
+      "size": 380,
+      "bytes_sha256": "11dab2823b65c1ae3ce81ee364d808b4ecfb46b4bcebbacb3adfa3cec47270b5",
+      "boundary_basis": "matching unwind-table FDE span",
+      "decoded_instructions": 95,
+      "decompile_completed": false,
+      "decompile_error": "Exception while decompiling 0090d3c0: process: timeout\n",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/buffer_factory_insert.asm",
+          "sha256": "4f0657f8f2a1eec8e48a2c50c8453d89d735e26f4331ec36f9323f525dc30214"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "json_factory_insert",
+      "elf_va": "0x81ee18",
+      "ghidra_address": "0x91ee18",
+      "size": 380,
+      "bytes_sha256": "c5be3e3a42974d1aa1db80b6092916f07bc559ad643a2fe423c874e3750cc75a",
+      "boundary_basis": "matching unwind-table FDE span",
+      "decoded_instructions": 95,
+      "decompile_completed": false,
+      "decompile_error": "Exception while decompiling 0091ee18: process: timeout\n",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/json_factory_insert.asm",
+          "sha256": "de691681962174b35149cd1b8137f0ee4f7c2ab0ecfd3d2fa3af9b3da012bd10"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "bytes_factory_insert",
+      "elf_va": "0x830870",
+      "ghidra_address": "0x930870",
+      "size": 380,
+      "bytes_sha256": "cf0e2a21da3d04f4c8443d3ffab84a99be0a8349f9f2985a76e34d9b81ac590d",
+      "boundary_basis": "matching unwind-table FDE span",
+      "decoded_instructions": 95,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/bytes_factory_insert.asm",
+          "sha256": "a7f8b85c811091998499c6f5695ce006b88662cc464797c93a1ee9477f57283a"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass3/bytes_factory_insert.c",
+          "sha256": "691dc457339ca9a176b0e647f3efc60c1f8219306044f62aefaac21427816076"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "manage_source_deserialize",
+      "elf_va": "0x99c4d0",
+      "ghidra_address": "0xa9c4d0",
+      "size": 16,
+      "bytes_sha256": "cdf1d2738c1183547b4612d8e768dd2de1904db1f03594293a82557cd415fcfb",
+      "boundary_basis": "_ZN3uav3sdk18ManageSourceParams15DeserializationEPKhPii",
+      "decoded_instructions": 4,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_deserialize.asm",
+          "sha256": "8362c5ef86aff6c9b11002cf5fa85a432d3656c57c43d1291ace2c4ce18bd08e"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_deserialize.c",
+          "sha256": "bfb91605fddb520a28420d47e1d740f417927f19de29408a53de4e1dcff55cbd"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "manage_source_item_deserialize",
+      "elf_va": "0x99c038",
+      "ghidra_address": "0xa9c038",
+      "size": 92,
+      "bytes_sha256": "2868cf57b6940928a488f088c1be42452007087ea886910ebf1433daf96d94db",
+      "boundary_basis": "_ZN3uav3sdk17ManageSourceParam15DeserializationEPKhPii",
+      "decoded_instructions": 23,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_item_deserialize.asm",
+          "sha256": "f70930b6c622874d70d81f2ea2be59aa6f58f66015aad49dab367a9d25b2e925"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_item_deserialize.c",
+          "sha256": "563ec71c57e795972ee052a310e0c93e2dc7c72f3208e33461fd15629005b030"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "manage_source_buffer_converter",
+      "elf_va": "0x853f88",
+      "ghidra_address": "0x953f88",
+      "size": 204,
+      "bytes_sha256": "52de83ca49426cd937d6cbe01bf63329b7973a21466b8081a894b966624d5a64",
+      "boundary_basis": "_ZN3uav3sdk17GetValueSharedPtrINS0_18ManageSourceParamsEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEERKNS_6common6BufferE",
+      "decoded_instructions": 37,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_buffer_converter.asm",
+          "sha256": "24b00535292f22d5bf85ff21907d3417fab190128f5a8aa5a2320ded71aaba3f"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/keyvalue-pass3/manage_source_buffer_converter.c",
+          "sha256": "19b861725a6818c01ad064826c7a95e6fd07aecc9e76a082ea4537016f8eafbb"
+        }
+      }
+    },
+    {
+      "artifact": "keyvalue",
+      "label": "get_uav_value_buffer",
+      "elf_va": "0x7fb760",
+      "ghidra_address": "0x8fb760",
+      "size": 292,
+      "bytes_sha256": "9998147a41b2146cf9d2beb10fb4a1b29e3eb3a6a4e298563826eef9a1292277",
+      "boundary_basis": "_ZN3uav3sdk11GetUavValueERKNSt6__ndk112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEERKNS_6common6BufferE",
+      "decoded_instructions": 73,
+      "decompile_completed": false,
+      "decompile_error": "Exception while decompiling 008fb760: process: timeout\n",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/keyvalue-pass4/get_uav_value_buffer.asm",
+          "sha256": "291a3347da50167e5b88d59206e643d482698393d1eb7f20e88dc0c485ed6e14"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "jni_keyvalue_registration",
+      "elf_va": "0x1dc7ae4",
+      "ghidra_address": "0x1ec7ae4",
+      "size": 3132,
+      "bytes_sha256": "f598d7db73a61d65285866c7ce36079b13f3e3a083e313a37b5fa90143d54b88",
+      "boundary_basis": "JNI_LoadKeyValue",
+      "decoded_instructions": 718,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass1/jni_keyvalue_registration.asm",
+          "sha256": "4aef8a3cf216860282f34f91e2c655405bb9afc8343b9d4485b168c129b14483"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass1/jni_keyvalue_registration.c",
+          "sha256": "1c6529e2a6dae03b022d3ab81cbf33810673fc88d75cb999c549e5ba6242154a"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "base_set_value",
+      "elf_va": "0x271e190",
+      "ghidra_address": "0x281e190",
+      "size": 1124,
+      "bytes_sha256": "fc39b9026c8222db43718458e31eba6d9b163238b633641cf6a0b58267e7d574",
+      "boundary_basis": "_ZN3uav3sdk15BaseAbstraction8SetValueERKNS0_8CacheKeyENSt6__ndk110shared_ptrIKNS0_8UavValueEEENS5_8functionIFviEEE",
+      "decoded_instructions": 193,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/base_set_value.asm",
+          "sha256": "9db6ab8951a7474bb39bca27125bfecc295907e630395ad849a4be2b1cff1aab"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/base_set_value.c",
+          "sha256": "5cc6df2540c594f6ee6a42b8c8291836005bba899fd55ec8092d59331146e336"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "base_perform_action",
+      "elf_va": "0x271f148",
+      "ghidra_address": "0x281f148",
+      "size": 1124,
+      "bytes_sha256": "99c3cfce7338dd091c79c022c80f3952fe3e216c1a1729614ae2197e4967ac55",
+      "boundary_basis": "_ZN3uav3sdk15BaseAbstraction13PerformActionERKNS0_8CacheKeyENSt6__ndk110shared_ptrIKNS0_8UavValueEEENS5_8functionIFviS9_EEE",
+      "decoded_instructions": 193,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/base_perform_action.asm",
+          "sha256": "d7353ec779b3965d39ab4a38171b96a6f340746a885634c7e453a9cca5323a1b"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/base_perform_action.c",
+          "sha256": "d41f72f066e4ec41639291e8d4b7f48b03b255f67d7cc59b34b34cda436cd15b"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "get_characteristics_name",
+      "elf_va": "0x2721170",
+      "ghidra_address": "0x2821170",
+      "size": 440,
+      "bytes_sha256": "18151a25baa1b358e10f1f992a47e87529b00ab3895b52023960cbcbf3d97696",
+      "boundary_basis": "_ZN3uav3sdk15BaseAbstraction18GetCharacteristicsERKNSt6__ndk112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE",
+      "decoded_instructions": 75,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/get_characteristics_name.asm",
+          "sha256": "89cae492129fb00434dea0690ce1266ad0605d17bf33828ae7950996582d73ed"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/get_characteristics_name.c",
+          "sha256": "65470ee0cdf156d41bf8670ce023f50b7f4a9df5b03b70455e8656fbf13221d9"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "get_characteristics_key",
+      "elf_va": "0x271d920",
+      "ghidra_address": "0x281d920",
+      "size": 52,
+      "bytes_sha256": "2a44a831c5b9cf3451899278eca9ab5f4cbcdd1c02245d2303b70122ac995e4e",
+      "boundary_basis": "_ZN3uav3sdk15BaseAbstraction18GetCharacteristicsERKNS0_8CacheKeyE",
+      "decoded_instructions": 13,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/get_characteristics_key.asm",
+          "sha256": "bcc097e7a430821ffca0820800384cafa8d345fc5e611c1c15a10e5bc547eb79"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/get_characteristics_key.c",
+          "sha256": "04da6f0892e4cc70a659d45bace4fe7af5de75b149a4bf2697c6a00d1b77b730"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "jni_native_set",
+      "elf_va": "0x1dc910c",
+      "ghidra_address": "0x1ec910c",
+      "size": 1872,
+      "bytes_sha256": "e04ea17646be18a9b08c2cfa15fe3a0f5dd81a0923ad1c911af52bedf9dd11e5",
+      "boundary_basis": "GNU FDE 0x1c246c0",
+      "decoded_instructions": 309,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/jni_native_set.asm",
+          "sha256": "5e7aa6e52f14d93448e957da48438a4c21bc6c1e67d33e6954858c6c0575f20d"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/jni_native_set.c",
+          "sha256": "f64bb8ad8a4d91c518696ab32ae1609d7c995de51b5709fd3f629e330e994c60"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "jni_native_action",
+      "elf_va": "0x1dc985c",
+      "ghidra_address": "0x1ec985c",
+      "size": 2136,
+      "bytes_sha256": "e91dab62ae44542e4f9827ae7d457e7da3b404c7f1ad5722b29ab9070ce8af83",
+      "boundary_basis": "GNU FDE 0x1c246f8",
+      "decoded_instructions": 354,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass2/jni_native_action.asm",
+          "sha256": "0119fcfc382b7a5984f083246a5fb12fbcf99439280f7b5ec50fd3cb8548c669"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass2/jni_native_action.c",
+          "sha256": "c36267838b9fa46b9aa86fe97a2334bb712ac2a6206c5b3667a9b69a931f9e3d"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "sdk_set_value",
+      "elf_va": "0x1e41e4c",
+      "ghidra_address": "0x1f41e4c",
+      "size": 476,
+      "bytes_sha256": "6812fe188341f791942fa4850e236e3242fb671037d9d0d69694a4f7ad822c06",
+      "boundary_basis": "_ZN3uav3sdk9set_valueEjjjjjRKNSt6__ndk112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEENS1_10shared_ptrIKNS0_8UavValueEEENS1_8functionIFviEEE",
+      "decoded_instructions": 89,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass3/sdk_set_value.asm",
+          "sha256": "ccc14959fd90a1443cd9cbcb83672ac5a73aab839200cd34858cec0c7170f804"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass3/sdk_set_value.c",
+          "sha256": "a60ac2e8549ed921d2b520e02cd4e903fc1a6b45acd8d7e704afe07eb64d5b38"
+        }
+      }
+    },
+    {
+      "artifact": "sdk",
+      "label": "sdk_do_action",
+      "elf_va": "0x1e42028",
+      "ghidra_address": "0x1f42028",
+      "size": 476,
+      "bytes_sha256": "11cc67e7f90a8d278c1e0956f707b622600dc8e6b25f35727681e07d2c27ddcc",
+      "boundary_basis": "_ZN3uav3sdk9do_actionEjjjjjRKNSt6__ndk112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEENS1_10shared_ptrIKNS0_8UavValueEEENS1_8functionIFviSD_EEE",
+      "decoded_instructions": 89,
+      "decompile_completed": true,
+      "decompile_error": "",
+      "outputs": {
+        "assembly": {
+          "path": "work/n3/source-management/sdk-pass3/sdk_do_action.asm",
+          "sha256": "e814885f2be2e7a7c0bc204b734bfe04c75115f28d874eb0fe0bcba93959190d"
+        },
+        "pseudocode": {
+          "path": "work/n3/source-management/sdk-pass3/sdk_do_action.c",
+          "sha256": "7c37ee3a4335b920bb3dea2b964c182a4977b7a9dcb74fded4cace72ee0a4846"
+        }
+      }
+    }
+  ],
+  "converter_bindings": [
+    {
+      "key": "MasterScreenSource",
+      "registry": 0,
+      "key_reference_elf_va": "0x8068dc",
+      "converter_got_elf_va": "0xc207f0",
+      "converter_symbol": "_ZN3uav3sdk17GetValueSharedPtrINS0_6IntMsgEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEERKNS_6common6BufferE",
+      "converter_elf_va": "0x830dc4",
+      "converter_size": 204,
+      "register_definition_chain_elf_vas": [
+        "0x805654",
+        "0x805098",
+        "0x804c04",
+        "0x7fbc08",
+        "0x7fbc04"
+      ]
+    },
+    {
+      "key": "ManageSDRSource",
+      "registry": 0,
+      "key_reference_elf_va": "0x80689c",
+      "converter_got_elf_va": "0xc21d30",
+      "converter_symbol": "_ZN3uav3sdk17GetValueSharedPtrINS0_18ManageSourceParamsEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEERKNS_6common6BufferE",
+      "converter_elf_va": "0x853f88",
+      "converter_size": 204,
+      "register_definition_chain_elf_vas": [
+        "0x806898",
+        "0x806894"
+      ]
+    },
+    {
+      "key": "MasterScreenSource",
+      "registry": 1,
+      "key_reference_elf_va": "0x818334",
+      "converter_got_elf_va": "0xc22a80",
+      "converter_symbol": "_ZN3uav3sdk25GetValueSharedPtrFromJsonINS0_6IntMsgEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEERKNS3_12basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEE",
+      "converter_elf_va": "0x8976c4",
+      "converter_size": 192,
+      "register_definition_chain_elf_vas": [
+        "0x8170ac",
+        "0x816af0",
+        "0x81665c",
+        "0x80d660",
+        "0x80d65c"
+      ]
+    },
+    {
+      "key": "ManageSDRSource",
+      "registry": 1,
+      "key_reference_elf_va": "0x8182f4",
+      "converter_got_elf_va": "0xc23fc0",
+      "converter_symbol": "_ZN3uav3sdk25GetValueSharedPtrFromJsonINS0_18ManageSourceParamsEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEERKNS3_12basic_stringIcNS3_11char_traitsIcEENS3_9allocatorIcEEEE",
+      "converter_elf_va": "0x8b88a0",
+      "converter_size": 192,
+      "register_definition_chain_elf_vas": [
+        "0x8182f0",
+        "0x8182ec"
+      ]
+    },
+    {
+      "key": "MasterScreenSource",
+      "registry": 2,
+      "key_reference_elf_va": "0x829d8c",
+      "converter_got_elf_va": "0xc24d10",
+      "converter_symbol": "_ZN3uav3sdk17GetValueSharedPtrINS0_6IntMsgEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEEPKhm",
+      "converter_elf_va": "0x8cd9e0",
+      "converter_size": 216,
+      "register_definition_chain_elf_vas": [
+        "0x828b04",
+        "0x828548",
+        "0x8280b4",
+        "0x81f0b8",
+        "0x81f0b4"
+      ]
+    },
+    {
+      "key": "ManageSDRSource",
+      "registry": 2,
+      "key_reference_elf_va": "0x829d4c",
+      "converter_got_elf_va": "0xc26250",
+      "converter_symbol": "_ZN3uav3sdk17GetValueSharedPtrINS0_18ManageSourceParamsEEENSt6__ndk110shared_ptrIKNS0_8UavValueEEEPKhm",
+      "converter_elf_va": "0x8f2b7c",
+      "converter_size": 216,
+      "register_definition_chain_elf_vas": [
+        "0x829d48",
+        "0x829d44"
+      ]
+    }
+  ],
+  "jni_registration_table": [
+    {
+      "entry": "0x561d410",
+      "name": "native_get",
+      "signature": "(IIIIILjava/lang/String;Luav/jni/callback/key/JNIGetCallback;)V",
+      "function": "0x1dc8728"
+    },
+    {
+      "entry": "0x561d428",
+      "name": "native_get_sync",
+      "signature": "(IIIIILjava/lang/String;)[B",
+      "function": "0x1dc8c9c"
+    },
+    {
+      "entry": "0x561d440",
+      "name": "native_set",
+      "signature": "(IIIIILjava/lang/String;[BLuav/jni/callback/key/JNISetCallback;)V",
+      "function": "0x1dc910c"
+    },
+    {
+      "entry": "0x561d458",
+      "name": "native_do_action",
+      "signature": "(IIIIILjava/lang/String;[BLuav/jni/callback/key/JNIActionCallback;)V",
+      "function": "0x1dc985c"
+    },
+    {
+      "entry": "0x561d470",
+      "name": "native_listen",
+      "signature": "(IIIIILjava/lang/String;Luav/jni/callback/key/JNIListenCallback;)I",
+      "function": "0x1dca0b4"
+    },
+    {
+      "entry": "0x561d488",
+      "name": "native_listenOnlyNew",
+      "signature": "(IIIIILjava/lang/String;Luav/jni/callback/key/JNIListenOnlyNewCallback;)I",
+      "function": "0x1dca630"
+    },
+    {
+      "entry": "0x561d4a0",
+      "name": "native_cancel_listen",
+      "signature": "(IIIIII)V",
+      "function": "0x1dcabac"
+    }
+  ],
+  "native_literal_screen": {
+    "members": 210,
+    "architecture": "arm64-v8a",
+    "needles": [
+      "MasterScreenSource",
+      "ManageSDRSource",
+      "ManageSourceParams",
+      "AvailableVideoSource",
+      "LiveVideoSource"
+    ],
+    "matching_members": [
+      {
+        "member": "lib/arm64-v8a/libsdk_key_value.so",
+        "sha256": "54dd7c82d3bd1c8315317de6ec49b7194ab5c5088591b368d54d11eb61905038",
+        "counts": {
+          "MasterScreenSource": 1,
+          "ManageSDRSource": 1,
+          "ManageSourceParams": 38,
+          "AvailableVideoSource": 39,
+          "LiveVideoSource": 73
+        }
+      },
+      {
+        "member": "lib/arm64-v8a/libdatajar.so",
+        "sha256": "39d57900b050cf8610a56d950e84dc577e72fdd349d8559fab9de1e0f4a0df57",
+        "counts": {
+          "MasterScreenSource": 3,
+          "ManageSDRSource": 3,
+          "ManageSourceParams": 11,
+          "AvailableVideoSource": 14,
+          "LiveVideoSource": 27
+        }
+      }
+    ],
+    "coverage": "All 210 native APK members for literal ASCII substrings; not all encodings, downloaded modules, numerical key aliases, or runtime registration."
+  },
+  "claims": [
+    {
+      "claim": "The six inspected native key registrations are value converters, not device receiver bindings.",
+      "confidence": "high",
+      "basis": "Six validated GOT/register chains and string-to-callable map insertion signatures."
+    },
+    {
+      "claim": "ManageSourceParam SDK deserialization reads two 32-bit values; Java identifies sourceId followed by action.",
+      "confidence": "high",
+      "basis": "Native item body at 0x99c038 and retained Java serializer."
+    },
+    {
+      "claim": "The generic local characteristic path rejects invalid characteristics before setter/action dispatch.",
+      "confidence": "high within inspected functions",
+      "basis": "GetCharacteristics returns Invalid on local map miss; SetValue/PerformAction return -6 when validity byte is zero. Proxy routes remain."
+    },
+    {
+      "claim": "No N3 mapping to a PC-accessible receiver was established in this pass.",
+      "confidence": "bounded negative result, not proof of global absence",
+      "basis": "Literal/package screen and selected converter/JNI/characteristic bodies. Actual N3 runtime routing remains unresolved."
+    }
+  ],
+  "rea_evidence_bundles": [
+    {
+      "path": "work/n3/source-management/rea-source-management.json",
+      "sha256": "7b7b666bb3863c35a8027be2a8710120264b0f617ebad18792cf591fa2e1715a",
+      "selected_records": [
+        {
+          "evidence_id": "ev_0e5767b329ef72960b1acd4a38c1b91bb26ce7a53c1e5418f69abf5662910f90",
+          "purpose": "UAVStdKeyManager class inventory; no body-level support conclusion",
+          "confidence": "observed"
+        },
+        {
+          "evidence_id": "ev_275f04162c675c13a1ac453f0a11d4c0ba8f6f35ea646cdb5fbfa46ff676bdac",
+          "purpose": "JNIKeyValue.doAction byte serialization and native boundary",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_414a8e1b504dbcf4be61c2e130e7fecea2fa14b4240994f640941b43dadbaa1f",
+          "purpose": "UAVKeyManager.q action conversion",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_5fe697aa1faaad19d8262a6df039af8f86bc132c408ebd5a03b5e4ce7caddb3c",
+          "purpose": "UAVKeyManager.x set conversion",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_6f3e89f6b73fb5ae99cb4b7e7ec0be111b28d79ed393037359e0e28e79f12773",
+          "purpose": "UAVKeyManager.m action wrapper",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_77069fa68ad13dda82456a9fca4ed078537bee792e5615b6c355db9aa3fdfb86",
+          "purpose": "JNIKeyValue class and native signatures",
+          "confidence": "observed"
+        },
+        {
+          "evidence_id": "ev_7af7e5a80e814370699d95cf842c8b129c0bd46503166b79d3b4a9452087599f",
+          "purpose": "UAVKeyManager class inventory",
+          "confidence": "observed"
+        },
+        {
+          "evidence_id": "ev_9a8879b9a230e9a3bb5a733afbe2660678693fdd035ca15c900567f854ca5b82",
+          "purpose": "JNIKeyValue.set byte serialization and native boundary",
+          "confidence": "derived"
+        }
+      ]
+    },
+    {
+      "path": "work/n3/fly-recovery/rea-fly-final.json",
+      "sha256": "44c1265491440a270a423d0d3a0646e8162592f89ecb461a0d1d7f209181f14d",
+      "selected_records": [
+        {
+          "evidence_id": "ev_a0f48ab426412f535ad02315454d352e431c802f7d089c966b41f3942de09387",
+          "purpose": "UAVAirlinkKey initialization: separate source-management declarations",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_15e7b9b4bd88bb3d5c97a9c43d9c30180ee0d85e9add8b308e7f29d58e0b6419",
+          "purpose": "ManageSourceParams class",
+          "confidence": "observed"
+        },
+        {
+          "evidence_id": "ev_d9744dcf523cf2087725547b5c8849a797b6198ec4a88dc425200431c115d7a8",
+          "purpose": "ManageSourceParam fields",
+          "confidence": "observed"
+        },
+        {
+          "evidence_id": "ev_c6a03275c3252300a8b4cf9757c33cc3697e9475a4dc447c086cd5ab279fc215",
+          "purpose": "ManageSourceParam.toBytes: sourceId then action value",
+          "confidence": "derived"
+        },
+        {
+          "evidence_id": "ev_b00a891a1615d994c7fb10e6936267a12dbfa3778a3d508a41af639999cb52e3",
+          "purpose": "ManageSourceAction enum OPEN=0 CLOSE=1 UNKNOWN=65535",
+          "confidence": "derived"
+        }
+      ]
+    }
+  ],
+  "retained_metadata": [
+    {
+      "path": "work/n3/source-management/apk-native-key-screen.json",
+      "sha256": "0c2d7ac6194312c980ae310c075cd6f1233167bdb9040104dc1e6790167d7bf3"
+    },
+    {
+      "path": "work/n3/source-management/keyvalue-header-repair.json",
+      "sha256": "9a6406f942f4f72eac3725bcd896810a5a78b601596a00446b3b22436f8fe4f0"
+    },
+    {
+      "path": "work/n3/source-management/keyvalue-literal-xrefs.json",
+      "sha256": "d0c23754b07bc71a69f9034cfdff56bb1be58462103ffb9803bda7a88d2092dc"
+    },
+    {
+      "path": "work/n3/source-management/keyvalue-unwind-bounds.json",
+      "sha256": "15e6593f9aebf86f08237fb1e60c7f1648d9c7da2055ade0c310cfff19694bd6"
+    },
+    {
+      "path": "work/n3/source-management/source-converter-bindings.json",
+      "sha256": "bc060012119d337d427d6977cd3db800cdf1c5df7bf2dd3523d5ee03b1e01df3"
+    },
+    {
+      "path": "work/n3/source-management/jni-registration-table.json",
+      "sha256": "e6251e25537c396187fda5d9197aa55c6ac3b6247de41e46bfe0bf915aabe733"
+    },
+    {
+      "path": "work/n3/source-management/validated-metadata.json",
+      "sha256": "d17562aad75e8de98e8a133a99e586c0b725fde79be51b41c7b45d888c1dd24e"
+    },
+    {
+      "path": "work/n3/source-management/sdk-plt.json",
+      "sha256": "2f4331f04711a5f30682a1593de131a82e98bde9bf95a45f1f476337cecf089d"
+    },
+    {
+      "path": "work/n3/source-management/keyvalue-plt.json",
+      "sha256": "d5f048cc558453c0c7a2951a4ca604126c83ae1a0cc49f2616ed2eade994f029"
+    }
+  ],
+  "validation": {
+    "keyvalue": {
+      "unique_spans": 10,
+      "assembly_instructions_match_original": 54347,
+      "direct_branch_targets_verified": 9974,
+      "original_and_analysis_span_bytes_identical": true
+    },
+    "sdk": {
+      "unique_spans": 9,
+      "assembly_instructions_match_original": 2033,
+      "direct_branch_targets_verified": 130,
+      "original_and_analysis_span_bytes_identical": true
+    },
+    "apk_screen": {
+      "arm64_native_members_rechecked": 210,
+      "all_member_hashes_and_hit_offsets_match": true,
+      "coverage": "ASCII byte substrings, not encoded names or runtime-loaded modules"
+    },
+    "literal_reference_pairs_verified": 12,
+    "converter_register_chains_verified": 6,
+    "jni_registration_entries_rechecked": 7,
+    "retained_metadata_and_output_hashes_rechecked": true,
+    "local_document_links_valid": true
+  },
+  "limitations": [
+    "No target/device execution or runtime capability enumeration.",
+    "No N3-specific source IDs or transport mapping identified.",
+    "ModuleMediator and all intervening proxy/virtual dispatch routes were not fully traced; no demonstrated N3 rejection.",
+    "Unwind span and instruction validation do not imply whole-program recovery.",
+    "Large registry pseudocode contains PIC warnings; registration conclusions rely on assembly and relocations.",
+    "Final buffer/json insertion-helper and GetUavValue decompilations timed out; their recorded assembly remains available. Earlier helper pseudocode had false fallthrough and is not proof.",
+    "The retained APK is not the owner firmware and does not establish installed-firmware compatibility.",
+    "No new firmware callback was promoted; prior 213-row command ledger and 84 unresolved rows unchanged.",
+    "No application, encoder, receiver, or device tests run for documentation-only research."
+  ],
+  "cleanup": {
+    "rea_open": false,
+    "rea_cleanup_pending": false,
+    "rea_version": "6.8.0",
+    "native_cli_jobs_completed": true,
+    "local_projects": "work/n3/source-management/ghidra-projects",
+    "proprietary_bytes_and_bodies": "Retained only under ignored work/"
+  }
+}

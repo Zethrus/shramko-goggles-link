@@ -2,6 +2,10 @@
 
 Investigation baseline: `fe5c595`, 2026-11-30.
 
+Follow-up: the separate `MasterScreenSource` / `ManageSDRSource` lead is now
+covered by [the source-management report](N3_SOURCE_MANAGEMENT.md). Its native
+registrations are value converters; no N3 receiver/transport mapping emerged.
+
 **The three native targets from the Fly recovery report are now analyzable.**
 The trace identifies a latency command and a matching archived 0600 handler,
 an inactive default start condition in the master-screen logic, and N3-specific
@@ -181,9 +185,10 @@ transport and display path**. This pass does not justify USB video probes,
 forcing the false start predicate, changing feature flags, or a Windows sender
 backend. It also does not prove that root is necessary.
 
-If further research is chosen, the specific remaining source-management target
-is the implementation behind `MasterScreenSource` / `ManageSDRSource` and its
-source-ID-to-transport mapping, including whether an N3 model gate enables it.
-It should proceed only as a separate bounded offline trace, with a concrete
-receiver match required before proposing hardware work. Repeating latency,
-identity, or keyframe requests would not answer that question.
+The next target identified at this boundary was the separate implementation
+behind `MasterScreenSource` / `ManageSDRSource`, including its source-ID mapping
+and N3 model gate. The approved [follow-up](N3_SOURCE_MANAGEMENT.md) is complete:
+it resolved shared value-converter registration and generic dispatch, without
+establishing an N3 handler or PC video transport. A concrete receiver match is
+still required before proposing hardware work. Repeating latency, identity,
+or keyframe requests would not answer that question.

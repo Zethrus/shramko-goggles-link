@@ -81,10 +81,16 @@ the tooling barrier and inspected the three selected entry points. The latency
 setter sends one byte and has a matching 0600 media-server callback. The inspected
 MasterScreen lifecycle has a false start predicate. N3's special receiver value
 routes an 11-byte live-view control packet, including a keyframe-request bit;
-it does not supply video frames. The separate source-management implementation
-and its transport mapping remain unresolved. No device experiment or Windows
-streaming backend qualifies. The goggles can remain off, and root is still not
-proved necessary.
+it does not supply video frames.
+
+The approved [separate source-management trace](N3_SOURCE_MANAGEMENT.md) then
+resolved `MasterScreenSource` / `ManageSDRSource` to shared value converters,
+with integer or source-ID/action parameters. Java/JNI serialization and generic
+capability dispatch were traced, but no N3-specific handler or mapping to a
+PC-accessible receiver was established. This bounded lead is closed pending new
+concrete evidence; it does not prove a runtime rejection or that all stock
+routes are impossible. No device experiment or Windows streaming backend
+qualifies. The goggles can remain off, and root is still not proved necessary.
 
 ## What is implemented
 
