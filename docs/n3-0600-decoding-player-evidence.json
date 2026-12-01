@@ -1,0 +1,1643 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-01",
+  "scope": "Two bounded offline studies: published TBIE compatibility and a minimal stock-player client contract",
+  "decision": "No validated plaintext verifier/boot image; no qualified access or isolated player-restoration contract; no live test or client implementation",
+  "device_accessed": false,
+  "target_executed": false,
+  "installed_dependencies": false,
+  "external_messages_sent": false,
+  "application_code_changed": false,
+  "identity": {
+    "owner_reported_firmware": "01.00.06.00",
+    "prior_live_build_reply": "E3T ZV300 AC Oct 24 2025|12:45:48",
+    "archive_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "installed_file_hashes_verified": false,
+    "manufacturer_signature_authenticated": false
+  },
+  "source_inputs": [
+    {
+      "path": "work/n3/firmware-0600/system.img",
+      "bytes": 654311424,
+      "sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40"
+    },
+    {
+      "path": "work/n3/firmware-0600/V01.00.0600_zv300_dji_system.bin",
+      "bytes": 212264960,
+      "sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/precompiled_sepolicy.plat_and_mapping.sha256",
+      "bytes": 65,
+      "sha256": "af45956212bd517f50eae90c71522414163b0a0a2cb94d8b6a33931eff947b83"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_and_mapping_sepolicy.cil.sha256",
+      "bytes": 65,
+      "sha256": "af45956212bd517f50eae90c71522414163b0a0a2cb94d8b6a33931eff947b83"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libmedia_player_remote.so",
+      "bytes": 21504,
+      "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayer.so",
+      "bytes": 101800,
+      "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayerServer.so",
+      "bytes": 110064,
+      "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxPlayer.so",
+      "bytes": 605432,
+      "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxFFNetDemuxer.so",
+      "bytes": 119112,
+      "sha256": "d540f458c3fa4aeaf2c2b3f472a09236a8e3a16b99d50ac6e1eee4b0c28a99f7"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/player_cfg.json",
+      "bytes": 3240,
+      "sha256": "4f92ac0288ee45b53f43bf1f68806f52d93b3944083e51c93dab23d511aba6ca"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/omx_config.json",
+      "bytes": 2269,
+      "sha256": "598d5039b552c8d1c1f0ee681d752f5d05355dee032ebf167493b1e1d2973f32"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/init/dji_media_player.rc",
+      "bytes": 228,
+      "sha256": "013e038378d9adb07b0107f5fc361c4a331e64b50ed34331144b76d6142a7a97"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/init/dji_media_server.rc",
+      "bytes": 227,
+      "sha256": "d0a4209335fdb18769c9a49e0e28369a1db552694427376ec89e601083698ad2"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/precompiled_sepolicy",
+      "bytes": 467528,
+      "sha256": "226707004c97b9415190023474c68621cd80633a9dbcf73665b34120e5565216"
+    },
+    {
+      "path": "work/n3/authorization-policy/normal.cil",
+      "bytes": 2633546,
+      "sha256": "74d81cc4513563dacb40e57b12c1fb4ecedbfebed62dafab36512dbfd7916959"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/sepolicy.dbg",
+      "bytes": 475202,
+      "sha256": "7856e8bcc48b2235ba1a5c46007d575a3f8349cc0f1485ec31736ff4c7473903"
+    },
+    {
+      "path": "work/n3/authorization-policy/debug.cil",
+      "bytes": 2676056,
+      "sha256": "95ac89c12e2a784d8f32da3f57824738412388026f8542255b767f7460474812"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_service_contexts",
+      "bytes": 14540,
+      "sha256": "2bd865336ced4208fb7d71eceeaa55d3515954df768244f2efb5b1c6db49350f"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/vendor_file_contexts",
+      "bytes": 11631,
+      "sha256": "71df3f7402b7832e28f6b7909225263a894a08a0a3d1c08df7bfc72b12ff98f4"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_file_contexts",
+      "bytes": 23925,
+      "sha256": "bdf42056bdb18d8ae76cebf35d323dc92b13fa8e2474fd634d663f64ada7d731"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+      "bytes": 284384,
+      "sha256": "71159733cb2faffb7050d8d0a76192ad1b2bc46ef840536f3dd2647088ca8c89"
+    },
+    {
+      "path": "work/n3/endpoint-topology/boot/normal.img",
+      "bytes": 29458400,
+      "sha256": "1d3f93d7205ff5fcf926bc0b895d3eb3660876073720def7b24fb4a1e6080ac7"
+    }
+  ],
+  "decoder": {
+    "upstream_repository": "o-gs/dji-firmware-tools",
+    "upstream_commit": "962a13c13c202f38ce3ca63f752c6db81429ed60",
+    "upstream_url": "https://github.com/o-gs/dji-firmware-tools/blob/962a13c13c202f38ce3ca63f752c6db81429ed60/dji_imah_fwsig.py",
+    "upstream_git_blob_sha1": "aa8d75548db2958685cfb643f2ab0bc9c8b8b823",
+    "upstream_source": {
+      "path": "work/n3/tbie-compatibility/upstream/dji_imah_fwsig.py",
+      "bytes": 74094,
+      "sha256": "534680d1fb0ced5f6425b276fcd421456a45a513cf625d73566b2150c2ed6760"
+    },
+    "execution": "AST literal extraction of six TBIE and eight PRAK constants; upstream source not imported or executed",
+    "algorithm": "Reviewed IMaH v2: AES-ECB scram_key unwrap; continuous zero-counter AES-CTR over 32-byte-padded encrypted chunks; sum little-endian plaintext words modulo 2^32",
+    "cryptography_version": "41.0.7",
+    "self_checks": [
+      "AES-128 ECB known answer",
+      "AES-128 CTR known answer",
+      "little-endian padded word sum",
+      "checksum wraparound"
+    ],
+    "compatibility": [
+      {
+        "input": "trusted_application",
+        "path": "work/n3/secure-debug-followup/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+        "bytes": 284384,
+        "sha256": "71159733cb2faffb7050d8d0a76192ad1b2bc46ef840536f3dd2647088ca8c89",
+        "header_bytes": 224,
+        "signature_bytes": 384,
+        "payload_bytes": 283776,
+        "chunk_count": 1,
+        "reserved_hex": "00009500",
+        "auth_alg": "0x40003",
+        "ciphertext_digest_matches": true,
+        "encrypted_checksum_matches": true,
+        "negative_inputs_rejected": [
+          "truncation",
+          "ciphertext corruption"
+        ],
+        "signature_checks": [
+          {
+            "candidate": "PRAK-2021-09",
+            "result": "signature-mismatch"
+          },
+          {
+            "candidate": "PRAK-2020-04",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2018-01",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2020-01",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2019-09",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-12",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-08",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-01",
+            "result": "different-signature-width"
+          }
+        ],
+        "candidates": [
+          {
+            "candidate": "TBIE-2021-08",
+            "computed_plain_checksum": "0xd65a55ef",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2021-06",
+            "computed_plain_checksum": "0x3be2eca5",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2020-04",
+            "computed_plain_checksum": "0x9ebd6cfc",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2020-02",
+            "computed_plain_checksum": "0xdf32b1cf",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2019-11",
+            "computed_plain_checksum": "0xbe553e8e",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2018-07",
+            "computed_plain_checksum": "0x6a1c4493",
+            "expected_plain_checksum": "0x3d519b1f",
+            "plain_checksum_matches": false
+          }
+        ],
+        "recognized_chunk_prefixes": [],
+        "validated_plaintext_recovered": false
+      },
+      {
+        "input": "boot",
+        "path": "work/n3/endpoint-topology/boot/normal.img",
+        "bytes": 29458400,
+        "sha256": "1d3f93d7205ff5fcf926bc0b895d3eb3660876073720def7b24fb4a1e6080ac7",
+        "header_bytes": 928,
+        "signature_bytes": 384,
+        "payload_bytes": 29457088,
+        "chunk_count": 23,
+        "reserved_hex": "00009500",
+        "auth_alg": "0x40003",
+        "ciphertext_digest_matches": true,
+        "encrypted_checksum_matches": true,
+        "negative_inputs_rejected": [
+          "truncation",
+          "ciphertext corruption"
+        ],
+        "signature_checks": [
+          {
+            "candidate": "PRAK-2021-09",
+            "result": "signature-mismatch"
+          },
+          {
+            "candidate": "PRAK-2020-04",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2018-01",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2020-01",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2019-09",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-12",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-08",
+            "result": "different-signature-width"
+          },
+          {
+            "candidate": "PRAK-2017-01",
+            "result": "different-signature-width"
+          }
+        ],
+        "candidates": [
+          {
+            "candidate": "TBIE-2021-08",
+            "computed_plain_checksum": "0x14582427",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2021-06",
+            "computed_plain_checksum": "0xb5692e20",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2020-04",
+            "computed_plain_checksum": "0x8332c898",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2020-02",
+            "computed_plain_checksum": "0x33c96504",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2019-11",
+            "computed_plain_checksum": "0x4025ffd1",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          },
+          {
+            "candidate": "TBIE-2018-07",
+            "computed_plain_checksum": "0x7310a2aa",
+            "expected_plain_checksum": "0xc617ea1a",
+            "plain_checksum_matches": false
+          }
+        ],
+        "recognized_chunk_prefixes": [],
+        "validated_plaintext_recovered": false
+      }
+    ],
+    "independent_implementation_check": {
+      "openssl_version": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+      "checks": [
+        {
+          "input": "trusted_application",
+          "candidate": "TBIE-2021-08",
+          "ecb_unwrap_matches": true,
+          "ctr_chunk_bytes_match": true,
+          "independent_plain_checksum_matches": true,
+          "all_chunk_offsets_contiguous": true,
+          "openssl_plain_sha256": "0047d0c06c9f22203fa989b7880103b5ed19fed146e95374af28af93cc3cc1db"
+        },
+        {
+          "input": "boot",
+          "candidate": "TBIE-2021-08",
+          "ecb_unwrap_matches": true,
+          "ctr_chunk_bytes_match": true,
+          "independent_plain_checksum_matches": true,
+          "all_chunk_offsets_contiguous": true,
+          "openssl_plain_sha256": "e8c5ab151e1d483e115b82b1e62beac7eab7c19c53aac1e9e77a257fc740994f"
+        }
+      ],
+      "limits": "One candidate per file checks implementation equivalence, not N3 format applicability."
+    },
+    "limits": [
+      "Nonzero reserved header field 00009500 is not interpreted by the reviewed upstream.",
+      "Negative checks apply only to the six published candidates under the documented v2 scheme.",
+      "Firmware decryption is distinct from secure-debug authorization.",
+      "Published key provenance is not independently manufacturer authenticated.",
+      "Matching ciphertext checksums establish internal consistency, not manufacturer authenticity.",
+      "Signature mismatch with the one width-compatible published key does not establish a corrupt or inauthentic archive.",
+      "No key generation, keyspace search, authorization-token construction or target execution occurred."
+    ]
+  },
+  "player": {
+    "provider": "Ghidra 12.1.4",
+    "analysis_base": "0x100000",
+    "new_retained_evidence_records": 41,
+    "evidence_groups": [
+      {
+        "snapshot": {
+          "path": "work/n3/player-client-feasibility/rea-client.json",
+          "bytes": 23188,
+          "sha256": "4d158aca15b936534d955f96004ce107955746be3506106bdbc253e9a1a51bd0"
+        },
+        "new_this_pass": true,
+        "subjects": [
+          {
+            "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayer.so",
+            "bytes": 101800,
+            "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a"
+          }
+        ],
+        "retained_record_count": 4,
+        "selected_procedures": [
+          {
+            "id": "ev_4f2ce69fd03722fe2ba35f49f32b704fe90df13112699e2463bf360958c79e91",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10d7b0",
+            "elf_relative": "0xd7b0"
+          },
+          {
+            "id": "ev_e0f23283ddc5c2a59d1454b52c62d741a02688e8723f672b1f97a2fb8d617a0a",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10fab0",
+            "elf_relative": "0xfab0"
+          },
+          {
+            "id": "ev_f892071c1ce19d5e4910445a5fa6dcc96a8fcad4becfba2ecca4226e706f761d",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10d270",
+            "elf_relative": "0xd270"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/player-client-feasibility/rea-net-demuxer.json",
+          "bytes": 68249,
+          "sha256": "5907494b594804b55a9ba6e981a1cb4bbbfd55d326c329644d51fb707b0791a2"
+        },
+        "new_this_pass": true,
+        "subjects": [
+          {
+            "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxFFNetDemuxer.so",
+            "bytes": 119112,
+            "sha256": "d540f458c3fa4aeaf2c2b3f472a09236a8e3a16b99d50ac6e1eee4b0c28a99f7"
+          }
+        ],
+        "retained_record_count": 5,
+        "selected_procedures": [
+          {
+            "id": "ev_2986fc43aa15f0a5ec3cccf9ec8c4ca5c1f073ca07fb6e3ad7a67fbe6eb23b46",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10dfc0",
+            "elf_relative": "0xdfc0"
+          },
+          {
+            "id": "ev_5fcd424cf8e0103c02b363fcadd7fcf408f84d122832d2a11c46ae39b6b0a412",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10c640",
+            "elf_relative": "0xc640"
+          },
+          {
+            "id": "ev_a0f134d93b3986d4b5ee50b3356bb1040ee61cf4df0ea9b3cdb398a4f90d6785",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1104d0",
+            "elf_relative": "0x104d0"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/player-client-feasibility/rea-omx-player.json",
+          "bytes": 172128,
+          "sha256": "dcea315f4199b657077cc27c5e769d96e0139acdd4ef546a775e0a8dccbf0f5c"
+        },
+        "new_this_pass": true,
+        "subjects": [
+          {
+            "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxPlayer.so",
+            "bytes": 605432,
+            "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba"
+          }
+        ],
+        "retained_record_count": 14,
+        "selected_procedures": [
+          {
+            "id": "ev_1763b4d9e8afa151a598850a10548d990eb1a50c1b20d0768bd7773d96cae997",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x18c0d0",
+            "elf_relative": "0x8c0d0"
+          },
+          {
+            "id": "ev_37a6bca564db55a0c361a65155abe7de9a5e325aebca067ddf179ccdb6583973",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x18c450",
+            "elf_relative": "0x8c450"
+          },
+          {
+            "id": "ev_3cc1efb53a144d40545aee8204253583b6ce3cfc5dc2ce4899ab109b714b14f3",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1493c0",
+            "elf_relative": "0x493c0"
+          },
+          {
+            "id": "ev_5a414a5d23b575f9308df1c1a3650f0b1f938bd7bfc8d419270e39a20a3839a8",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x13cc30",
+            "elf_relative": "0x3cc30"
+          },
+          {
+            "id": "ev_92aba70a6f3932040122f418c83e8c4f3b0719801829b839566522875ac0edac",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x13ca40",
+            "elf_relative": "0x3ca40"
+          },
+          {
+            "id": "ev_ab97adf75e31e16bcc69435c99eb5d42ff4875930cec3cc9ad54108b62a9fd71",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x18bd20",
+            "elf_relative": "0x8bd20"
+          },
+          {
+            "id": "ev_f47b6928b74be861cf584155e47305a7a1ef9ed6fde0b73485068c4c5f32e271",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x131c70",
+            "elf_relative": "0x31c70"
+          },
+          {
+            "id": "ev_ff7ea35f8cab8617e904d9bf924e49584c8c1e8e799431e39d8e3ecef0f8b2b3",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x133140",
+            "elf_relative": "0x33140"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/player-client-feasibility/rea-server.json",
+          "bytes": 82788,
+          "sha256": "5b037d239ff99bfcf6cb4dcd8f785918ab93601f2128690d2f594b6c113ab69f"
+        },
+        "new_this_pass": true,
+        "subjects": [
+          {
+            "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayerServer.so",
+            "bytes": 110064,
+            "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33"
+          }
+        ],
+        "retained_record_count": 12,
+        "selected_procedures": [
+          {
+            "id": "ev_0dfe3167b99a176d87469a918cbe6b8de7c46e663d695fa9b27f2825c7a4f627",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1142f0",
+            "elf_relative": "0x142f0"
+          },
+          {
+            "id": "ev_2112fa12d1780987ca265cea01151f6196f5ae6436699e9341823df518dee3a3",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x115790",
+            "elf_relative": "0x15790"
+          },
+          {
+            "id": "ev_5ea3f1a34e3283a4f8c9518b748845186a9fd1451e8f2e578b86f6587ae5be7a",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1129c0",
+            "elf_relative": "0x129c0"
+          },
+          {
+            "id": "ev_62330f7bdc7879962cae3bc1c23e140f5c243bef4a3979815b944e9fed2ceb5b",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1132b0",
+            "elf_relative": "0x132b0"
+          },
+          {
+            "id": "ev_7f00adbebb1e65b88837fd3f3e43dab49649e98ff96a4588be4c8cb8ad52af9c",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x112f10",
+            "elf_relative": "0x12f10"
+          },
+          {
+            "id": "ev_87c976f53579c0513e9d6ab76492f025f60f2a027273e6fecf7487e213837fcf",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1135f0",
+            "elf_relative": "0x135f0"
+          },
+          {
+            "id": "ev_9b1588bc6f1c4a1b9c09fa3cd77aadc40fe00b7bf04319395b77e38bfeb2e978",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x111ad0",
+            "elf_relative": "0x11ad0"
+          },
+          {
+            "id": "ev_9bf62b38e42d335b3437b33ebf13a6ab119af4c1141397d40ae11041a3b2728a",
+            "operation": "procedure_assembly",
+            "procedure": "0x1129c0",
+            "elf_relative": "0x129c0"
+          },
+          {
+            "id": "ev_a24ed1cc4f3d5af1d8cebbbf67c1bf51010bc2b0b514b6b0497d58b6ef4fd26e",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x114590",
+            "elf_relative": "0x14590"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/player-client-feasibility/rea-wrapper.json",
+          "bytes": 33685,
+          "sha256": "5e5ed01e80fe0f6b353765e10d84f08379fef703ee221546c222d23907adba90"
+        },
+        "new_this_pass": true,
+        "subjects": [
+          {
+            "path": "work/n3/endpoint-topology/stock/system/lib64/libmedia_player_remote.so",
+            "bytes": 21504,
+            "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac"
+          }
+        ],
+        "retained_record_count": 6,
+        "selected_procedures": [
+          {
+            "id": "ev_3ce8910f968ea8a53aa51498582db565391cc32b6d95683e10921f9b364a151b",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x103410",
+            "elf_relative": "0x3410"
+          },
+          {
+            "id": "ev_4aa78f5fe9982181e2c6555460a19c0aa03cc33544194d06df4006bcadbb2cc5",
+            "operation": "procedure_assembly",
+            "procedure": "0x103410",
+            "elf_relative": "0x3410"
+          },
+          {
+            "id": "ev_79047ea82d4dbeb0e73611c67436fe346bb814f671a26be08a9ce4bc320509a7",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x104c60",
+            "elf_relative": "0x4c60"
+          },
+          {
+            "id": "ev_97a58ef9f855da410f45aa2e5e4aa6dae835075ac0fa8987a3ccdf81887ef08a",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x104430",
+            "elf_relative": "0x4430"
+          },
+          {
+            "id": "ev_d1f0a648d570c2ea7e951ff976fd155ee6b20c2fd6142589526a7a46b1a12d2e",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x105180",
+            "elf_relative": "0x5180"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/firmware-0600/ui-ipc/rea-player-c-wrapper.json",
+          "bytes": 32205,
+          "sha256": "cf1989bdade65cb8f125baa384d1928c1a84091c3a3f34afb41673941652b6bc"
+        },
+        "new_this_pass": false,
+        "subjects": [
+          {
+            "path": "work/n3/firmware-0600/stock/lib64/libmedia_player_remote.so",
+            "bytes": 21504,
+            "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac"
+          }
+        ],
+        "retained_record_count": 5,
+        "selected_procedures": [
+          {
+            "id": "ev_0e7231f43eefcea8135678ae694de08b92919738e69f501ce5ee6daaee7b2e66",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x103280",
+            "elf_relative": "0x3280"
+          },
+          {
+            "id": "ev_6894f214b8c0d3ac74d77c51003063e846cd239b0a59e14752d69a8c396dd154",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x103f10",
+            "elf_relative": "0x3f10"
+          },
+          {
+            "id": "ev_795dc1c957b61fe67e00fc1b736b3eccb580516dac85a2c985698858ffa10c84",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x103d10",
+            "elf_relative": "0x3d10"
+          },
+          {
+            "id": "ev_c91cb3873fcab1c599f544b48453a401cc8020ff68f697b7cfab1e6999630d7d",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x1035f0",
+            "elf_relative": "0x35f0"
+          },
+          {
+            "id": "ev_e60c4804c16a7237730db1d4918636eba01317a2542b2aa4c604ce17970b03ff",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x103e10",
+            "elf_relative": "0x3e10"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/firmware-0600/ui-ipc/rea-binder-client.json",
+          "bytes": 31820,
+          "sha256": "44a9b5e4113c54b433910e916a72873f6b97307254bdae70db8365f0f9de46ea"
+        },
+        "new_this_pass": false,
+        "subjects": [
+          {
+            "path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayer.so",
+            "bytes": 101800,
+            "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a"
+          }
+        ],
+        "retained_record_count": 4,
+        "selected_procedures": [
+          {
+            "id": "ev_0ae9536f81886cd48c4fec32c13dc0bd802f0a2fd9d30bbb6773ada3c4fe6a3f",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10d9e0",
+            "elf_relative": "0xd9e0"
+          },
+          {
+            "id": "ev_e2feb92ae503dbbb812f7000f6bfd564eadef37d35121b4c27c3866c7427d479",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10dc10",
+            "elf_relative": "0xdc10"
+          },
+          {
+            "id": "ev_e7cb8cf15c00eff8dddb30be479814571251805a985185f517302bab5e96f972",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10bf70",
+            "elf_relative": "0xbf70"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/firmware-0600/rea-local-player-entry-evidence.json",
+          "bytes": 27482,
+          "sha256": "fc4b51e0d6c414cb2068ff78f73838b5c293d7cdc320f625f0952a4e789f3731"
+        },
+        "new_this_pass": false,
+        "subjects": [
+          {
+            "path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayerServer.so",
+            "bytes": 110064,
+            "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33"
+          }
+        ],
+        "retained_record_count": 5,
+        "selected_procedures": [
+          {
+            "id": "ev_6661dfc17d11a71ca52ac558079d1d79f82ff62eb4e404c26d1219367f07664b",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10f690",
+            "elf_relative": "0xf690"
+          },
+          {
+            "id": "ev_d29da65f44c7fd115a432cbc89b4360249e0b4ee175ede6efb1e2b5fb0f87208",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x10d8a0",
+            "elf_relative": "0xd8a0"
+          },
+          {
+            "id": "ev_d5e083c3abdfba565579a37ccbdf000a65ca381c0e57de6fd1211c78ce8745f6",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x114a50",
+            "elf_relative": "0x14a50"
+          }
+        ]
+      },
+      {
+        "snapshot": {
+          "path": "work/n3/firmware-0600/ui-ipc/rea-player-manager.json",
+          "bytes": 105361,
+          "sha256": "64f4fab491f0a8982ee6f7e5c8ddbdf8ec7df6256787555226b8e09dd541971b"
+        },
+        "new_this_pass": false,
+        "subjects": [
+          {
+            "path": "work/n3/firmware-0600/stock/lib64/libapp_util.so",
+            "bytes": 3157208,
+            "sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9"
+          }
+        ],
+        "retained_record_count": 14,
+        "selected_procedures": [
+          {
+            "id": "ev_2f17afe3a1093d757ecc7fed7081ae11d002c8f859b81dcf21efeab52160410d",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x2cae10",
+            "elf_relative": "0x1cae10"
+          },
+          {
+            "id": "ev_322a45ec3dd51028d365a41ba6f7bb3e1bccd7daf4afdb5c14d75421843a0cb9",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x2cb850",
+            "elf_relative": "0x1cb850"
+          },
+          {
+            "id": "ev_9780ef30d0125ef71a01f5d4d4bd064dcbc509808421e1bea7335ed0e6855a65",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x2cb690",
+            "elf_relative": "0x1cb690"
+          },
+          {
+            "id": "ev_f8068016bcd2382e9e8bd35695d371f2b5e946b1e13775343a40c4bb1b1e7324",
+            "operation": "procedure_pseudo_code",
+            "procedure": "0x2ca500",
+            "elf_relative": "0x1ca500"
+          }
+        ]
+      }
+    ],
+    "linkage_and_config_manifest": [
+      {
+        "path": "work/n3/endpoint-topology/stock/system/lib64/libmedia_player_remote.so",
+        "bytes": 21504,
+        "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac",
+        "needed": [
+          "libbinder.so",
+          "libbase.so",
+          "libutils.so",
+          "libduml_util.so",
+          "libOmxPlayer.so",
+          "libDjiMediaPlayer.so",
+          "libOmxCore.so",
+          "liblog.so",
+          "libc++.so",
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "selected_symbols": [
+          "50: 00000000000035f0  1560 FUNC    GLOBAL DEFAULT   13 player_set_data_source",
+          "52: 0000000000003410   468 FUNC    GLOBAL DEFAULT   13 player_destroy",
+          "53: 0000000000003d10   252 FUNC    GLOBAL DEFAULT   13 player_prepare_async",
+          "54: 0000000000003e10   252 FUNC    GLOBAL DEFAULT   13 player_start",
+          "59: 0000000000003280   400 FUNC    GLOBAL DEFAULT   13 player_create",
+          "66: 0000000000004b60   252 FUNC    GLOBAL DEFAULT   13 player_reset",
+          "67: 0000000000004c60   252 FUNC    GLOBAL DEFAULT   13 player_release",
+          "70: 0000000000003f10   252 FUNC    GLOBAL DEFAULT   13 player_stop"
+        ]
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayer.so",
+        "bytes": 101800,
+        "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a",
+        "needed": [
+          "libbinder.so",
+          "libbase.so",
+          "libutils.so",
+          "libOmxCore.so",
+          "libOmxPlayer.so",
+          "libDjiMediaPlayerServer.so",
+          "libc++.so",
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "selected_symbols": []
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/lib64/libDjiMediaPlayerServer.so",
+        "bytes": 110064,
+        "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+        "needed": [
+          "libbinder.so",
+          "libbase.so",
+          "libutils.so",
+          "libOmxCore.so",
+          "libOmxPlayer.so",
+          "libduml_frwk.so",
+          "libduml_util.so",
+          "libduml_hal.so",
+          "libduml_osal.so",
+          "libcutils.so",
+          "liblog.so",
+          "libc++.so",
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "selected_symbols": []
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxPlayer.so",
+        "bytes": 605432,
+        "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+        "needed": [
+          "liblog.so",
+          "libOmxCore.so",
+          "libOmxGraph.so",
+          "libduml_frwk.so",
+          "libduml_util.so",
+          "libduml_hal.so",
+          "libduml_osal.so",
+          "libcutils.so",
+          "libc++.so",
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "selected_symbols": []
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/lib64/libOmxFFNetDemuxer.so",
+        "bytes": 119112,
+        "sha256": "d540f458c3fa4aeaf2c2b3f472a09236a8e3a16b99d50ac6e1eee4b0c28a99f7",
+        "needed": [
+          "liblog.so",
+          "libOmxCore.so",
+          "libOmxDuss.so",
+          "libduml_util.so",
+          "libduml_hal.so",
+          "libduml_frwk.so",
+          "libduml_osal.so",
+          "libffmpeg4.so",
+          "libcutils.so",
+          "libc++.so",
+          "libc.so",
+          "libm.so",
+          "libdl.so"
+        ],
+        "selected_symbols": [
+          "45: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND avformat_open_input",
+          "47: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND avformat_find_stream_info",
+          "61: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND av_read_frame"
+        ]
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/etc/player_cfg.json",
+        "bytes": 3240,
+        "sha256": "4f92ac0288ee45b53f43bf1f68806f52d93b3944083e51c93dab23d511aba6ca"
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/etc/omx_config.json",
+        "bytes": 2269,
+        "sha256": "598d5039b552c8d1c1f0ee681d752f5d05355dee032ebf167493b1e1d2973f32"
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/etc/init/dji_media_player.rc",
+        "bytes": 228,
+        "sha256": "013e038378d9adb07b0107f5fc361c4a331e64b50ed34331144b76d6142a7a97"
+      },
+      {
+        "path": "work/n3/endpoint-topology/stock/system/etc/init/dji_media_server.rc",
+        "bytes": 227,
+        "sha256": "d0a4209335fdb18769c9a49e0e28369a1db552694427376ec89e601083698ad2"
+      }
+    ],
+    "policy_queries": {
+      "scope": "Selected unconditional allows, including simple type-attribute expansion; no runtime authorization verdict",
+      "limits": [
+        "Excludes MLS constraints, conditional rules, extended permissions, DAC/capabilities, loaded-policy identity and actual process/file labels.",
+        "File/service context associations are archived declarations, not observed device labels."
+      ],
+      "policies": {
+        "normal": {
+          "path": "work/n3/authorization-policy/normal.cil",
+          "sha256": "74d81cc4513563dacb40e57b12c1fb4ecedbfebed62dafab36512dbfd7916959",
+          "simple_attribute_sets": 163,
+          "conditional_forms": [],
+          "queries": [
+            {
+              "source": "shell",
+              "target": "dji_service",
+              "class": "service_manager",
+              "permissions": [
+                "find"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18730,
+                  "rule": "(allow shell dji_service (service_manager (find)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "dji_service",
+              "class": "service_manager",
+              "permissions": [
+                "add",
+                "find"
+              ],
+              "matching_rules": [
+                {
+                  "line": 20297,
+                  "rule": "(allow su dji_service (service_manager (add find)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "dji_services",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18709,
+                  "rule": "(allow shell dji_domain (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "dji_services",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 20292,
+                  "rule": "(allow su dji_domain (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "dji_services",
+              "target": "shell",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 6750,
+                  "rule": "(allow dji_domain shell (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "dji_services",
+              "target": "su",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 6822,
+                  "rule": "(allow dji_domain su (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "binder_device",
+              "class": "chr_file",
+              "permissions": [
+                "append",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18600,
+                  "rule": "(allow shell binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                },
+                {
+                  "line": 18682,
+                  "rule": "(allow shell dev_type (chr_file (getattr)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "binder_device",
+              "class": "chr_file",
+              "permissions": [
+                "append",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 3400,
+                  "rule": "(allow binder_in_vendor_violators binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                },
+                {
+                  "line": 20275,
+                  "rule": "(allow su binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "system_file",
+              "class": "file",
+              "permissions": [
+                "entrypoint",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read"
+              ],
+              "matching_rules": [
+                {
+                  "line": 9404,
+                  "rule": "(allow domain system_file (file (read getattr map execute open)))"
+                },
+                {
+                  "line": 19313,
+                  "rule": "(allow shell system_file (file (ioctl read getattr lock map execute execute_no_trans entrypoint open)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "system_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 9404,
+                  "rule": "(allow domain system_file (file (read getattr map execute open)))"
+                },
+                {
+                  "line": 20496,
+                  "rule": "(allow su system_file (file (ioctl read write create getattr setattr lock append map unlink rename execute execute_no_trans open)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "shell_data_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 3101,
+                  "rule": "(allow appdomain shell_data_file (file (write getattr)))"
+                },
+                {
+                  "line": 19225,
+                  "rule": "(allow shell shell_data_file (file (ioctl read write create getattr setattr lock append map unlink rename execute execute_no_trans open)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "shell_data_file",
+              "class": "file",
+              "permissions": [],
+              "matching_rules": []
+            }
+          ]
+        },
+        "debug": {
+          "path": "work/n3/authorization-policy/debug.cil",
+          "sha256": "95ac89c12e2a784d8f32da3f57824738412388026f8542255b767f7460474812",
+          "simple_attribute_sets": 164,
+          "conditional_forms": [],
+          "queries": [
+            {
+              "source": "shell",
+              "target": "dji_service",
+              "class": "service_manager",
+              "permissions": [
+                "find"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18817,
+                  "rule": "(allow shell dji_service (service_manager (find)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "dji_service",
+              "class": "service_manager",
+              "permissions": [
+                "add",
+                "find"
+              ],
+              "matching_rules": [
+                {
+                  "line": 20533,
+                  "rule": "(allow su dji_service (service_manager (add find)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "dji_services",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18796,
+                  "rule": "(allow shell dji_domain (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "dji_services",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 20464,
+                  "rule": "(allow su dji_domain (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "dji_services",
+              "target": "shell",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 6832,
+                  "rule": "(allow dji_domain shell (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "dji_services",
+              "target": "su",
+              "class": "binder",
+              "permissions": [
+                "call",
+                "transfer"
+              ],
+              "matching_rules": [
+                {
+                  "line": 6904,
+                  "rule": "(allow dji_domain su (binder (call transfer)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "binder_device",
+              "class": "chr_file",
+              "permissions": [
+                "append",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 18683,
+                  "rule": "(allow shell binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                },
+                {
+                  "line": 18769,
+                  "rule": "(allow shell dev_type (chr_file (getattr)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "binder_device",
+              "class": "chr_file",
+              "permissions": [
+                "append",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 3403,
+                  "rule": "(allow binder_in_vendor_violators binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                },
+                {
+                  "line": 20395,
+                  "rule": "(allow su binder_device (chr_file (ioctl read write getattr lock append map open)))"
+                },
+                {
+                  "line": 20436,
+                  "rule": "(allow su dev_type (chr_file (getattr)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "system_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "entrypoint",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 9487,
+                  "rule": "(allow domain system_file (file (read getattr map execute open)))"
+                },
+                {
+                  "line": 19419,
+                  "rule": "(allow shell system_file (file (ioctl read write create getattr setattr lock append map unlink rename execute execute_no_trans entrypoint open)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "system_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "relabelfrom",
+                "relabelto",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 9487,
+                  "rule": "(allow domain system_file (file (read getattr map execute open)))"
+                },
+                {
+                  "line": 20635,
+                  "rule": "(allow su file_type (file (getattr)))"
+                },
+                {
+                  "line": 20942,
+                  "rule": "(allow su system_file (file (ioctl read write create getattr setattr lock relabelfrom relabelto append map unlink rename execute execute_no_trans open)))"
+                }
+              ]
+            },
+            {
+              "source": "shell",
+              "target": "shell_data_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "execute",
+                "execute_no_trans",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 3104,
+                  "rule": "(allow appdomain shell_data_file (file (write getattr)))"
+                },
+                {
+                  "line": 19326,
+                  "rule": "(allow shell shell_data_file (file (ioctl read write create getattr setattr lock append map unlink rename execute execute_no_trans open)))"
+                }
+              ]
+            },
+            {
+              "source": "su",
+              "target": "shell_data_file",
+              "class": "file",
+              "permissions": [
+                "append",
+                "create",
+                "getattr",
+                "ioctl",
+                "lock",
+                "map",
+                "open",
+                "read",
+                "relabelfrom",
+                "relabelto",
+                "rename",
+                "setattr",
+                "unlink",
+                "write"
+              ],
+              "matching_rules": [
+                {
+                  "line": 20635,
+                  "rule": "(allow su file_type (file (getattr)))"
+                },
+                {
+                  "line": 20904,
+                  "rule": "(allow su shell_data_file (file (ioctl read write create getattr setattr lock relabelfrom relabelto append map unlink rename open)))"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "context_evidence": [
+        {
+          "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_service_contexts",
+          "sha256": "2bd865336ced4208fb7d71eceeaa55d3515954df768244f2efb5b1c6db49350f",
+          "matches": [
+            {
+              "line": 193,
+              "text": "dji.media.player                          u:object_r:dji_service:s0"
+            }
+          ]
+        },
+        {
+          "path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/vendor_file_contexts",
+          "sha256": "71df3f7402b7832e28f6b7909225263a894a08a0a3d1c08df7bfc72b12ff98f4",
+          "matches": [
+            {
+              "line": 131,
+              "text": "/system/bin/dji_media_player\t\tu:object_r:dji_services_exec:s0"
+            },
+            {
+              "line": 132,
+              "text": "/system/bin/dji_media_server\t\tu:object_r:dji_services_exec:s0"
+            }
+          ]
+        },
+        {
+          "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_file_contexts",
+          "sha256": "bdf42056bdb18d8ae76cebf35d323dc92b13fa8e2474fd634d663f64ada7d731",
+          "matches": [
+            {
+              "line": 45,
+              "text": "/system(/.*)?\t\tu:object_r:system_file:s0"
+            },
+            {
+              "line": 132,
+              "text": "/data/local/tmp(/.*)?\t\tu:object_r:shell_data_file:s0"
+            },
+            {
+              "line": 166,
+              "text": "/data/local/tmp/ltp(/.*)?\t\tu:object_r:nativetest_data_file:s0"
+            }
+          ]
+        }
+      ]
+    },
+    "findings": [
+      "Exported C wrapper reaches local dji.media.player Binder service; no PC-exposed source setter follows from this.",
+      "Selected normal-policy allows cover shell/su service discovery and Binder calls/callbacks; runtime execution and effective authorization remain unknown.",
+      "With dji.player.instances==1 and an existing client, service create registers a callback and returns the existing backend; assembly corroborates this branch.",
+      "Archived player_cfg.json sets MaxInstances=1, but loadCfg first reads /data/player_cfg.data; live configuration is unknown.",
+      "Stock UI PlayerManager::init calls player_create; singleton behavior therefore creates a plausible shared-owner conflict, not a proof of the current live state.",
+      "player_destroy does not delete/disconnect in its inspected body; assembly corroborates the absence of those calls.",
+      "Release/reset act on shared player state; Client::destroy clears the callback list; Binder death unregister does not prove source/display restoration.",
+      "FFNetDemuxer copies the URI into owned string state and calls avformat_open_input plus avformat_find_stream_info; no validated format or Eyepiece compatibility is established."
+    ],
+    "unresolved": [
+      "Qualified code-launch method, installed binary/policy hashes and effective process/file labels",
+      "Exact callable prototypes and callback/event/lifetime contract",
+      "Linker namespace/dependency compatibility and full file/network permission checks",
+      "Runtime configuration, UI ownership transfer and display-mode restoration",
+      "Bounded stop/release and crash recovery that preserve other clients",
+      "Accepted live stream format, decoder/output constraints and Windows USB transport"
+    ]
+  },
+  "local_artifacts": [
+    {
+      "path": "work/n3/tbie-compatibility/check_compatibility.py",
+      "bytes": 11248,
+      "sha256": "2e7596b176f3309f5fce217790630645411f15774280dc41e7ca33dac1f3c4b5"
+    },
+    {
+      "path": "work/n3/tbie-compatibility/crosscheck.py",
+      "bytes": 1868,
+      "sha256": "4ecbddb0a86f502a97e4eff248d18eaeeed1c677ba0cd19ae69454ca31b8d2bd"
+    },
+    {
+      "path": "work/n3/tbie-compatibility/result.json",
+      "bytes": 68596,
+      "sha256": "e86bfe5a4fabaea58644af318de79f6ec3c813aadd4f25f9196dc52c13448fe9"
+    },
+    {
+      "path": "work/n3/tbie-compatibility/crosscheck.json",
+      "bytes": 893,
+      "sha256": "ed9cb0ff367dfbfcc2c534339cd989548e35bc2c0db40e3ac2a1fd8c3c9e336e"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/inspect_permissions.py",
+      "bytes": 3836,
+      "sha256": "5844db80ad53223b978231e6d655daa94d2c1854da3a663d4924e639907806a4"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/permissions.json",
+      "bytes": 15876,
+      "sha256": "5e4387d84d94ded7e67b318de3564dc48070ce66f1473e71d932f78ff5ec2876"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/artifact-manifest.json",
+      "bytes": 4199,
+      "sha256": "3f287a7b7738ee88e99bb7c138e8197b568daa98cf306d8f76c97897bab60e2d"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/finalize_evidence.py",
+      "bytes": 11542,
+      "sha256": "e10563a8758eabbd88fac888b8b7e685f70025c3cabf46766aed82ed182f4b17"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libDjiMediaPlayer.so.dynamic.txt",
+      "bytes": 2096,
+      "sha256": "3426133682ae7deaa0413a77c5729112b70b9360147609ed50f30e5608ccfc0b"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libDjiMediaPlayer.so.symbols.txt",
+      "bytes": 29894,
+      "sha256": "517fe8197f406d01229a26aeca1aa58e67ec47c9efbd35e3ad3e296580219490"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libDjiMediaPlayerServer.so.dynamic.txt",
+      "bytes": 2458,
+      "sha256": "df0c59fb14667f7877b7567d6fb3460ccee76bc3fbb0bba5527b0789eae4b81a"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libDjiMediaPlayerServer.so.symbols.txt",
+      "bytes": 35929,
+      "sha256": "0d772eab2327885c17c79e14125366e386c327193d057de5e974a6711383cca1"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libOmxFFNetDemuxer.so.dynamic.txt",
+      "bytes": 2305,
+      "sha256": "ee909216720446bdef253ccc332daa6581bf7b2900049fabe2ec22731dd7b9be"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libOmxFFNetDemuxer.so.symbols.txt",
+      "bytes": 21572,
+      "sha256": "6d176fbc906dd726bfcce04296cbdaffadeaebd93542de70a0371b0caa4c95c9"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libOmxPlayer.so.dynamic.txt",
+      "bytes": 2231,
+      "sha256": "6b52c6458f9f380408085cca0b3d9e3b1caa849ea2c59241d29979b3031da9a3"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libOmxPlayer.so.symbols.txt",
+      "bytes": 73191,
+      "sha256": "cdee7632a46ccbc06648a5f06c192e3d0eed6a074925af3344bc984a7fb43e36"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libmedia_player_remote.so.dynamic.txt",
+      "bytes": 2128,
+      "sha256": "5377b3cd417bc8a1b7e0b11d2c028b042e323f01af4eab935f059f907c671c0e"
+    },
+    {
+      "path": "work/n3/player-client-feasibility/libmedia_player_remote.so.symbols.txt",
+      "bytes": 6665,
+      "sha256": "cffa53d20c25ff293c555be341b1e761556b860ecc990a817d6fca4db22f9745"
+    }
+  ],
+  "validation": {
+    "input_and_snapshot_subject_hashes_rechecked": true,
+    "upstream_sha256_and_git_blob_checked": true,
+    "published_candidate_file_checks": 12,
+    "published_candidate_matches": 0,
+    "aes_and_checksum_known_answers_passed": true,
+    "truncated_and_corrupt_ciphertext_rejected_for_both_inputs": true,
+    "independent_openssl_comparison_passed_for_one_candidate_per_file": true,
+    "raw_firmware_and_analysis_outputs_remain_ignored": true,
+    "not_tested": [
+      "Device access or restoration",
+      "Windows sender",
+      "N3 video",
+      "A compiled player client"
+    ]
+  },
+  "publication": {
+    "firmware_binaries_included": false,
+    "raw_snapshots_included": false,
+    "hostnames_serials_home_paths_included": false,
+    "git_history_rewritten": false,
+    "evidence_paths": "Repository-relative references to retained ignored files; these are not downloadable public artifacts."
+  }
+}

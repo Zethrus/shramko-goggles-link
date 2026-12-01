@@ -32,6 +32,14 @@ remain unresolved. Upstream issue #7 adds 0500/1100 reports and a USB Client
 mode setup tip, but no qualifying 0600 access or video path. No device operation
 followed; current notes use generic host descriptions.
 
+The [decoding and stock-player client study](N3_0600_DECODING_PLAYER.md) then
+tested six published TBIE candidates against the exact TA and boot containers;
+none passed plaintext validation. Selected normal-policy rules permit player
+IPC from `shell`, but no process-launch path is established. The player can
+share its backend with the stock UI, and isolated cleanup/restoration remains
+unproved. No client implementation or live test followed. The goggles can
+remain off; see the [evidence index](n3-0600-decoding-player-evidence.json).
+
 Offline follow-up: the public `01.00.0600` archive pairs that release label with IMaH version
 bytes `01.00.06.00` and contains the same E3T build date/time as the live identity reply. Its
 simulator parser is present, but simulator mode is disabled and its media implementation library

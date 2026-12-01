@@ -1,5 +1,15 @@
 # Status
 
+N3/0600 decoding and player-client study, 2026-12-01: the
+[two offline follow-ups](N3_0600_DECODING_PLAYER.md) are complete. All six
+published TBIE candidates failed plaintext validation on both retained inputs.
+The stock player has a local client interface and selected normal-policy IPC
+permissions, but its singleton branch shares the existing backend and cleanup
+is not an isolated inverse. No qualified access path, client implementation,
+or video result emerged. No live test follows; the goggles can remain off.
+The [evidence index](n3-0600-decoding-player-evidence.json) records the checks,
+41 new native-analysis records, input hashes and remaining limits.
+
 N3/0600 authorization and policy follow-up, 2026-12-01: the
 [bounded feasibility review](N3_0600_AUTHORIZATION_POLICY.md) found no applicable
 local decoding path for the encrypted verifier and did not recover native init.

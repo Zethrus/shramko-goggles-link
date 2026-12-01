@@ -14,6 +14,11 @@ upstream issue and diagnostic log supplied as new pointers. No goggles were
 accessed, no target executable was run, and no firmware or tooling was installed.
 No external message was sent. The goggles can remain off and unplugged.
 
+Subsequent approved work tested published decoding candidates and examined
+the stock-player client contract. See the
+[decoding/player follow-up](N3_0600_DECODING_PLAYER.md); the earlier local-only
+tool search below is a historical result, not the final decoding coverage.
+
 ## Authorization decoding feasibility
 
 The exact trusted application remains
