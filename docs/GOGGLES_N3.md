@@ -61,6 +61,15 @@ fallback. No adapter into the stock player's source setter was established. Actu
 N3 table definitions/effects and other service routes remain unresolved. Hardware
 testing stays paused; no power-on or device operation was requested.
 
+The approved [table-definition investigation](N3_TABLE_DEFINITIONS.md) recovered
+and decoded all four Assistant templates plus its 1,038-entry alias map. The
+templates label existing device table items; they do not establish the N3's
+runtime command list. The compiled ZV300 profile enables the shared manager,
+but the bounded media screen found no operation linking PC video to the player.
+This closes the Assistant-table lead without a device test. Keep the goggles
+off; resume this lead only with new evidence of a specific stock input operation.
+The unmodified route remains unproven, and root is not shown necessary.
+
 ## What is implemented
 
 - `scripts/probe_n3.py` reads cached Linux sysfs descriptors with Python's standard library.

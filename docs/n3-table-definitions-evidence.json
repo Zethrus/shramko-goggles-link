@@ -1,0 +1,1254 @@
+{
+  "schema": "n3-table-definitions-evidence-v1",
+  "investigated": "2026-11-30",
+  "baseline_commit": "476b45f1f29a1852e9efa4d9a7e984053457a37d",
+  "scope": "Offline Assistant shared-table resources and compiled ZV300 model gate; bounded media screening.",
+  "decision": "No qualifying PC-to-N3 video operation; close this Assistant-table lead without a device test.",
+  "target": {
+    "model": "DJI Goggles N3",
+    "owner_reported_firmware": "01.00.06.00",
+    "host": "EDISON Windows, RTX 3060 12GB",
+    "device_modification_allowed": false
+  },
+  "effects": {
+    "device_access": false,
+    "packets_sent": 0,
+    "target_code_executed": false,
+    "application_code_changed": false,
+    "root_or_adb": false,
+    "analysis_session_closed": true
+  },
+  "inputs": {
+    "service": {
+      "path": "work/n3/assistant-control/extracted/app/DJIEngine/DJIService.exe",
+      "bytes": 7055872,
+      "sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383"
+    },
+    "goggles_plugin": {
+      "path": "work/n3/assistant-control/extracted/app/DJIEngine/DJIServices/DJIGlsService.dll",
+      "bytes": 6875136,
+      "sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808"
+    }
+  },
+  "resources": {
+    "qt_version": 3,
+    "registration_call_vas": [
+      "0x404d81",
+      "0x4efc41"
+    ],
+    "tree_nodes": 11,
+    "files": [
+      {
+        "path": ":/template/Resources/Template.cfg",
+        "node": 6,
+        "flags": 0,
+        "payload_file_offset": 5098916,
+        "payload_bytes": 198800,
+        "payload_sha256": "bec3a98c91d20e441251829295eef78c1321ed704d0aa37359e0ac4c309cc414",
+        "decoded_bytes": 198800,
+        "decoded_sha256": "bec3a98c91d20e441251829295eef78c1321ed704d0aa37359e0ac4c309cc414",
+        "output": "work/n3/table-definitions/qrc/template/Resources/Template.cfg"
+      },
+      {
+        "path": ":/template/Resources/Template xw0607.cfg",
+        "node": 7,
+        "flags": 0,
+        "payload_file_offset": 4534136,
+        "payload_bytes": 224144,
+        "payload_sha256": "5bcdd9c304602a21948b2432604326d07c746a9d63c394ab5e22bc586209861b",
+        "decoded_bytes": 224144,
+        "decoded_sha256": "5bcdd9c304602a21948b2432604326d07c746a9d63c394ab5e22bc586209861b",
+        "output": "work/n3/table-definitions/qrc/template/Resources/Template xw0607.cfg"
+      },
+      {
+        "path": ":/template/Resources/map.json",
+        "node": 8,
+        "flags": 0,
+        "payload_file_offset": 4758284,
+        "payload_bytes": 112592,
+        "payload_sha256": "414a8f5a9077eb780840a13a103030b53d50e9e7aaa9d11955ab205f882a1411",
+        "decoded_bytes": 112592,
+        "decoded_sha256": "414a8f5a9077eb780840a13a103030b53d50e9e7aaa9d11955ab205f882a1411",
+        "output": "work/n3/table-definitions/qrc/template/Resources/map.json"
+      },
+      {
+        "path": ":/template/Resources/Template v3.2.7.0.cfg",
+        "node": 9,
+        "flags": 0,
+        "payload_file_offset": 4870880,
+        "payload_bytes": 228032,
+        "payload_sha256": "c400835530e1a0bd2c81fb23430d1e0f3b870c29bc1429aa0e37836a39195562",
+        "decoded_bytes": 228032,
+        "decoded_sha256": "c400835530e1a0bd2c81fb23430d1e0f3b870c29bc1429aa0e37836a39195562",
+        "output": "work/n3/table-definitions/qrc/template/Resources/Template v3.2.7.0.cfg"
+      },
+      {
+        "path": ":/template/Resources/Template v3.2.14.0.cfg",
+        "node": 10,
+        "flags": 0,
+        "payload_file_offset": 5297720,
+        "payload_bytes": 234480,
+        "payload_sha256": "b20b016aa7645284e672aa29f660b33626b6576792a96e6d0b57a86fd81443b8",
+        "decoded_bytes": 234480,
+        "decoded_sha256": "b20b016aa7645284e672aa29f660b33626b6576792a96e6d0b57a86fd81443b8",
+        "output": "work/n3/table-definitions/qrc/template/Resources/Template v3.2.14.0.cfg"
+      },
+      {
+        "path": ":/devicexml/Resources/device.xml",
+        "node": 4,
+        "flags": 0,
+        "payload_file_offset": 4532980,
+        "payload_bytes": 1152,
+        "payload_sha256": "18d7f4fb1bd77b05eaf5396caa684b292d9ca0313bf5c33972e2ad1039b237a2",
+        "decoded_bytes": 1152,
+        "decoded_sha256": "18d7f4fb1bd77b05eaf5396caa684b292d9ca0313bf5c33972e2ad1039b237a2",
+        "output": "work/n3/table-definitions/qrc/devicexml/Resources/device.xml"
+      }
+    ]
+  },
+  "decoding": {
+    "algorithm": "AES-256-ECB; observed final-block length trailer",
+    "key_recovered_from_shipped_code": true,
+    "key_published": false,
+    "files": [
+      {
+        "resource": ":/template/Resources/Template.cfg",
+        "ciphertext_sha256": "bec3a98c91d20e441251829295eef78c1321ed704d0aa37359e0ac4c309cc414",
+        "plaintext_sha256": "500911fafea706e1a798ff1d8a137f05f0d24db698d2a8c29921758795a16bde",
+        "plaintext_bytes": 198783,
+        "trailer_count": 17,
+        "utf8_valid": true,
+        "reencryption_matches": true,
+        "kind": "cfg",
+        "records_or_lines": 1497,
+        "output": "work/n3/table-definitions/decoded/Template.cfg"
+      },
+      {
+        "resource": ":/template/Resources/Template xw0607.cfg",
+        "ciphertext_sha256": "5bcdd9c304602a21948b2432604326d07c746a9d63c394ab5e22bc586209861b",
+        "plaintext_sha256": "fdf116a86ab49da75d3dd7e0708c4d1366b47330269479bf4a876c30e846349f",
+        "plaintext_bytes": 224116,
+        "trailer_count": 28,
+        "utf8_valid": true,
+        "reencryption_matches": true,
+        "kind": "cfg",
+        "records_or_lines": 1718,
+        "output": "work/n3/table-definitions/decoded/Template xw0607.cfg"
+      },
+      {
+        "resource": ":/template/Resources/map.json",
+        "ciphertext_sha256": "414a8f5a9077eb780840a13a103030b53d50e9e7aaa9d11955ab205f882a1411",
+        "plaintext_sha256": "83ef693d3ca4c418d02fec25bdfa30676e5f8d3ce1efe90d2bee90ad20a8dba5",
+        "plaintext_bytes": 112566,
+        "trailer_count": 26,
+        "utf8_valid": true,
+        "reencryption_matches": true,
+        "kind": "json",
+        "records_or_lines": 1038,
+        "output": "work/n3/table-definitions/decoded/map.json"
+      },
+      {
+        "resource": ":/template/Resources/Template v3.2.7.0.cfg",
+        "ciphertext_sha256": "c400835530e1a0bd2c81fb23430d1e0f3b870c29bc1429aa0e37836a39195562",
+        "plaintext_sha256": "f9f5e0e679ab276473817b9d13f00a5742fbc615c0649e3c5875112a32241c1d",
+        "plaintext_bytes": 228009,
+        "trailer_count": 23,
+        "utf8_valid": true,
+        "reencryption_matches": true,
+        "kind": "cfg",
+        "records_or_lines": 1731,
+        "output": "work/n3/table-definitions/decoded/Template v3.2.7.0.cfg"
+      },
+      {
+        "resource": ":/template/Resources/Template v3.2.14.0.cfg",
+        "ciphertext_sha256": "b20b016aa7645284e672aa29f660b33626b6576792a96e6d0b57a86fd81443b8",
+        "plaintext_sha256": "cfddbab8ac980292c9c2ae89b6443ae4dcd285d20974f4c01a3a82c0f1d0249c",
+        "plaintext_bytes": 234451,
+        "trailer_count": 29,
+        "utf8_valid": true,
+        "reencryption_matches": true,
+        "kind": "cfg",
+        "records_or_lines": 1777,
+        "output": "work/n3/table-definitions/decoded/Template v3.2.14.0.cfg"
+      }
+    ]
+  },
+  "definitions": {
+    "pattern": "video|stream|media|play|source|url|rtsp|rtmp|hdmi|goggles|glass|zv300|simulat|h264|h265|decode|encode|display|screen|liveview|usb|tcp|udp|image|camera",
+    "templates": [
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "lines": 1777,
+        "rows": 1769,
+        "types": {
+          "0": 949,
+          "1": 743,
+          "2": 77
+        }
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "lines": 1731,
+        "rows": 1724,
+        "types": {
+          "0": 943,
+          "1": 704,
+          "2": 77
+        }
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "lines": 1718,
+        "rows": 1710,
+        "types": {
+          "0": 949,
+          "1": 684,
+          "2": 77
+        }
+      },
+      {
+        "file": "Template.cfg",
+        "lines": 1497,
+        "rows": 1492,
+        "types": {
+          "0": 927,
+          "1": 497,
+          "2": 68
+        }
+      }
+    ],
+    "template_hits": [
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 382,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_svn",
+        "display_name": "g_cfg_debug_simulator_gps_svn"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 383,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_mvo_flag",
+        "display_name": "g_cfg_debug_simulator_mvo_flag"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 384,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_hdop",
+        "display_name": "g_cfg_debug_simulator_gps_hdop"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 394,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_check_motor",
+        "display_name": "g_cfg_debug_simulator_check_motor"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 395,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gyro_acc_use_filter",
+        "display_name": "g_cfg_debug_simulator_gyro_acc_use_filter"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 706,
+        "type": 0,
+        "raw_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type",
+        "display_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 1170,
+        "type": 1,
+        "raw_name": "g_status_rc_func_data",
+        "display_name": "g_status_rc_func_data"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 1211,
+        "type": 1,
+        "raw_name": "g_status_rc_func_state",
+        "display_name": "g_status_rc_func_state"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 1252,
+        "type": 1,
+        "raw_name": "g_status_rc_rc_func_map_table",
+        "display_name": "g_status_rc_rc_func_map_table"
+      },
+      {
+        "file": "Template v3.2.14.0.cfg",
+        "line": 1320,
+        "type": 1,
+        "raw_name": "g_status_camera_status_data_all",
+        "display_name": "g_status_camera_status_data_all"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 382,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_svn",
+        "display_name": "g_cfg_debug_simulator_gps_svn"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 383,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_mvo_flag",
+        "display_name": "g_cfg_debug_simulator_mvo_flag"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 384,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_hdop",
+        "display_name": "g_cfg_debug_simulator_gps_hdop"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 394,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_check_motor",
+        "display_name": "g_cfg_debug_simulator_check_motor"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 395,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gyro_acc_use_filter",
+        "display_name": "g_cfg_debug_simulator_gyro_acc_use_filter"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 700,
+        "type": 0,
+        "raw_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type",
+        "display_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type"
+      },
+      {
+        "file": "Template v3.2.7.0.cfg",
+        "line": 1292,
+        "type": 1,
+        "raw_name": "g_status_camera_status_data_all",
+        "display_name": "g_status_camera_status_data_all"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 382,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_svn",
+        "display_name": "g_cfg_debug_simulator_gps_svn"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 383,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_mvo_flag",
+        "display_name": "g_cfg_debug_simulator_mvo_flag"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 384,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_hdop",
+        "display_name": "g_cfg_debug_simulator_gps_hdop"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 394,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_check_motor",
+        "display_name": "g_cfg_debug_simulator_check_motor"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 395,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gyro_acc_use_filter",
+        "display_name": "g_cfg_debug_simulator_gyro_acc_use_filter"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 706,
+        "type": 0,
+        "raw_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type",
+        "display_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 1170,
+        "type": 1,
+        "raw_name": "g_status_rc_func_data",
+        "display_name": "g_status_rc_func_data"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 1211,
+        "type": 1,
+        "raw_name": "g_status_rc_func_state",
+        "display_name": "g_status_rc_func_state"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 1252,
+        "type": 1,
+        "raw_name": "g_status_rc_rc_func_map_table",
+        "display_name": "g_status_rc_rc_func_map_table"
+      },
+      {
+        "file": "Template xw0607.cfg",
+        "line": 1320,
+        "type": 1,
+        "raw_name": "g_status_camera_status_data_all",
+        "display_name": "g_status_camera_status_data_all"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 408,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_svn",
+        "display_name": "g_cfg_debug_simulator_gps_svn"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 409,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_mvo_flag",
+        "display_name": "g_cfg_debug_simulator_mvo_flag"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 410,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gps_hdop",
+        "display_name": "g_cfg_debug_simulator_gps_hdop"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 417,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_check_motor",
+        "display_name": "g_cfg_debug_simulator_check_motor"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 418,
+        "type": 0,
+        "raw_name": "g_cfg_debug_simulator_gyro_acc_use_filter",
+        "display_name": "g_cfg_debug_simulator_gyro_acc_use_filter"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 669,
+        "type": 0,
+        "raw_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type",
+        "display_name": "g_config_imu_para_cfg_imu_adv_func_vo_source_type"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 916,
+        "type": 0,
+        "raw_name": "g_config_sim_model_source",
+        "display_name": "g_config_sim_model_source"
+      },
+      {
+        "file": "Template.cfg",
+        "line": 1050,
+        "type": 1,
+        "raw_name": "g_status_camera_status_data_all",
+        "display_name": "g_status_camera_status_data_all"
+      }
+    ],
+    "map_entries": 1038,
+    "map_levels": {
+      "0": 893,
+      "1": 145
+    },
+    "map_hits": [
+      {
+        "name": "pramsDedicate_F_CHL_VIDEO_ACTIVE_OUTPUT",
+        "old_alias": "F_CHL_VIDEO_ACTIVE_OUTPUT",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_F_CHL_VIDEO_DEFAULT_OUTPUT",
+        "old_alias": "F_CHL_VIDEO_DEFAULT_OUTPUT",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_F_CHL_VIDEO_FREQ",
+        "old_alias": "F_CHL_VIDEO_FREQ",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA",
+        "old_alias": "RC_CAMERA",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA_suffixHashMAP",
+        "old_alias": "MAP_RC_CAMERA",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA_suffixHashR",
+        "old_alias": "R_RC_CAMERA",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA_suffixHashdata",
+        "old_alias": "RC_CAMERA_data",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA_suffixHashdir",
+        "old_alias": "RC_CAMERA_dir",
+        "limit_level": 0
+      },
+      {
+        "name": "pramsDedicate_RC_CAMERA_suffixHashS",
+        "old_alias": "S_RC_CAMERA",
+        "limit_level": 0
+      }
+    ],
+    "unique_command_names": 77,
+    "meaning": "Templates label existing dynamic-table items; map entries contain aliases and access levels, not model-specific capabilities."
+  },
+  "source_facts": {
+    "source": "work/n3/assistant-control/asar-valid/build/GLASS.js",
+    "source_sha256": "355529bcc5ccc82e8b9dc1fba4d88eca25c4f60f35bd8da4d940555a874811a1",
+    "parser": "acorn",
+    "parser_version": "8.19.0",
+    "facts": [
+      {
+        "name": "F_CHL_SHUTTER_FREQ",
+        "english": "Shutter PWM Frequency",
+        "character_start": 794490,
+        "character_end": 794555,
+        "byte_start": 901395,
+        "bytes": 73,
+        "sha256": "f47537f75f2aec842ce90931e828be1c9e1934e394cca57c5b392a94162f29c8"
+      },
+      {
+        "name": "F_CHL_VIDEO_FREQ",
+        "english": "Frequency",
+        "character_start": 810734,
+        "character_end": 810780,
+        "byte_start": 924062,
+        "bytes": 50,
+        "sha256": "669819b81497feba5a021a76d7d239a71240d10d5a5a04706cb5cc5356dc3efb"
+      },
+      {
+        "name": "F_CHL_VIDEO_DEFAULT_OUTPUT",
+        "english": "Default Pulse Bandwidth",
+        "character_start": 810781,
+        "character_end": 810853,
+        "byte_start": 924113,
+        "bytes": 80,
+        "sha256": "3e64b3871529e72bfd07e62b33641a599925378565046838f237fbe9588cbc75"
+      },
+      {
+        "name": "F_CHL_VIDEO_ACTIVE_OUTPUT",
+        "english": "Triggering Bandwidth",
+        "character_start": 810854,
+        "character_end": 810922,
+        "byte_start": 924194,
+        "bytes": 76,
+        "sha256": "2b0e8955281ecda7b781c9ac9e5214eb0a8594b7629eb5cd4f13697deb269d53"
+      },
+      {
+        "name": "fchannel_video",
+        "english": "Record",
+        "character_start": 811108,
+        "character_end": 811149,
+        "byte_start": 924476,
+        "bytes": 45,
+        "sha256": "b04fb283cc511d434ac0f954e1a01df2309b45cae85214c5937363e5049ba8b0"
+      },
+      {
+        "name": "fchannel_pause",
+        "english": "Playback",
+        "character_start": 811150,
+        "character_end": 811193,
+        "byte_start": 924522,
+        "bytes": 47,
+        "sha256": "3e55718eacfea0b4901383c0c50ed26dfcd5e0538d4e8938510d53279f17f6fb"
+      }
+    ]
+  },
+  "native_facts": [
+    {
+      "claim": "Decoder wrapper and independent-block AES operation recovered from shipped code.",
+      "evidence": [
+        "ev_031d329bbaf8531e26224e9c5be2990fc4a7634c9d9cdbee7b0a93bdcb718cd9",
+        "ev_d876954238ef9aa28ef15b7f4fed9ab121e26167c1d9c5197115b693bc4b03fb",
+        "ev_39d9298e0d9f849cf0790ee3c12e697dceec8c4d0e5229d2a8557de82c78f058",
+        "ev_f9584f8830b452c7cd65793523d3e1f1f10fca0365721a51759ea4b03c9d2d3f"
+      ]
+    },
+    {
+      "claim": "Command template parser at virtual slot +0x34 matches type 2 and an existing name before changing its display string.",
+      "address": "0x102b6850",
+      "vtable": "0x104fde50",
+      "evidence": [
+        "ev_0817faa45770f544c6ba5f0899572612c63fadc6fe6a251c42a7e95cf6d5b964",
+        "ev_5ed1f32a17c07b5c072c4a4b03e1e59053e5f8af3b7351d4c6a5d29cf5546ea9",
+        "ev_b240d1c63b40e670a7453e53a30de10144f781542201a8336aaf234349ae2e66"
+      ]
+    },
+    {
+      "claim": "ZV300ProductConfig constructs profile at 0x100360d0 and sets table-manager flag byte +9 to 1. Shared goggles constructor reads that gate and stores manager at +0x2c.",
+      "evidence": [
+        "ev_f0c5fe44947fbe027757c7dcabfc056b3edcfe7d07a0d9d1e1992f306055ae16",
+        "ev_0650a5bd07120d4bc08d2078522cbe9fdc0982cb2b0a6eedc74fab29a091d8a7",
+        "ev_beda9507d689b2fe30f6c44e80a2e00f75c0e023b72d10b850eff927761c7f9a",
+        "ev_f2f7b13951204703215b8a5e91ca53f0d260245d52f48f992e199bb0c2ba403d",
+        "ev_08e11d947d8e721671481450d7a4c09ecf70106537b7a294a8edcf8e18ecaf35"
+      ]
+    },
+    {
+      "claim": "Map loader consumes old_alias and limit_level; no model or firmware field exists in any decoded map record.",
+      "evidence": [
+        "ev_57134fb142ce2f9d2baa7b18993a63f629be3572d66930ee72db9dce2e3df9c2"
+      ]
+    }
+  ],
+  "original_byte_checks": [
+    {
+      "address": "0x1001c820",
+      "bytes": 4,
+      "hex": "8a4109c3"
+    },
+    {
+      "address": "0x10036124",
+      "bytes": 6,
+      "hex": "66c746080101"
+    },
+    {
+      "address": "0x10054ee2",
+      "bytes": 5,
+      "hex": "e83979fcff"
+    }
+  ],
+  "candidate_screen": [
+    {
+      "family": "F-channel VIDEO settings",
+      "aliases": [
+        "F_CHL_VIDEO_ACTIVE_OUTPUT",
+        "F_CHL_VIDEO_DEFAULT_OUTPUT",
+        "F_CHL_VIDEO_FREQ"
+      ],
+      "result": "UI labels indicate frequency and pulse/trigger width, consistent with peripheral control; no source URI or frame-input operation established.",
+      "confidence": "High for labels and numeric adapter; inferred purpose, not runtime validation."
+    },
+    {
+      "family": "Simulator/VO source parameters",
+      "example": "g_config_sim_model_source",
+      "result": "Numeric template parameters; no established bridge to the stock player. The exact example is absent from the selected firmware corpus.",
+      "confidence": "High for template entry; downstream numeric effects remain unresolved."
+    },
+    {
+      "family": "RC camera/status names",
+      "examples": [
+        "RC_CAMERA",
+        "g_status_camera_status_data_all"
+      ],
+      "result": "Remote-control aliases and status metadata yield no operation carrying an arbitrary media source or video payload.",
+      "confidence": "Screening only; not a full downstream audit."
+    }
+  ],
+  "firmware_name_screen": {
+    "scope": "Selected original ELF files previously extracted in stock/ and stock-network/, excluding derived debug ELFs; not every firmware file. Literal absence does not exclude hashed/numeric/stripped handlers.",
+    "needles": [
+      "F_CHL_VIDEO_ACTIVE_OUTPUT",
+      "F_CHL_VIDEO_DEFAULT_OUTPUT",
+      "F_CHL_VIDEO_FREQ",
+      "g_config_sim_model_source"
+    ],
+    "records": [
+      {
+        "path": "work/n3/firmware-0600/stock/bin/dji_glasses",
+        "bytes": 258680,
+        "sha256": "7f4589c84ff87bffed59e3d636b7fbd7be8bfceab86b28b024d94c272b7426a4",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/bin/dji_media_server",
+        "bytes": 153296,
+        "sha256": "1f6b5216d811e4e8d1414348aafbad4b0be9f7911672d79d139718f3e11fd3bf",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/bin/dji_playerclienttest",
+        "bytes": 13000,
+        "sha256": "95f81799a2e3262ba599334db2fd7b09f95f1d3abcaa660328ef880755dc2056",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/bin/dji_sys",
+        "bytes": 1729712,
+        "sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayer.so",
+        "bytes": 101800,
+        "sha256": "27dc1c5226be48cda9091f05f8b2d34d1284ffe2205f135b26125c6c6f9e6a0a",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libDjiMediaPlayerServer.so",
+        "bytes": 110064,
+        "sha256": "735adad24a36972863d39f8c4c292c4d74612d99bee8fc2ffc1a0ade50d85b33",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libMediaPipeBuilder.so",
+        "bytes": 198208,
+        "sha256": "0a01ff08ed515951452d303edf88c7de78f5812418d67a7b80db7b7ac29f79b8",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libMediaServerCommon.so",
+        "bytes": 565936,
+        "sha256": "c071a3d788489532e3406ae47d8a3fc7b860f1371f128a8719ce1dae82d3c9e1",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libMediaSimulatorLinker.so",
+        "bytes": 47336,
+        "sha256": "749c89c6972f4205d5e35ced23f31530d9fe4995f97de3dbfbb64dd827863537",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libOmxDuss.so",
+        "bytes": 95736,
+        "sha256": "e73f8e97982ce6bf73424f60a4827ab008140d80920b5af20e44192febbb2b05",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libOmxFFNetDemuxer.so",
+        "bytes": 119112,
+        "sha256": "d540f458c3fa4aeaf2c2b3f472a09236a8e3a16b99d50ac6e1eee4b0c28a99f7",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libOmxPlayer.so",
+        "bytes": 605432,
+        "sha256": "b4f3c8f92b3834431501329904481902981e94712a3451363ae29d800557cdba",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libWorkModeDmp.so",
+        "bytes": 31760,
+        "sha256": "7ba8df791f14595757da7c749c56c093847c730974c763f87b37e74d2869f518",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libWorkModeLiveview.so",
+        "bytes": 293864,
+        "sha256": "85851c4da4c9779d693ac2f663f4987bc5a6500607e4fc8fdc2b9d1ec8a8932b",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libWorkModeLocalPlayback.so",
+        "bytes": 7272,
+        "sha256": "ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libWorkModeSimulator.so",
+        "bytes": 3848,
+        "sha256": "2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libapp_util.so",
+        "bytes": 3157208,
+        "sha256": "09fe04ccc7b639f0e851c8c25875f549543c00aac91932d5f9b3dc5f949f64f9",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libduml_frwk.so",
+        "bytes": 2566752,
+        "sha256": "a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libduml_hal.so",
+        "bytes": 944976,
+        "sha256": "0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libew_gls.so",
+        "bytes": 92753552,
+        "sha256": "4fe586f78ab9c4d4411b1f217d826189cbc19e840b67c93c39f4193d0729eb5c",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libmedia_player_local.so",
+        "bytes": 18496,
+        "sha256": "67f535008c179b4a53c55eccd9a2aa1b4eccb1f98410946208bccdb96a6f8e08",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libmedia_player_remote.so",
+        "bytes": 21504,
+        "sha256": "f187a0c641dc02ddfb6290d9b5b64ff3d066544d5faa345e4abbdc1522c3b3ac",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock/lib64/libmedia_player_service.so",
+        "bytes": 91408,
+        "sha256": "c37fe6e2ea145a654d6c3be2f04f5bac83353e4c9be70d32a48cab7ec2538e34",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/bin/dji_ftpd",
+        "bytes": 48656,
+        "sha256": "45ad59ccb37adfd303242f69167c2f31e42978a09ff378b1dbbbe6a9d3de7e30",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/bin/dji_media_player",
+        "bytes": 6024,
+        "sha256": "2ec950303716e770c7dccacfa0b4754590e1b0e0482df7aa75a2eeee737bd07d",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/lib64/libduml_dsocket.so",
+        "bytes": 13128,
+        "sha256": "9d91aef69e647a4a74a1d19e44fa372ff07cd2170cf4faca81979b24650e89c8",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/lib64/libduml_osal.so",
+        "bytes": 87824,
+        "sha256": "82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/lib64/libduml_rpc.so",
+        "bytes": 33096,
+        "sha256": "d275da307f7100a3565fd5c4007ec632c91c81fdcf9dc86c82ab0c528758a9f8",
+        "hits": []
+      },
+      {
+        "path": "work/n3/firmware-0600/stock-network/lib64/libmediabinder.so",
+        "bytes": 144208,
+        "sha256": "9b90fcf6ae91aa7b845b0525ba68b7173db7a0d15247a2df5824b3d9a621429d",
+        "hits": []
+      }
+    ]
+  },
+  "firmware_function_traces_started": 0,
+  "reason_no_new_firmware_trace": "No credible operation survived the host-side screen; no numeric namespace was guessed from alias names.",
+  "rea_bundle": {
+    "path": "work/n3/table-definitions/rea-resource-decoder.json",
+    "bytes": 1078833,
+    "sha256": "55600bffdda3ec08ed7de99135943a947736b16020a25c2c8f9e72925bd4b8fe",
+    "record_count": 41
+  },
+  "rea_records": [
+    {
+      "id": "ev_01711b7ed972b99949e19696c900062664ece98cd76b7f41353eceed6502ade5",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x10054f30"
+      }
+    },
+    {
+      "id": "ev_031d329bbaf8531e26224e9c5be2990fc4a7634c9d9cdbee7b0a93bdcb718cd9",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1035f600"
+      }
+    },
+    {
+      "id": "ev_0650a5bd07120d4bc08d2078522cbe9fdc0982cb2b0a6eedc74fab29a091d8a7",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1003656e"
+      }
+    },
+    {
+      "id": "ev_0752d59b229b34bf645c878a83df3ef19f9edfcf3dbaf8ee1c52c9148be42d38",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x100d9e3a"
+      }
+    },
+    {
+      "id": "ev_0817faa45770f544c6ba5f0899572612c63fadc6fe6a251c42a7e95cf6d5b964",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x102b6850"
+      }
+    },
+    {
+      "id": "ev_08e11d947d8e721671481450d7a4c09ecf70106537b7a294a8edcf8e18ecaf35",
+      "operation": "procedure_assembly",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1004e650"
+      }
+    },
+    {
+      "id": "ev_0ac1c9e1f196c17496e5001c322f5b99a3283d5226c6a7186494b9390cad835b",
+      "operation": "procedure_info",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1005e7d0"
+      }
+    },
+    {
+      "id": "ev_0b7cdf41ab0c5e3323a41671b26c332e8bb265a0de06604f1adf778209204e73",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x10022b85"
+      }
+    },
+    {
+      "id": "ev_0c8188be4c98068bb4ef0272f46d621b69c9ee9098c98198157b8679bd8f921a",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x100d7160"
+      }
+    },
+    {
+      "id": "ev_1389b5a71ae993dc4556d1a7bf16118f855a4a4b69b590c40822df52c3e587ff",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x100293f0"
+      }
+    },
+    {
+      "id": "ev_1e163d4fb08809eb03a75852ddb1b53c6faeacc8430aae71f9cd4fde66ac58df",
+      "operation": "search_strings",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "TableM|TableConfig|ParameterM|DJIGlsDevice"
+      }
+    },
+    {
+      "id": "ev_22a324ca7cb797ac3f4edf35dc0e0594c3f2a1701a09fbf4385a78ba58b6464c",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1002e8ca"
+      }
+    },
+    {
+      "id": "ev_2f9e1969e5e7de49d34d23d1e65a6e8a4ab2f29add5f52a9063c6013032c5969",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x104d8c80"
+      }
+    },
+    {
+      "id": "ev_333f341e740875778033ecd7621f981b9704445cb8b609a38884cc7988736770",
+      "operation": "procedure_assembly",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x100dcbe0"
+      }
+    },
+    {
+      "id": "ev_3417d1690fe6f19b9fbec91316f4db10a82304822f04de5b47ef06929982f065",
+      "operation": "procedure_assembly",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1001c820"
+      }
+    },
+    {
+      "id": "ev_39d9298e0d9f849cf0790ee3c12e697dceec8c4d0e5229d2a8557de82c78f058",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1036a840"
+      }
+    },
+    {
+      "id": "ev_4056f7e60ee74d3c715c5f4e71dab2ea55ec230dc548aa75ec62b2f5e99dc9d8",
+      "operation": "search_procedures",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "case_sensitive": false,
+        "mode": "literal",
+        "pattern": "DJIDevice::DJIDevice"
+      }
+    },
+    {
+      "id": "ev_43a3ed7d12f858a57ba53d5a108e2da4484354f19218fdd70ee288e539393d8d",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x102b61e0"
+      }
+    },
+    {
+      "id": "ev_44a714c7f83a3385409bf9e01ecf2d2426167962d08e6e9a046cafdde3cc87fe",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x10369650"
+      }
+    },
+    {
+      "id": "ev_57134fb142ce2f9d2baa7b18993a63f629be3572d66930ee72db9dce2e3df9c2",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x102b7f30"
+      }
+    },
+    {
+      "id": "ev_5c1cdcc8681d3205d9723e3fc0aba8ab26bd16b9328ed42b8b2fb94c95654c7b",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x100d5b10"
+      }
+    },
+    {
+      "id": "ev_5ed1f32a17c07b5c072c4a4b03e1e59053e5f8af3b7351d4c6a5d29cf5546ea9",
+      "operation": "procedure_assembly",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x102b42e0"
+      }
+    },
+    {
+      "id": "ev_98c7caa106ae09f3aeda477349ba25232f52eddde19803b7949e4c44777e712a",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x104d8340"
+      }
+    },
+    {
+      "id": "ev_abe8f96a2e3013cd897044e974d65f54def42ccecc999d5c1ae4b3e72dd48e20",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x1051eab8"
+      }
+    },
+    {
+      "id": "ev_b240d1c63b40e670a7453e53a30de10144f781542201a8336aaf234349ae2e66",
+      "operation": "read_bytes",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x104fde50",
+        "length": 80
+      }
+    },
+    {
+      "id": "ev_b767f13be365dc6b0befb522ab210a17af0c6954f8e606d134139eb8d1dfa908",
+      "operation": "inspect_pe_imports",
+      "subject_sha256": "d1087c83b13c9f56685ac65466e276c30be4f87651c51c0eb4ebaa3dce2b4383",
+      "selector": {}
+    },
+    {
+      "id": "ev_beda9507d689b2fe30f6c44e80a2e00f75c0e023b72d10b850eff927761c7f9a",
+      "operation": "procedure_assembly",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x100360d0"
+      }
+    },
+    {
+      "id": "ev_c1a45a464c97b21eab7301a52f35a8a29f349dee5553442b2cc6b5584fedd305",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x100360d0"
+      }
+    },
+    {
+      "id": "ev_c2f04a6e43a527d02cb80c37ce2758fd025464bf2c040ce287e8e8d3b8615a68",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1004e6b6"
+      }
+    },
+    {
+      "id": "ev_c760f5373dd9f3b3257645a43c8a05d84e2e6e4914f494b9d44ff43fae3a39b6",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x105f660c"
+      }
+    },
+    {
+      "id": "ev_ce74a8a56adc4dfa38b49900e5be0bccf9c23e1eccd227dc75cec0acdeae9928",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x100d9af0"
+      }
+    },
+    {
+      "id": "ev_d876954238ef9aa28ef15b7f4fed9ab121e26167c1d9c5197115b693bc4b03fb",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x10369a50"
+      }
+    },
+    {
+      "id": "ev_df2ea2891a1be3eb80cd86d8d2e6f7f446b9e001861cf73aa40b35bc35555b61",
+      "operation": "search_strings",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "case_sensitive": false,
+        "mode": "regex",
+        "pattern": "zv300|DJIDynamicCmdTable|DJIParameterTable|F_CHL_VIDEO|sim_model_source"
+      }
+    },
+    {
+      "id": "ev_e0fed9956480fd430327b2a18f884ada64e612d56c6c4d54c317e5646ded6c8f",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x104d9f1c"
+      }
+    },
+    {
+      "id": "ev_ea972d1ac097e3ba00ed21e792d33a0cd6a163330bb879e8d89cf80c32b7ba75",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x100dcbe0"
+      }
+    },
+    {
+      "id": "ev_eea6bde4d9025b1e7d3a2f34c89fad593203c91e11b780582535d7a78edbb108",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x104fe270"
+      }
+    },
+    {
+      "id": "ev_f03f70edd48679b85f846394d925f8adeaeaa59fe7d9bf46474e255a09b9a3e4",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1005e7d0"
+      }
+    },
+    {
+      "id": "ev_f0c5fe44947fbe027757c7dcabfc056b3edcfe7d07a0d9d1e1992f306055ae16",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1002944d"
+      }
+    },
+    {
+      "id": "ev_f2f7b13951204703215b8a5e91ca53f0d260245d52f48f992e199bb0c2ba403d",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x1001c820"
+      }
+    },
+    {
+      "id": "ev_f8976b7bc8732260b00c994902b2c94dfd64b9ada898f258168ac04a6284e4ce",
+      "operation": "xrefs",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "address": "0x1051eaac"
+      }
+    },
+    {
+      "id": "ev_f9584f8830b452c7cd65793523d3e1f1f10fca0365721a51759ea4b03c9d2d3f",
+      "operation": "procedure_pseudo_code",
+      "subject_sha256": "2dff0ad378e623d9ec5c8f1b6508b3750a0cd40628a9db571301b3904f80a808",
+      "selector": {
+        "procedure": "0x10369b70"
+      }
+    }
+  ],
+  "retained_artifacts": [
+    {
+      "path": "work/n3/table-definitions/extract_resources.py",
+      "bytes": 3711,
+      "sha256": "5ee0f66668a428d8dddd30e50e79ef5f6591d64ce7bb702913996c157bd7e9da"
+    },
+    {
+      "path": "work/n3/table-definitions/decode_templates.py",
+      "bytes": 3409,
+      "sha256": "809fce7e388566608e83b2638498b8b62b9c11327e92cf697f1baa8f78a0e203"
+    },
+    {
+      "path": "work/n3/table-definitions/source_facts.cjs",
+      "bytes": 2137,
+      "sha256": "750bc89f0604b9520aa3babc8f701d883c3f391cdf856fbde47bcb3078e0adf4"
+    },
+    {
+      "path": "work/n3/table-definitions/source-facts.json",
+      "bytes": 1901,
+      "sha256": "b86ffd8d44485995960dbe518ea20d470e75247c449cd641e1027813ff3b1575"
+    },
+    {
+      "path": "work/n3/table-definitions/resource-manifest.json",
+      "bytes": 5751,
+      "sha256": "2a475a6269dfc1e8f18d122551d6a3620c187868574d26dae55260c2f6cd6d20"
+    },
+    {
+      "path": "work/n3/table-definitions/decoded-manifest.json",
+      "bytes": 2686,
+      "sha256": "9e42a5a3c03037846d799731b5995cdd720d26a9835418a7c6033a57fde3d096"
+    },
+    {
+      "path": "work/n3/table-definitions/definition-screen.json",
+      "bytes": 9059,
+      "sha256": "bb530c5404a23adb5c0d4afb8a2d5c2f39c800b727e305856ebdb1a0f51b8444"
+    },
+    {
+      "path": "work/n3/table-definitions/firmware-name-screen.json",
+      "bytes": 6412,
+      "sha256": "23dcaa58a09915db9eb594c704797d9f0b7a45d10820ee9fbbf8912043143a7c"
+    },
+    {
+      "path": "work/n3/table-definitions/build_evidence.py",
+      "bytes": 12638,
+      "sha256": "ead64c34417cd55c3796e927e4ebabd4fbf2e78d0bba308d2b93a3214b442140"
+    }
+  ],
+  "method_sources": [
+    "https://raw.githubusercontent.com/qt/qtbase/5.15/src/corelib/io/qresource.cpp",
+    "https://raw.githubusercontent.com/qt/qtbase/5.15/src/tools/rcc/rcc.cpp"
+  ],
+  "limitations": [
+    "Runtime N3 LIST/COMMAND items and IDs were not obtained; the template overlay is not a capability list.",
+    "Compiled model gate is static evidence; Assistant-to-installed-device behavior was not observed.",
+    "Template version selectors were recovered but not mapped to owner firmware 01.00.06.00.",
+    "device.xml was extracted and hashed but not decoded; it was not needed for the traced table-manager gate.",
+    "Firmware comparison covers 29 previously extracted ELFs, not every archived file; absent literals do not exclude hashed/numeric implementations.",
+    "Archived firmware was not dumped from the owner device, and manufacturer signature authenticity remains unverified.",
+    "Keyword and alias screening cannot prove every numeric command effect or every stock route impossible.",
+    "Raw resources, proprietary source bodies and recovered keys remain untracked; no key is published."
+  ]
+}

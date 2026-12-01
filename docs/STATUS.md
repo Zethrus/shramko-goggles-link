@@ -49,6 +49,12 @@ named table commands, and a registered-command-list response for unknown command
 It found no generic video/source forwarding path. N3 table contents and downstream
 firmware effects remain unverified; hardware testing stays paused and the goggles
 can remain off.
+The [table-definition follow-up](N3_TABLE_DEFINITIONS.md) then decoded all four
+shared templates and the 1,038-entry alias map. The compiled ZV300 profile enables
+the table manager, but the files only label existing device table items. No
+qualifying media operation emerged from the bounded screen or selected 0600
+literal comparison. This closes the Assistant-table lead; no live test or Windows
+streaming implementation follows. The N3 can stay off. Root is not proved necessary.
 The fork adds descriptor-only Linux diagnostics and explicit Goggles 3 gates before service mode,
 driver binding, and receiver deployment. Unknown models and ambiguous selections stop instead of
 falling through. See [GOGGLES_N3.md](GOGGLES_N3.md) for evidence, checks, and the completed identity probe.

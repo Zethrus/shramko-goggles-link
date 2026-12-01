@@ -17,6 +17,12 @@ run. No device access, packets, settings changes, root/ADB operation, or goggles
 modification occurred. **The N3 can remain powered off.** Stages 4–6 still have
 no qualifying live control experiment or streaming implementation.
 
+Subsequent approved work [recovered the embedded definitions](N3_TABLE_DEFINITIONS.md):
+four templates and a 1,038-entry alias map. The command-template parser labels
+existing table items, and the compiled ZV300 profile enables the shared manager.
+No qualifying media operation emerged. That follow-up closes this Assistant-table
+lead without a device test; runtime N3 table contents and effects remain unverified.
+
 ## Scope and provenance
 
 The target remains live Windows application video over USB to an unmodified
@@ -135,8 +141,10 @@ filters known table names into a `COMMAND` array. The template-loading routine
 (`0x100dcbe0`) reads an embedded resource under `:/template/Resources/`, decodes
 its contents, and supplies lines to the table objects.
 
-The encrypted template contents were **not decoded**, and the runtime N3
-`LIST`/`COMMAND` values were **not obtained**. A table command could have an
+At the end of this pass, the encrypted template contents had **not been decoded**,
+and runtime N3 `LIST`/`COMMAND` values had **not been obtained**. The subsequent
+[definition report](N3_TABLE_DEFINITIONS.md) resolves the template decoding, but
+does not establish those runtime values. A table command could have an
 unexamined device-specific effect; numeric values alone do not rule that out.
 No such effect has been linked to playback or shown available on 0600. A full
 startup-side-effect review would be needed before treating live table discovery
