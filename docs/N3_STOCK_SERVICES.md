@@ -22,7 +22,7 @@ powered off. Windows application streaming and head tracking were not implemente
 
 ## Scope and evidence
 
-The objective remains Windows application video from EDISON (RTX 3060 12GB) over USB
+The objective remains Windows application video from the Windows host (RTX 3060 12GB) over USB
 to the owner's unmodified N3, reported firmware `01.00.06.00`. Ubuntu is the research
 host. The previous [single ARP exchange](N3_USB_NETWORK.md#approved-arp-experiment--completed-once)
 proved address resolution for `192.168.60.2`; it did not establish an IP application

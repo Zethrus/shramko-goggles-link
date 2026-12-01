@@ -168,6 +168,6 @@ the network-demuxer filename alone does not pass this gate. New evidence should 
 reviewable experiment before any additional device command is sent.
 
 If such a route is found, the existing plan still applies: a visible test picture and moving
-counter first, then a separate Windows backend using EDISON's RTX 3060/NVENC capture path,
+counter first, then a separate Windows backend using the Windows host's RTX 3060/NVENC capture path,
 then reconnect and sustained-playback checks. Head tracking remains deferred. Until then,
 the fork's delivered functionality is model safeguards and diagnostics, not N3 streaming.

@@ -7,7 +7,7 @@
   "target": {
     "device": "DJI Goggles N3",
     "owner_reported_firmware": "01.00.06.00",
-    "host": "Windows / EDISON / RTX 3060 12GB",
+    "host": "Windows / RTX 3060 12GB",
     "milestone": "PC application video over USB; unmodified goggles; head tracking deferred"
   },
   "decision": {

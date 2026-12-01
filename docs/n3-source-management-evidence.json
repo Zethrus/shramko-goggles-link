@@ -8,7 +8,7 @@
     "model": "DJI Goggles N3",
     "reported_firmware": "01.00.06.00",
     "firmware_reference": "Retained public 01.00.0600 archive; no new firmware span promoted in this pass",
-    "host": "Windows EDISON, RTX 3060 12GB",
+    "host": "Windows, RTX 3060 12GB",
     "milestone": "Application video over USB, goggles unmodified; head tracking deferred"
   },
   "decision": {

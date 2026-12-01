@@ -1,0 +1,658 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-01",
+  "scope": "Approved local authorization-decoding feasibility and policy review, plus user-supplied public upstream reports",
+  "decision": "No live-test proposal: verifier authorization/lifetime and native reload/removal remain unresolved",
+  "identity": {
+    "owner_reported_firmware": "01.00.06.00",
+    "prior_live_build_reply": "E3T ZV300 AC Oct 24 2025|12:45:48",
+    "archive_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "installed_file_hashes_verified": false,
+    "manufacturer_signature_authenticated": false
+  },
+  "device_accessed": false,
+  "target_executed": false,
+  "external_contact": false,
+  "downloaded_firmware": false,
+  "installed_dependencies": false,
+  "source_inputs": [
+    {
+      "path": "work/n3/firmware-0600/system.img",
+      "sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40"
+    },
+    {
+      "path": "work/n3/firmware-0600/V01.00.0600_zv300_dji_system.bin",
+      "sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/precompiled_sepolicy.plat_and_mapping.sha256",
+      "sha256": "af45956212bd517f50eae90c71522414163b0a0a2cb94d8b6a33931eff947b83"
+    },
+    {
+      "path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_and_mapping_sepolicy.cil.sha256",
+      "sha256": "af45956212bd517f50eae90c71522414163b0a0a2cb94d8b6a33931eff947b83"
+    }
+  ],
+  "host_parser": {
+    "library_package": "libsepol2",
+    "development_package": "libsepol-dev",
+    "package_version": "3.5-2build1",
+    "method": "Installed C API; host process only"
+  },
+  "authorization": {
+    "uuid": "e91c9402-64a0-470f-88e7-bf5d3c606b6a",
+    "container": {
+      "path": "work/n3/secure-debug-followup/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+      "sha256": "71159733cb2faffb7050d8d0a76192ad1b2bc46ef840536f3dd2647088ca8c89",
+      "bytes": 284384,
+      "version": 2,
+      "header_bytes": 224,
+      "signature_bytes": 384,
+      "payload_bytes": 283776,
+      "authentication_tag": "PRAK",
+      "encryption_tag": "TBIE",
+      "raw_payload_digest_matches": true,
+      "chunks": [
+        {
+          "name": "TZTA",
+          "offset": 0,
+          "bytes": 283752,
+          "attributes": "0x0",
+          "address": "0x0"
+        }
+      ],
+      "signature_authenticated": false,
+      "decryption_attempted": false
+    },
+    "classification": "bounded missing-evidence result",
+    "tooling": "OpenSSL and Python cryptography are available; no applicable IMaH/TBIE decoder/key configuration was identified in the retained research/tool surface",
+    "coverage": "Selected repository research helpers, executable lookup, and matching helper filenames in existing local tool/temp directories; not an exhaustive machine-wide key search",
+    "local_locator_limits": "Some temp subdirectories were unreadable; absence outside the inspected scope is not established",
+    "outcome": "No plaintext verifier recovered; no key guessing, credential generation, bypass or decryption trial",
+    "unknowns": [
+      "Valid authorization source and message semantics",
+      "TEE storage, expiration and clear operation"
+    ]
+  },
+  "policy": {
+    "normal_candidate": {
+      "source": "work/n3/endpoint-topology/stock/vendor/etc/selinux/precompiled_sepolicy",
+      "source_sha256": "226707004c97b9415190023474c68621cd80633a9dbcf73665b34120e5565216",
+      "exit_code": 0,
+      "stderr": "",
+      "output": "work/n3/authorization-policy/normal.cil",
+      "policy": {
+        "policy_version": 30,
+        "policy_type": 0,
+        "mls": 1,
+        "handle_unknown": 0,
+        "types": 1382,
+        "classes": 98,
+        "permissive_domains": [],
+        "permissive_count": 0
+      },
+      "cil_sha256": "74d81cc4513563dacb40e57b12c1fb4ecedbfebed62dafab36512dbfd7916959"
+    },
+    "debug_candidate": {
+      "source": "work/n3/endpoint-topology/stock/system/etc/sepolicy.dbg",
+      "source_sha256": "7856e8bcc48b2235ba1a5c46007d575a3f8349cc0f1485ec31736ff4c7473903",
+      "exit_code": 0,
+      "stderr": "",
+      "output": "work/n3/authorization-policy/debug.cil",
+      "policy": {
+        "policy_version": 30,
+        "policy_type": 0,
+        "mls": 1,
+        "handle_unknown": 0,
+        "types": 1382,
+        "classes": 98,
+        "permissive_domains": [],
+        "permissive_count": 0
+      },
+      "cil_sha256": "95ac89c12e2a784d8f32da3f57824738412388026f8542255b767f7460474812"
+    },
+    "comparison": {
+      "method": "libsepol 3.5 kernel-policy-to-CIL rendering; line-set comparison and selected unconditional allow queries with type-attribute membership expansion",
+      "limitation": "Not a complete effective-access proof: constraints, conditional/xperm rules, DAC, capabilities, mount state and runtime policy selection remain separate",
+      "normal_unique_lines": 28885,
+      "debug_unique_lines": 29413,
+      "added_lines": 577,
+      "removed_lines": 49,
+      "added_categories": {
+        "allow": 531,
+        "allowx": 45,
+        "typeattributeset": 1
+      },
+      "removed_categories": {
+        "allow": 49
+      },
+      "selected_allow_queries": [
+        {
+          "source": "su",
+          "target": "kernel",
+          "object_class": "security",
+          "normal_allow_permissions": [],
+          "debug_allow_permissions": [
+            "setenforce"
+          ],
+          "added_allow_permissions": [
+            "setenforce"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "su",
+          "target": "su",
+          "object_class": "capability",
+          "normal_allow_permissions": [
+            "chown",
+            "dac_override",
+            "fowner",
+            "fsetid",
+            "setuid",
+            "sys_admin",
+            "sys_nice",
+            "sys_ptrace",
+            "sys_rawio",
+            "sys_resource",
+            "sys_time"
+          ],
+          "debug_allow_permissions": [
+            "chown",
+            "dac_override",
+            "dac_read_search",
+            "fowner",
+            "fsetid",
+            "ipc_lock",
+            "kill",
+            "net_admin",
+            "net_bind_service",
+            "net_raw",
+            "setfcap",
+            "setgid",
+            "setuid",
+            "sys_admin",
+            "sys_module",
+            "sys_nice",
+            "sys_ptrace",
+            "sys_rawio",
+            "sys_resource",
+            "sys_time"
+          ],
+          "added_allow_permissions": [
+            "dac_read_search",
+            "ipc_lock",
+            "kill",
+            "net_admin",
+            "net_bind_service",
+            "net_raw",
+            "setfcap",
+            "setgid",
+            "sys_module"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "su",
+          "target": "su",
+          "object_class": "process",
+          "normal_allow_permissions": [
+            "fork",
+            "getattr",
+            "getcap",
+            "getpgid",
+            "getsched",
+            "getsession",
+            "setcap",
+            "setpgid",
+            "setrlimit",
+            "setsched",
+            "sigchld",
+            "sigkill",
+            "signal",
+            "signull",
+            "sigstop"
+          ],
+          "debug_allow_permissions": [
+            "execmem",
+            "fork",
+            "getattr",
+            "getcap",
+            "getpgid",
+            "getsched",
+            "getsession",
+            "ptrace",
+            "setcap",
+            "setpgid",
+            "setrlimit",
+            "setsched",
+            "sigchld",
+            "sigkill",
+            "signal",
+            "signull",
+            "sigstop"
+          ],
+          "added_allow_permissions": [
+            "execmem",
+            "ptrace"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "su",
+          "target": "rootfs",
+          "object_class": "filesystem",
+          "normal_allow_permissions": [
+            "getattr"
+          ],
+          "debug_allow_permissions": [
+            "getattr",
+            "remount"
+          ],
+          "added_allow_permissions": [
+            "remount"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "shell",
+          "target": "init",
+          "object_class": "process",
+          "normal_allow_permissions": [
+            "getattr",
+            "getpgid",
+            "sigchld"
+          ],
+          "debug_allow_permissions": [
+            "getattr",
+            "getpgid",
+            "getsched",
+            "ptrace",
+            "sigchld"
+          ],
+          "added_allow_permissions": [
+            "getsched",
+            "ptrace"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "shell",
+          "target": "system_file",
+          "object_class": "file",
+          "normal_allow_permissions": [
+            "entrypoint",
+            "execute",
+            "execute_no_trans",
+            "getattr",
+            "ioctl",
+            "lock",
+            "map",
+            "open",
+            "read"
+          ],
+          "debug_allow_permissions": [
+            "append",
+            "create",
+            "entrypoint",
+            "execute",
+            "execute_no_trans",
+            "getattr",
+            "ioctl",
+            "lock",
+            "map",
+            "open",
+            "read",
+            "rename",
+            "setattr",
+            "unlink",
+            "write"
+          ],
+          "added_allow_permissions": [
+            "append",
+            "create",
+            "rename",
+            "setattr",
+            "unlink",
+            "write"
+          ],
+          "removed_allow_permissions": []
+        },
+        {
+          "source": "adbd",
+          "target": "system_data_file",
+          "object_class": "file",
+          "normal_allow_permissions": [],
+          "debug_allow_permissions": [
+            "append",
+            "create",
+            "getattr",
+            "ioctl",
+            "lock",
+            "map",
+            "open",
+            "read",
+            "rename",
+            "setattr",
+            "unlink",
+            "write"
+          ],
+          "added_allow_permissions": [
+            "append",
+            "create",
+            "getattr",
+            "ioctl",
+            "lock",
+            "map",
+            "open",
+            "read",
+            "rename",
+            "setattr",
+            "unlink",
+            "write"
+          ],
+          "removed_allow_permissions": []
+        }
+      ]
+    },
+    "boot_container": {
+      "path": "work/n3/endpoint-topology/boot/normal.img",
+      "sha256": "1d3f93d7205ff5fcf926bc0b895d3eb3660876073720def7b24fb4a1e6080ac7",
+      "bytes": 29458400,
+      "version": 2,
+      "header_bytes": 928,
+      "signature_bytes": 384,
+      "payload_bytes": 29457088,
+      "authentication_tag": "PRAK",
+      "encryption_tag": "TBIE",
+      "raw_payload_digest_matches": true,
+      "chunks": [
+        {
+          "name": "KERN",
+          "offset": 0,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x80000"
+        },
+        {
+          "name": "KN01",
+          "offset": 1048576,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x180000"
+        },
+        {
+          "name": "KN02",
+          "offset": 2097152,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x280000"
+        },
+        {
+          "name": "KN03",
+          "offset": 3145728,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x380000"
+        },
+        {
+          "name": "KN04",
+          "offset": 4194304,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x480000"
+        },
+        {
+          "name": "KN05",
+          "offset": 5242880,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x580000"
+        },
+        {
+          "name": "KN06",
+          "offset": 6291456,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x680000"
+        },
+        {
+          "name": "KN07",
+          "offset": 7340032,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x780000"
+        },
+        {
+          "name": "KN08",
+          "offset": 8388608,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x880000"
+        },
+        {
+          "name": "KN09",
+          "offset": 9437184,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0x980000"
+        },
+        {
+          "name": "KN10",
+          "offset": 10485760,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xa80000"
+        },
+        {
+          "name": "KN11",
+          "offset": 11534336,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xb80000"
+        },
+        {
+          "name": "KN12",
+          "offset": 12582912,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xc80000"
+        },
+        {
+          "name": "KN13",
+          "offset": 13631488,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xd80000"
+        },
+        {
+          "name": "KN14",
+          "offset": 14680064,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xe80000"
+        },
+        {
+          "name": "KN15",
+          "offset": 15728640,
+          "bytes": 1048576,
+          "attributes": "0x0",
+          "address": "0xf80000"
+        },
+        {
+          "name": "KN16",
+          "offset": 16777216,
+          "bytes": 784392,
+          "attributes": "0x0",
+          "address": "0x1080000"
+        },
+        {
+          "name": "LRFS",
+          "offset": 17561632,
+          "bytes": 11067648,
+          "attributes": "0x0",
+          "address": "0x4400000"
+        },
+        {
+          "name": "LDTB",
+          "offset": 28629280,
+          "bytes": 165506,
+          "attributes": "0x0",
+          "address": "0x4000000"
+        },
+        {
+          "name": "DTB",
+          "offset": 28794816,
+          "bytes": 165506,
+          "attributes": "0x0",
+          "address": "0x4000000"
+        },
+        {
+          "name": "DTB2",
+          "offset": 28960352,
+          "bytes": 165833,
+          "attributes": "0x0",
+          "address": "0x4040000"
+        },
+        {
+          "name": "DTB3",
+          "offset": 29126208,
+          "bytes": 165929,
+          "attributes": "0x0",
+          "address": "0x4080000"
+        },
+        {
+          "name": "DTB4",
+          "offset": 29292160,
+          "bytes": 164922,
+          "attributes": "0x0",
+          "address": "0x40c0000"
+        }
+      ],
+      "signature_authenticated": false,
+      "decryption_attempted": false
+    },
+    "native_init_location": [
+      {
+        "image": "work/n3/firmware-0600/system.img",
+        "requested_path": "/bin/init",
+        "stdout": "",
+        "diagnostic": "debugfs 1.47.0 (5-Feb-2023)\n/bin/init: File not found by ext2_lookup",
+        "write_mode": false
+      },
+      {
+        "image": "work/n3/firmware-0600/system.img",
+        "requested_path": "/init",
+        "stdout": "",
+        "diagnostic": "debugfs 1.47.0 (5-Feb-2023)\n/init: File not found by ext2_lookup",
+        "write_mode": false
+      }
+    ],
+    "libselinux_inspection": {
+      "path": "work/n3/endpoint-topology/stock/system/lib64/libselinux.so",
+      "sha256": "40a4d87d6e4b575cc7bcf9cc351e3bf2b52999172c4d3f2e4f7795a5a42ea0d4",
+      "selected_symbols": [
+        "129: 0000000000012340   256 FUNC    GLOBAL DEFAULT   13 security_setenforce",
+        "132: 0000000000010960   204 FUNC    GLOBAL DEFAULT   13 security_load_policy",
+        "145: 000000000000ff10   240 FUNC    GLOBAL DEFAULT   13 security_getenforce"
+      ],
+      "reload_or_debug_strings": [],
+      "limitation": "Targeted symbol/string inspection only; no whole-program absence claim"
+    },
+    "platform_mapping_hashes_match": true,
+    "classification": "Static policy content established; live selection and reload effects unverified",
+    "limitations": [
+      "No native init was present at the checked system-image paths or in the retained selected extraction.",
+      "Encrypted boot content is an unresolved candidate source of init, not proof of its internal contents.",
+      "Debug policy broadens allow rules but does not itself mark domains permissive or execute setenforce.",
+      "Reload property handling and complete restoration remain untraced."
+    ]
+  },
+  "upstream_reports": [
+    {
+      "url": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7",
+      "classification": "External owner report; different firmware",
+      "finding": "0500 reports a successful handshake and no ADB enablement after the Goggles 3 service-mode command."
+    },
+    {
+      "url": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7306603697",
+      "classification": "External UI/setup report; not tested in this pass",
+      "finding": "USB Client mode is reported in About settings. A command scan reportedly did not enable ADB; this is not proof scans are safe."
+    },
+    {
+      "url": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7311770022",
+      "attachment_url": "https://github.com/user-attachments/files/35683130/run-20261201-134410.log",
+      "attachment_sha256": "ec15c99ddc0a495bf7c360cb1bd9d17d5560fdcf5ea58268966f6139f3a3c25b",
+      "classification": "External diagnostic log; no independent hardware reproduction",
+      "finding": "1100 log reports zv300 handshake followed by unsuccessful 0x64 enablement and candidate scanning. Application refusal text is not a decoded secure-debug authorization response."
+    },
+    {
+      "url": "https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7312129863",
+      "classification": "Maintainer statement as read 2026-12-01, not release verification",
+      "finding": "Maintainer describes planned 1.3 model refusal and advises against using 1.2.0 on N3. This pass did not verify or install a 1.3 release."
+    }
+  ],
+  "verification": {
+    "policy_parser_compiled_with_warnings_as_errors": true,
+    "valid_policy_reads": 2,
+    "direct_bitmap_and_cil_permissive_counts_match": true,
+    "invalid_policy_rejected": true,
+    "invalid_policy_created_output": false,
+    "input_hashes_rechecked": true,
+    "target_execution": false,
+    "device_access": false
+  },
+  "local_artifacts": [
+    {
+      "path": "work/n3/authorization-policy/inspect_policy.c",
+      "sha256": "3d398aa69e2974018c205cc797a33aa032e99789c3f25b86cc20a6280fe9b9d6"
+    },
+    {
+      "path": "work/n3/authorization-policy/inspect_policy",
+      "sha256": "372ca0be87bb43103ea0b4521db02ef1203f54abf6197e564945796c9385815b"
+    },
+    {
+      "path": "work/n3/authorization-policy/containers.json",
+      "sha256": "8dda959728bebcec6c6cd86d4d13230f1918876099a48cde95b53a22a405ec41"
+    },
+    {
+      "path": "work/n3/authorization-policy/policy-read-results.json",
+      "sha256": "ee2fb83fe586d87b5384d596986a7a0f06ab180d46899fd354976750b1627332"
+    },
+    {
+      "path": "work/n3/authorization-policy/policy-comparison.json",
+      "sha256": "19a524887e48c9b2116ed1cd4d8664bd41b24d0a8560061aeaffef3d90de7446"
+    },
+    {
+      "path": "work/n3/authorization-policy/policy-added.cil",
+      "sha256": "f6a2867b9c65c53e599db4c22abb8951f3352bf9a2d4167f96b92f4b8b9e5f5f"
+    },
+    {
+      "path": "work/n3/authorization-policy/policy-removed.cil",
+      "sha256": "9a43eb7be11ff15c5b469f324b344ce69aae1bd1299db306e22010c2b43777d7"
+    },
+    {
+      "path": "work/n3/authorization-policy/init-location.json",
+      "sha256": "594d4d6997f19217818b4f70a03b2d18c2e0f314954c38997a0443c28272d887"
+    },
+    {
+      "path": "work/n3/authorization-policy/libselinux-observation.json",
+      "sha256": "25506153f0f694b8f23b2ff495a4d2ca5e6e1f695fd69b4ab9e2a3736982b438"
+    },
+    {
+      "path": "work/n3/authorization-policy/validation.json",
+      "sha256": "cab082c7406a68f5b7e95e3379087cdf404dfdcac0116e5986cfd0dd7261a6ad"
+    },
+    {
+      "path": "work/n3/authorization-policy/finalize.py",
+      "sha256": "ff1d4520ed034f377ab7b9b17aa314d5807e2f10e0e033b331acc26387e5587d"
+    }
+  ],
+  "publication": {
+    "raw_firmware_included": false,
+    "raw_external_log_included": false,
+    "local_machine_names_removed": true,
+    "user_home_paths_included": false,
+    "earlier_git_history_rewritten": false
+  }
+}

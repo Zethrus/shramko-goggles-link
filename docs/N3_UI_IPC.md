@@ -21,7 +21,7 @@ live experiment qualified.
 
 ## Evidence and scope
 
-The target remains Windows application video from EDISON (RTX 3060 12GB) over USB
+The target remains Windows application video from the Windows host (RTX 3060 12GB) over USB
 to the owner's unmodified N3, reported firmware `01.00.06.00`. Head tracking is
 deferred. Ubuntu is the research host.
 
@@ -165,7 +165,7 @@ therefore not the recommended next action.
 | --- | --- | --- |
 | 4: focused service/control test | A concrete stock external operation with transport, payload, availability conditions, bounded response expectations, relevant side effects, and cleanup understood; then owner approval for that exact test. | Not ready. No new diagnostic or request proposed. |
 | 5: short video test | Stage 4 demonstrates useful control; source selection, start/stop, USB return routing, stream format, and recovery are understood. | Not ready. No video sent and no settings/mode change attempted. |
-| 6: Windows integration | Repeatable video on the unmodified N3, followed by Windows USB/network/capture validation on EDISON and preservation of Goggles 3 behavior. | Not ready. The existing sender/receiver remains unchanged. |
+| 6: Windows integration | Repeatable video on the unmodified N3, followed by Windows USB/network/capture validation on the Windows host and preservation of Goggles 3 behavior. | Not ready. The existing sender/receiver remains unchanged. |
 
 Keep hardware testing paused until new evidence identifies that missing operation,
 such as a reproducible stock PC-video example or a concrete external handler. Root

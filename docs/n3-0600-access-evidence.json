@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-01",
+  "scope": "N3 firmware 01.00.0600, Stage 1 temporary-access gate, offline only",
+  "device_accessed": false,
+  "decision": "no-go for two inspected candidates; Stage 2 and Stage 3 not started",
+  "identity": {
+    "owner_reported_firmware": "01.00.06.00",
+    "prior_live_build_reply": "E3T ZV300 AC Oct 24 2025|12:45:48",
+    "archive_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "installed_file_hashes_verified": false,
+    "manufacturer_signature_authenticated": false
+  },
+  "artifacts": [
+    {"device_path": "/system/bin/dji_sec", "sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf"},
+    {"device_path": "/system/lib64/libdji_secure.so", "sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca"},
+    {"device_path": "/system/lib64/libamt_util.so", "sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a"},
+    {"device_path": "/system/bin/dji_sys", "sha256": "6549438ecfe825b278865cfc34ec57d16a06562e420e26a559e9ef021398dafe"},
+    {"device_path": "/system/bin/dji_wlm", "sha256": "d14ce1bc0d7fe355f9e72cea92b6b431e653663b1a182fcaa9eab58256434561"},
+    {"device_path": "/system/bin/product_config.sh", "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5"},
+    {"device_path": "/system/bin/setup_usb.sh", "sha256": "904d3fd8c4b40640a95de9f289c0e000200b4d40e503f3dc1ef60e2177117e2f"},
+    {"device_path": "/system/etc/init/dji_sec.rc", "sha256": "6a802906d56a32a6f130d04ea53543254c95df389641e98c8cccca424325f719"},
+    {"device_path": "/system/etc/init/init.e3t.usb.rc", "sha256": "e4bc5d5e26cebd820f87778a85c72255cd0227474b7aea2c2275637d80788c06"},
+    {"device_path": "/system/etc/dji.json", "sha256": "cddd77546abb00c470ddb2406b7f65309dd0207d96ed7a628367b898c5ab6666"},
+    {"device_path": "/system/etc/commands.json", "sha256": "09548de71c8f91f3daa37461c5dde214901ad7b00f421a5f76518a7f1933b8c0"}
+  ],
+  "native_evidence": [
+    {"id": "ev_35413a7918abf4ccbb4e997ee654ff305a5befdf8972dc058825f9c031afe3ab", "artifact": "/system/bin/dji_sys", "procedure": "ac103_gui_sm_wifi", "finding": "AC103 USB ADB configuration, not an N3 handler"},
+    {"id": "ev_5ebcc2b248f7f1b9f808c6f0a8c2ac17cae059cb20fe728e69233dd1748364da", "artifact": "/system/bin/dji_wlm", "procedure": "wlm_receive_debug_control", "finding": "forwards debug control toward LTE"},
+    {"id": "ev_8c85af92d9073b6acc82721df4af09d7d459c44ce9d105b2cd7e44fe13f95224", "artifact": "/system/bin/dji_sys", "procedure": "sysmode_parse_config_info", "finding": "missing is_debug_usb_enable configuration defaults to false"},
+    {"id": "ev_a1c7aae6e1a6c486a946ea3ff40accfeea2b09cb339c4f989d3a4d5c13c17abe", "artifact": "/system/bin/dji_sys", "procedure": "sysmode_common_config_pre_init", "finding": "debug USB requires enabled config bytes and secure-debug boot flag"},
+    {"id": "ev_081d6b2a543e46c5b50e03a60f19ec2a2f56deaa57a244b010484f1b12867017", "artifact": "/system/bin/dji_sec", "procedure": "sec_dbg_command_auth_handler", "finding": "passes auth input to secure-debug verifier"},
+    {"id": "ev_34c408dcc8cc4b0e8c0c6bbb5716727d23a26c7c64af6428f5ce0cfb97944783", "artifact": "/system/lib64/libdji_secure.so", "procedure": "sec_cmd_dbg_auth_event_handler", "finding": "requires 0xb4-byte input and calls TEE verification"},
+    {"id": "ev_300d1d696b07e42f6dd03ea432dcfd2d8c9c89cf3836752998fb889e3791b1e3", "artifact": "/system/lib64/libamt_util.so", "procedure": "check_onetime_auth_msg", "finding": "TEE session command 2 processes the auth message"},
+    {"id": "ev_6fbc8ff0dc6f2b2b70319cf079b2896cf9c19ce12d251cb467059a3380c67a8e", "artifact": "/system/lib64/libamt_util.so", "procedure": "sec_debug_state", "finding": "reads TEE secure-debug state through command 0x20"},
+    {"id": "ev_99e3ab520d1de69876d8477ffff7169b9ea342f9f6778cce7baa03320527a7cb", "artifact": "/system/lib64/libdji_secure.so", "procedure": "dev_info_enable_adb", "finding": "rewrites sys.usb.config through none to value with ,adb"}
+  ],
+  "local_evidence_snapshots": [
+    "work/n3/temporary-access/rea-system.json",
+    "work/n3/temporary-access/rea-wlm-snapshot.json",
+    "work/n3/temporary-access/rea-system-snapshot.json",
+    "work/n3/temporary-access/rea-sec-snapshot.json",
+    "work/n3/temporary-access/rea-securelib-snapshot.json",
+    "work/n3/temporary-access/rea-amtutil-snapshot.json"
+  ],
+  "limits": [
+    "Static archive analysis did not observe the owner's installed binaries, TEE state, USB runtime, listener bindings, or rollback behavior.",
+    "The commands.json registry is not a complete enumeration of dynamic firmware handlers.",
+    "No authorized secure-debug message, reversible TEE transition, or safe N3 mapping for the Goggles 3 enable packet was established."
+  ]
+}

@@ -1,5 +1,33 @@
 # Status
 
+N3/0600 authorization and policy follow-up, 2026-12-01: the
+[bounded feasibility review](N3_0600_AUTHORIZATION_POLICY.md) found no applicable
+local decoding path for the encrypted verifier and did not recover native init.
+It decoded both retained policy candidates: the debug policy broadens ADB,
+shell, and `su` permissions, including `su` permission to change enforcement;
+neither policy marks domains permissive. Actual reload and restoration remain
+unresolved. Upstream 0500/1100 reports corroborate unsuccessful Goggles 3
+service-mode enablement. No live test qualifies; the goggles can remain off.
+Public research notes now use generic host descriptions.
+
+Bounded N3/0600 secure-debug follow-up, 2026-12-01: the
+[native access investigation](N3_0600_SECURE_DEBUG.md) resolved the success
+callback to USB ADB enablement and a SELinux policy-reload request. The exact
+UUID-matched authorization component was found, but its payload is encrypted;
+authorization and state removal remain unresolved. The archived ADB daemon also
+has conditional root/authentication behavior and an IPv6 wildcard TCP path.
+No live test is justified, and no root or video result is claimed. The goggles
+can remain off. The [evidence index](n3-0600-secure-debug-evidence.json) records
+the static findings, provenance limits, and removal ledger.
+
+Offline N3/0600 access review, 2026-12-01: the
+[temporary-access gate](N3_0600_TEMPORARY_ACCESS.md) found no candidate meeting
+the approved compatibility and cleanup requirements. The Goggles 3 enable
+packet lacks a verified N3 handler. The archived N3 security service requires
+TEE authorization and has unresolved state rollback; its ADB hook changes USB
+composition. Stages 2–3 of the experimental client plan were not started, and
+no device test or video result followed. The N3 can remain off.
+
 Fork update, 2026-11-30: **Goggles N3 answers heartbeat/identity over USB as `E3T ZV300`;
 video input remains unproven.** One approved probe sent two packets, received valid matching
 replies, released the interface cleanly, and preserved the cached USB state. The owner confirmed

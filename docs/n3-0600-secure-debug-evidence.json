@@ -1,0 +1,1765 @@
+{
+  "date": "2026-12-01",
+  "scope": "Approved bounded offline N3/0600 native secure-debug investigation",
+  "decision": "inconclusive: encrypted verifier/state implementation and unresolved policy reload/removal; no live test justified",
+  "device_accessed": false,
+  "target_executed": false,
+  "source_code_changed": false,
+  "identity": {
+    "owner_reported_firmware": "01.00.06.00",
+    "prior_live_build_reply": "E3T ZV300 AC Oct 24 2025|12:45:48",
+    "archive_sha256": "2b6091f730f9e002e5dcabb92dea8b2e3a79ad867da6352ded72e3ba94c668ef",
+    "installed_file_hashes_verified": false,
+    "manufacturer_signature_authenticated": false
+  },
+  "artifacts": [
+    {
+      "device_path": "/system/bin/dji_sec",
+      "bytes": 104264,
+      "sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/dji_sec"
+    },
+    {
+      "device_path": "/system/lib64/libdji_secure.so",
+      "bytes": 438792,
+      "sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/lib64/libdji_secure.so"
+    },
+    {
+      "device_path": "/system/lib64/libamt_util.so",
+      "bytes": 77344,
+      "sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/lib64/libamt_util.so"
+    },
+    {
+      "device_path": "/system/bin/adbd",
+      "bytes": 1822368,
+      "sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/adbd"
+    },
+    {
+      "device_path": "/system/lib64/libteec.so",
+      "bytes": 12840,
+      "sha256": "858cb17e4c135c67b2e4305ce9951956ad1fa64af46fcc84ff0f1078004f6dc8",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/lib64/libteec.so"
+    },
+    {
+      "device_path": "/system/bin/tee-supplicant",
+      "bytes": 37280,
+      "sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/tee-supplicant"
+    },
+    {
+      "device_path": "/system/bin/check_secure_debug",
+      "bytes": 4552,
+      "sha256": "671331ad91e235f56ac6f2ad6c19b748c6abc22c11f9788e82937e6790f2d573",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/check_secure_debug"
+    },
+    {
+      "device_path": "/system/bin/product_config.sh",
+      "bytes": 8941,
+      "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/product_config.sh"
+    },
+    {
+      "device_path": "/system/bin/setup_usb.sh",
+      "bytes": 2973,
+      "sha256": "904d3fd8c4b40640a95de9f289c0e000200b4d40e503f3dc1ef60e2177117e2f",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/setup_usb.sh"
+    },
+    {
+      "device_path": "/system/etc/init/dji_sec.rc",
+      "bytes": 190,
+      "sha256": "6a802906d56a32a6f130d04ea53543254c95df389641e98c8cccca424325f719",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/init/dji_sec.rc"
+    },
+    {
+      "device_path": "/system/etc/init/init.e3t.usb.rc",
+      "bytes": 6984,
+      "sha256": "e4bc5d5e26cebd820f87778a85c72255cd0227474b7aea2c2275637d80788c06",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/init/init.e3t.usb.rc"
+    },
+    {
+      "device_path": "/system/etc/dji.json",
+      "bytes": 207455,
+      "sha256": "cddd77546abb00c470ddb2406b7f65309dd0207d96ed7a628367b898c5ab6666",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/dji.json"
+    },
+    {
+      "device_path": "/system/etc/commands.json",
+      "bytes": 15651,
+      "sha256": "09548de71c8f91f3daa37461c5dde214901ad7b00f421a5f76518a7f1933b8c0",
+      "matches_previous_index": true,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/commands.json"
+    },
+    {
+      "device_path": "/system/etc/prop.default",
+      "bytes": 477,
+      "sha256": "ab43c5e1cfb524a4f2610f61e5ca7c54c924906185b95c6efcacdc352f1c5171",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/prop.default"
+    },
+    {
+      "device_path": "/system/etc/selinux/plat_sepolicy.cil",
+      "bytes": 1143765,
+      "sha256": "159cd277aa4dfe509e8b9be2e1cd6f7298860918c14ca0defd286fa25c172ba6",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_sepolicy.cil"
+    },
+    {
+      "device_path": "/vendor/etc/selinux/vendor_sepolicy.cil",
+      "bytes": 227317,
+      "sha256": "75e775b5332336572d2c5505f859d383a7d5a9f814eee29a46d433eec574a3be",
+      "matches_previous_index": null,
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/vendor/etc/selinux/vendor_sepolicy.cil"
+    },
+    {
+      "device_path": "/vendor/ta/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+      "bytes": 284384,
+      "sha256": "71159733cb2faffb7050d8d0a76192ad1b2bc46ef840536f3dd2647088ca8c89",
+      "source_image_sha256": "7aa32516679278911bf2c7df133f33d5bfbbd871db1ffefc25ec44802e2b57b0",
+      "source_archive_member": "vendor.new.dat.br plus vendor.transfer.list in 0600 E3T OTA ZIP",
+      "method": "read-only debugfs dump of exact UUID-matched member",
+      "limits": [
+        "vendor reconstructed image previously has inode-bitmap padding inconsistency; no repair performed",
+        "image and member not matched to installed device or manufacturer authenticated"
+      ],
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/secure-debug-followup/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta"
+    },
+    {
+      "device_path": "/system/build.prop",
+      "bytes": 2045,
+      "sha256": "f9cf20e27af7cddb6f2270347863c58a54ffec0c203db8f6f48856533c950e8a",
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/firmware-0600/stock/build.prop"
+    },
+    {
+      "device_path": "/system/etc/mkshrc",
+      "bytes": 2287,
+      "sha256": "253d2df5d33e0456a2b6eb73adaca2c17faf84095a010b80b3795e545657a493",
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/mkshrc"
+    },
+    {
+      "device_path": "/system/etc/selinux/plat_property_contexts",
+      "bytes": 7112,
+      "sha256": "f7beb3a099a1e15db06e553e7c1829b8eb174750724aec32c0cb54e07ed0a40c",
+      "provenance": "Retained extraction of the mirrored 0600 archive; installed-file identity and manufacturer signature unverified",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_property_contexts"
+    }
+  ],
+  "auxiliary_inputs": [
+    {
+      "local_path": "work/n3/firmware-0600/vendor.img",
+      "purpose": "Retained reconstructed source image for exact TA extraction",
+      "bytes": 150994944,
+      "sha256": "7aa32516679278911bf2c7df133f33d5bfbbd871db1ffefc25ec44802e2b57b0"
+    },
+    {
+      "local_path": "work/n3/firmware-0600/system.img",
+      "purpose": "Retained reconstructed image; directory lookup only",
+      "bytes": 654311424,
+      "sha256": "15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40"
+    },
+    {
+      "local_path": "work/n3/firmware-0600/zv300_2805_v10.00.50.35_20251024.ar0.pro.fw.sig.chunk0.bin",
+      "purpose": "OTA member inventory; vendor new.dat.br and transfer list source",
+      "bytes": 212160641,
+      "sha256": "45a69d5ab2a9ff2310e4525452a36e8403e182c902a7a611dba421c2d910622c"
+    },
+    {
+      "local_path": "work/n3/firmware-0600/ota/tos.img",
+      "purpose": "Container header inventory only; no secure-world native analysis",
+      "bytes": 516480,
+      "sha256": "9da36d655bc8960ab29f7f07ab086fd5d86225163eb34a0b1b5f9eadef8ab3c2"
+    },
+    {
+      "local_path": "work/n3/endpoint-topology/scripts/inspect_boot.py",
+      "purpose": "Existing host parser layout used for IMaH header interpretation",
+      "bytes": 1778,
+      "sha256": "357bece32a72a0a410215c58c6d413ed7581eb32fffdb80b99fc23c2c4c429f7"
+    }
+  ],
+  "secure_component": {
+    "path": "work/n3/secure-debug-followup/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+    "sha256": "71159733cb2faffb7050d8d0a76192ad1b2bc46ef840536f3dd2647088ca8c89",
+    "header_bytes": 224,
+    "signature_bytes": 384,
+    "payload_bytes": 283776,
+    "authentication_key_tag": "PRAK",
+    "encryption_key_tag": "TBIE",
+    "chunks": [
+      {
+        "name": "TZTA",
+        "offset": 0,
+        "bytes": 283752,
+        "attributes": "0x0",
+        "address": "0x0"
+      }
+    ],
+    "signature_authenticated": false,
+    "decryption_attempted": false,
+    "plaintext_elf_marker_present": false,
+    "parser_reference": "work/n3/endpoint-topology/scripts/inspect_boot.py",
+    "limitation": "UUID-matched container declares TBIE encryption; verifier, state backend and inverse remain unavailable within approved scope.",
+    "tee_uuid": "e91c9402-64a0-470f-88e7-bf5d3c606b6a",
+    "device_path": "/vendor/ta/e91c9402-64a0-470f-88e7bf5d3c606b6a.ta",
+    "source_image": "work/n3/firmware-0600/vendor.img",
+    "source_image_sha256": "7aa32516679278911bf2c7df133f33d5bfbbd871db1ffefc25ec44802e2b57b0",
+    "extraction_method": "read-only debugfs dump of exact UUID-matched member",
+    "limits": [
+      "vendor reconstructed image previously has inode-bitmap padding inconsistency; no repair performed",
+      "image and member not matched to installed device or manufacturer authenticated"
+    ]
+  },
+  "evidence_groups": [
+    {
+      "id": "registration",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Enabled project/master data, event-table slots, callback assignment and three imported hook targets; live forwarding unverified.",
+      "evidence_ids": [
+        "ev_87a2cb6070931046cf3d77dfd427f46beb7703080525603c24a07b1c18cc2bdb",
+        "ev_75f1022bc0cb8125154afe8f0866cfe79ba579f87b38e8697751b5021fefc33f",
+        "ev_a8e31775432fabfdaf93efc34484c7f1fdc75001f588f92fd9198c3dd0f091f0",
+        "ev_c888d341eac17b786173ce3b93f686f9bb64912d2283668c4f328f050d1c57c5",
+        "ev_f761443d64d3c4616a11c9578a78a0764d7a528b6afa6e63db1cf2b1444b719b",
+        "ev_06e13019485ec5874db301e848a554ceea87fea5ee178f1769a435b736dc1450",
+        "ev_4968e45c9874b3cbb2ce95cd976e2116ea84146429944c4302d864f9f4bb7bc5",
+        "ev_9937a489ed3e69df7f831cbd4cf7cbcaee3ed9b9a2b62ac6a0f5a41866c3691f",
+        "ev_1a746f5886eeae0e2c68e983f77be21f6b72f261229c3e090c2c36acac90ad14"
+      ]
+    },
+    {
+      "id": "auth_callback",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Auth dispatch reaches verifier; success selects response then invokes operations+8. Hook rechecks TEE state; effect failures do not roll authorization back.",
+      "evidence_ids": [
+        "ev_081d6b2a543e46c5b50e03a60f19ec2a2f56deaa57a244b010484f1b12867017",
+        "ev_34c408dcc8cc4b0e8c0c6bbb5716727d23a26c7c64af6428f5ce0cfb97944783",
+        "ev_75e5d3c190c51c7984d8ee666c5b3a5e604cd19a3ffe8380256e65b774551f8c",
+        "ev_b81a93dc06efe686d56b0b51366a44628033f604bde95caec3cc95d7cfdab39f",
+        "ev_81902cc0a796d4c7baac8fa8a8cf4d9200a77654308727ae64a80d3e6a6d92ed"
+      ]
+    },
+    {
+      "id": "hook_effects",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "USB configuration through none; e3t UART no-op; unchecked policy reload request. Runtime completion and inverse unknown.",
+      "evidence_ids": [
+        "ev_99e3ab520d1de69876d8477ffff7169b9ea342f9f6778cce7baa03320527a7cb",
+        "ev_c8e25d85158627680698d333b74dd21c8e86b298cea76c9eb30ef3b17c7a2f1d",
+        "ev_be59e0b14d837cd93c6dc263f853dac429c83bac8bbb739e0b365356c3720caf",
+        "ev_8b2261c93d0cb289a84ad09c65b4a907d3b6116bd8b9f0b502133cffd93f449f",
+        "ev_ec7f3ea44fba202b6c3112570d57a7563a48d43af9f31dca8fb9578177499dc8"
+      ]
+    },
+    {
+      "id": "tee_interface",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Serial+nonce request, 180-byte verification command2, nonce command5, state query0x20 on UUID e91c9402-64a0-470f-88e7-bf5d3c606b6a; no clear case in inspected misc dispatcher.",
+      "evidence_ids": [
+        "ev_ec54b66968d51d681b86cd3ff4dfb4c12be39c74e9b9b481a98ab6753e5cfdd6",
+        "ev_300d1d696b07e42f6dd03ea432dcfd2d8c9c89cf3836752998fb889e3791b1e3",
+        "ev_128b9afe957b5b3d695a639a7d7eadcfc231153ac226061c20f33d0e7de6e61b",
+        "ev_88a7ce79abec0d9aa9092e7d2399429f25437e817c93500653d1973210a0b74c",
+        "ev_6fbc8ff0dc6f2b2b70319cf079b2896cf9c19ce12d251cb467059a3380c67a8e",
+        "ev_d17a2b007b3a4fe4eaebda18656f518cacfe8204715bb12b555dcf53febc2b8c"
+      ]
+    },
+    {
+      "id": "tee_loader",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Loader directory and UUID formatting match exact /vendor/ta member. Decompiled snprintf signature required assembly corroboration.",
+      "evidence_ids": [
+        "ev_42b4e99c6b21226e27708e55ccfe06e588e84fde5ee52f01c88d772a2e9dd156",
+        "ev_2d58bff2513e6dc6e53125aeb4b6e6614a7560fe0602359c8dbfd452f1cd99da",
+        "ev_3d7e5cc565303bc01490d47782cd25806fa96aed029f9b2a012ea519bf71ce1a",
+        "ev_4c975117f2d40304e642baf949f770c93a34b6626cee996c2105af7cad11f1ab",
+        "ev_7121b90fad82348003254569aff90011a0feaf8be541de856e65205db0281220",
+        "ev_e1652522f38b46b7af332070ff975498311ee9215d4fd61cdc104e8a4aa09d18"
+      ]
+    },
+    {
+      "id": "adb_privilege_auth",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Explicit service.adb.root=0 selects UID/GID2000; otherwise retains startup privilege and attempts root label. ro.adb.secure defaults false; false disables host authentication.",
+      "evidence_ids": [
+        "ev_d4a6737dbbe7284579c55d868ef9285dec0787ec035a44d0c6eaace4f0d8ca6e",
+        "ev_6a973f48f1cea3ac9b17283fd4a41745c45a8e51162fe01abba4db13e7a0674a",
+        "ev_302b74512d7bb1777a0960c95c13c0412ddf61322d888fb8d736c98598d67be1",
+        "ev_ac52127f7f2e2394823c76a14d793b3eff54bde6c570abf44bed6feee6072062"
+      ]
+    },
+    {
+      "id": "adb_tcp",
+      "classification": "static_inference",
+      "confidence": "moderate",
+      "finding": "Positive TCP port setting selects normal server; IPv6 wildcard bind attempted. Actual bind, IPv4 mapping, exposure and installed properties unobserved.",
+      "evidence_ids": [
+        "ev_d4e22c92c57deff9e559f3b8e5d478ced1684eedf571ff29296fc024f0fe99f6",
+        "ev_b550d68219bcb06711e0ed27407a72e2a9b98462e306f417bba6e7638c5b73a4",
+        "ev_ab2b90a574ed53ef814852753f1d5011e1e7fc43421d1b8cdcea266f0fe4ba86"
+      ]
+    },
+    {
+      "id": "shell_and_unroot",
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "finding": "Shell subprocess inherits daemon credentials in inspected body; production shell startup checks TEE state. ADB unroot is not full debug-state removal.",
+      "evidence_ids": [
+        "ev_897e1f97f11e6780b7c701131bcbc24ae53ae6b21edeb7972decfabd4117eae5",
+        "ev_22dc656b49e56868a17f993ed98cfa2d5faeb3c51852efe93e1871d923d4e121",
+        "ev_9017cf6aa8aecf392fc18f7b21f2aecef9c011008a64f5ad42f89ce5e5a510a8",
+        "ev_ddd1224a80a5b4e080f34331bd902cc020cda6f2db819490202dd85f801abd96",
+        "ev_59b9a3df00d2ba94acfae8b0a7feb815df32fab93492111d6e700b92b0225abb"
+      ]
+    }
+  ],
+  "native_evidence": [
+    {
+      "id": "ev_87a2cb6070931046cf3d77dfd427f46beb7703080525603c24a07b1c18cc2bdb",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "main",
+      "analysis_address": "0x108dd0",
+      "parameters": {
+        "procedure": "main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_75f1022bc0cb8125154afe8f0866cfe79ba579f87b38e8697751b5021fefc33f",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "read_bytes",
+      "procedure": null,
+      "analysis_address": "0x119ad0",
+      "parameters": {
+        "address": "0x119ad0",
+        "length": 5520
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_a8e31775432fabfdaf93efc34484c7f1fdc75001f588f92fd9198c3dd0f091f0",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/temporary-access/rea-sec-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_dbg_entry",
+      "analysis_address": "0x1098c0",
+      "parameters": {
+        "procedure": "sec_dbg_entry"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_c888d341eac17b786173ce3b93f686f9bb64912d2283668c4f328f050d1c57c5",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "procedure_assembly",
+      "procedure": "sec_dbg_entry",
+      "analysis_address": "0x1098c0",
+      "parameters": {
+        "procedure": "sec_dbg_entry"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_f761443d64d3c4616a11c9578a78a0764d7a528b6afa6e63db1cf2b1444b719b",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "read_bytes",
+      "procedure": null,
+      "analysis_address": "0x11b060",
+      "parameters": {
+        "address": "0x11b060",
+        "length": 176
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_06e13019485ec5874db301e848a554ceea87fea5ee178f1769a435b736dc1450",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "list_names",
+      "procedure": null,
+      "analysis_address": "0x11c190",
+      "parameters": {
+        "address": "0x11c190"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_4968e45c9874b3cbb2ce95cd976e2116ea84146429944c4302d864f9f4bb7bc5",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "list_names",
+      "procedure": null,
+      "analysis_address": "0x11c198",
+      "parameters": {
+        "address": "0x11c198"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_9937a489ed3e69df7f831cbd4cf7cbcaee3ed9b9a2b62ac6a0f5a41866c3691f",
+      "group": "registration",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "operation": "list_names",
+      "procedure": null,
+      "analysis_address": "0x11c1a0",
+      "parameters": {
+        "address": "0x11c1a0"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_1a746f5886eeae0e2c68e983f77be21f6b72f261229c3e090c2c36acac90ad14",
+      "group": "registration",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_cmd_dbg_set_operations",
+      "analysis_address": "0x12b430",
+      "parameters": {
+        "procedure": "sec_cmd_dbg_set_operations"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_081d6b2a543e46c5b50e03a60f19ec2a2f56deaa57a244b010484f1b12867017",
+      "group": "auth_callback",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/temporary-access/rea-sec-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_dbg_command_auth_handler",
+      "analysis_address": "0x10a620",
+      "parameters": {
+        "procedure": "sec_dbg_command_auth_handler"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_34c408dcc8cc4b0e8c0c6bbb5716727d23a26c7c64af6428f5ce0cfb97944783",
+      "group": "auth_callback",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/temporary-access/rea-securelib-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_cmd_dbg_auth_event_handler",
+      "analysis_address": "0x12bd00",
+      "parameters": {
+        "procedure": "sec_cmd_dbg_auth_event_handler"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_75e5d3c190c51c7984d8ee666c5b3a5e604cd19a3ffe8380256e65b774551f8c",
+      "group": "auth_callback",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_assembly",
+      "procedure": "sec_cmd_dbg_auth_event_handler",
+      "analysis_address": "0x12bd00",
+      "parameters": {
+        "procedure": "sec_cmd_dbg_auth_event_handler"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_b81a93dc06efe686d56b0b51366a44628033f604bde95caec3cc95d7cfdab39f",
+      "group": "auth_callback",
+      "artifact": "/system/bin/dji_sec",
+      "artifact_sha256": "11c24b42f1c5dbb65efed687f160f3d95bed1eb2de03e54f56b999757b796ccf",
+      "snapshot": "work/n3/temporary-access/rea-sec-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "hook_after_debug_on",
+      "analysis_address": "0x10ab30",
+      "parameters": {
+        "procedure": "hook_after_debug_on"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_81902cc0a796d4c7baac8fa8a8cf4d9200a77654308727ae64a80d3e6a6d92ed",
+      "group": "auth_callback",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/temporary-access/rea-securelib-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_tee_amt_secure_debug_state",
+      "analysis_address": "0x1209d0",
+      "parameters": {
+        "procedure": "sec_tee_amt_secure_debug_state"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_99e3ab520d1de69876d8477ffff7169b9ea342f9f6778cce7baa03320527a7cb",
+      "group": "hook_effects",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/temporary-access/rea-securelib-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "dev_info_enable_adb",
+      "analysis_address": "0x122730",
+      "parameters": {
+        "procedure": "dev_info_enable_adb"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_c8e25d85158627680698d333b74dd21c8e86b298cea76c9eb30ef3b17c7a2f1d",
+      "group": "hook_effects",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "dev_info_enable_uart",
+      "analysis_address": "0x122b60",
+      "parameters": {
+        "procedure": "dev_info_enable_uart"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_be59e0b14d837cd93c6dc263f853dac429c83bac8bbb739e0b365356c3720caf",
+      "group": "hook_effects",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_assembly",
+      "procedure": "dev_info_enable_uart",
+      "analysis_address": "0x122b60",
+      "parameters": {
+        "procedure": "dev_info_enable_uart"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_8b2261c93d0cb289a84ad09c65b4a907d3b6116bd8b9f0b502133cffd93f449f",
+      "group": "hook_effects",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "dev_info_reload_sepolicy",
+      "analysis_address": "0x122c80",
+      "parameters": {
+        "procedure": "dev_info_reload_sepolicy"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_ec7f3ea44fba202b6c3112570d57a7563a48d43af9f31dca8fb9578177499dc8",
+      "group": "hook_effects",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_assembly",
+      "procedure": "dev_info_reload_sepolicy",
+      "analysis_address": "0x122c80",
+      "parameters": {
+        "procedure": "dev_info_reload_sepolicy"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_ec54b66968d51d681b86cd3ff4dfb4c12be39c74e9b9b481a98ab6753e5cfdd6",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_cmd_dbg_req_event_handler",
+      "analysis_address": "0x12bae0",
+      "parameters": {
+        "procedure": "sec_cmd_dbg_req_event_handler"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_300d1d696b07e42f6dd03ea432dcfd2d8c9c89cf3836752998fb889e3791b1e3",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libamt_util.so",
+      "artifact_sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a",
+      "snapshot": "work/n3/temporary-access/rea-amtutil-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "check_onetime_auth_msg",
+      "analysis_address": "0x106bd0",
+      "parameters": {
+        "procedure": "check_onetime_auth_msg"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_128b9afe957b5b3d695a639a7d7eadcfc231153ac226061c20f33d0e7de6e61b",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libamt_util.so",
+      "artifact_sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a",
+      "snapshot": "work/n3/secure-debug-followup/rea-libamt-util.json",
+      "operation": "procedure_assembly",
+      "procedure": "check_onetime_auth_msg",
+      "analysis_address": "0x106bd0",
+      "parameters": {
+        "procedure": "check_onetime_auth_msg"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_88a7ce79abec0d9aa9092e7d2399429f25437e817c93500653d1973210a0b74c",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libamt_util.so",
+      "artifact_sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a",
+      "snapshot": "work/n3/secure-debug-followup/rea-libamt-util.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "amt_get_nonce",
+      "analysis_address": "0x106a90",
+      "parameters": {
+        "procedure": "amt_get_nonce"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_6fbc8ff0dc6f2b2b70319cf079b2896cf9c19ce12d251cb467059a3380c67a8e",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libamt_util.so",
+      "artifact_sha256": "d1c587e9c4fa4b9e6219bc2bf8810b7956f2c47294abcfaccc1c9f0bc31a1f7a",
+      "snapshot": "work/n3/temporary-access/rea-amtutil-snapshot.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_debug_state",
+      "analysis_address": "0x106350",
+      "parameters": {
+        "procedure": "sec_debug_state"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_d17a2b007b3a4fe4eaebda18656f518cacfe8204715bb12b555dcf53febc2b8c",
+      "group": "tee_interface",
+      "artifact": "/system/lib64/libdji_secure.so",
+      "artifact_sha256": "5fb0a572e086f9c67e14a54b91610ab7c7327b6dcbf2531627fcdd92ddc5d6ca",
+      "snapshot": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "sec_cmd_dbg_misc_event_handler",
+      "analysis_address": "0x12b440",
+      "parameters": {
+        "procedure": "sec_cmd_dbg_misc_event_handler"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_42b4e99c6b21226e27708e55ccfe06e588e84fde5ee52f01c88d772a2e9dd156",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "main",
+      "analysis_address": "0x104880",
+      "parameters": {
+        "procedure": "main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_2d58bff2513e6dc6e53125aeb4b6e6614a7560fe0602359c8dbfd452f1cd99da",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "process_one_request",
+      "analysis_address": null,
+      "parameters": {
+        "procedure": "process_one_request"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_3d7e5cc565303bc01490d47782cd25806fa96aed029f9b2a012ea519bf71ce1a",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "TEECI_LoadSecureModule",
+      "analysis_address": "0x105a50",
+      "parameters": {
+        "procedure": "TEECI_LoadSecureModule"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_4c975117f2d40304e642baf949f770c93a34b6626cee996c2105af7cad11f1ab",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "procedure_assembly",
+      "procedure": "TEECI_LoadSecureModule",
+      "analysis_address": "0x105a50",
+      "parameters": {
+        "procedure": "TEECI_LoadSecureModule"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_7121b90fad82348003254569aff90011a0feaf8be541de856e65205db0281220",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "read_bytes",
+      "procedure": null,
+      "analysis_address": "0x101b60",
+      "parameters": {
+        "address": "0x101b60",
+        "length": 64
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_e1652522f38b46b7af332070ff975498311ee9215d4fd61cdc104e8a4aa09d18",
+      "group": "tee_loader",
+      "artifact": "/system/bin/tee-supplicant",
+      "artifact_sha256": "5994ed7ff670dfa4f8365c67182dd6cb544a258fb69d96e608a9a23abc71a26b",
+      "snapshot": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "operation": "read_bytes",
+      "procedure": null,
+      "analysis_address": "0x101d90",
+      "parameters": {
+        "address": "0x101d90",
+        "length": 32
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_d4a6737dbbe7284579c55d868ef9285dec0787ec035a44d0c6eaace4f0d8ca6e",
+      "group": "adb_privilege_auth",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "adbd_main",
+      "analysis_address": "0x23d110",
+      "parameters": {
+        "procedure": "adbd_main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_6a973f48f1cea3ac9b17283fd4a41745c45a8e51162fe01abba4db13e7a0674a",
+      "group": "adb_privilege_auth",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_assembly",
+      "procedure": "adbd_main",
+      "analysis_address": "0x23d110",
+      "parameters": {
+        "procedure": "adbd_main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_302b74512d7bb1777a0960c95c13c0412ddf61322d888fb8d736c98598d67be1",
+      "group": "adb_privilege_auth",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "read_bytes",
+      "procedure": null,
+      "analysis_address": "0x20d14d",
+      "parameters": {
+        "address": "0x20d14d",
+        "length": 24
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_ac52127f7f2e2394823c76a14d793b3eff54bde6c570abf44bed6feee6072062",
+      "group": "adb_privilege_auth",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "handle_packet",
+      "analysis_address": "0x24b4e0",
+      "parameters": {
+        "procedure": "handle_packet"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_d4e22c92c57deff9e559f3b8e5d478ced1684eedf571ff29296fc024f0fe99f6",
+      "group": "adb_tcp",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "local_init",
+      "analysis_address": "0x262060",
+      "parameters": {
+        "procedure": "local_init"
+      },
+      "classification": "static_inference",
+      "confidence": "moderate",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_b550d68219bcb06711e0ed27407a72e2a9b98462e306f417bba6e7638c5b73a4",
+      "group": "adb_tcp",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "server_socket_thread",
+      "analysis_address": null,
+      "parameters": {
+        "procedure": "server_socket_thread"
+      },
+      "classification": "static_inference",
+      "confidence": "moderate",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_ab2b90a574ed53ef814852753f1d5011e1e7fc43421d1b8cdcea266f0fe4ba86",
+      "group": "adb_tcp",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "socket_inaddr_any_server",
+      "analysis_address": "0x2a0180",
+      "parameters": {
+        "procedure": "socket_inaddr_any_server"
+      },
+      "classification": "static_inference",
+      "confidence": "moderate",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_897e1f97f11e6780b7c701131bcbc24ae53ae6b21edeb7972decfabd4117eae5",
+      "group": "shell_and_unroot",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "StartSubprocess",
+      "analysis_address": "0x243a00",
+      "parameters": {
+        "procedure": "StartSubprocess"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_22dc656b49e56868a17f993ed98cfa2d5faeb3c51852efe93e1871d923d4e121",
+      "group": "shell_and_unroot",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "restart_root_service",
+      "analysis_address": "0x23e960",
+      "parameters": {
+        "procedure": "restart_root_service"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_9017cf6aa8aecf392fc18f7b21f2aecef9c011008a64f5ad42f89ce5e5a510a8",
+      "group": "shell_and_unroot",
+      "artifact": "/system/bin/adbd",
+      "artifact_sha256": "a3fa4e4977a44b1940f269f19dc098aeb1f3ee52e04bbb576f7ac52f38bdc2aa",
+      "snapshot": "work/n3/secure-debug-followup/rea-adbd.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "restart_unroot_service",
+      "analysis_address": "0x23eb80",
+      "parameters": {
+        "procedure": "restart_unroot_service"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_ddd1224a80a5b4e080f34331bd902cc020cda6f2db819490202dd85f801abd96",
+      "group": "shell_and_unroot",
+      "artifact": "/system/bin/check_secure_debug",
+      "artifact_sha256": "671331ad91e235f56ac6f2ad6c19b748c6abc22c11f9788e82937e6790f2d573",
+      "snapshot": "work/n3/secure-debug-followup/rea-check-secure-debug.json",
+      "operation": "procedure_pseudo_code",
+      "procedure": "main",
+      "analysis_address": "0x101510",
+      "parameters": {
+        "procedure": "main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    },
+    {
+      "id": "ev_59b9a3df00d2ba94acfae8b0a7feb815df32fab93492111d6e700b92b0225abb",
+      "group": "shell_and_unroot",
+      "artifact": "/system/bin/check_secure_debug",
+      "artifact_sha256": "671331ad91e235f56ac6f2ad6c19b748c6abc22c11f9788e82937e6790f2d573",
+      "snapshot": "work/n3/secure-debug-followup/rea-check-secure-debug.json",
+      "operation": "procedure_assembly",
+      "procedure": "main",
+      "analysis_address": "0x101510",
+      "parameters": {
+        "procedure": "main"
+      },
+      "classification": "direct_static_observation",
+      "confidence": "high",
+      "qualification": "Evidence concerns the retained archive; no installed target or runtime behavior verified"
+    }
+  ],
+  "configuration_evidence": [
+    {
+      "id": "service_start",
+      "artifact": "/system/bin/product_config.sh",
+      "sha256": "ec8321c63ada536c7dcd1ee574be31bcb04c3062a21cfc11680b926f6d30f6e5",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/product_config.sh",
+      "lines": [
+        162
+      ],
+      "finding": "Normal product startup enables security service",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 162,
+          "text": "        setprop dji.sec_service 1"
+        }
+      ]
+    },
+    {
+      "id": "service_identity",
+      "artifact": "/system/etc/init/dji_sec.rc",
+      "sha256": "6a802906d56a32a6f130d04ea53543254c95df389641e98c8cccca424325f719",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/init/dji_sec.rc",
+      "lines": [
+        1,
+        4,
+        5,
+        7,
+        10
+      ],
+      "finding": "Root service and start/stop properties",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 1,
+          "text": "service dji_sec /system/bin/dji_sec"
+        },
+        {
+          "line": 4,
+          "text": "    user root"
+        },
+        {
+          "line": 5,
+          "text": "    group root"
+        },
+        {
+          "line": 7,
+          "text": "on property:dji.sec_service=1"
+        },
+        {
+          "line": 10,
+          "text": "on property:dji.sec_service=0"
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "artifact": "/system/etc/dji.json",
+      "sha256": "cddd77546abb00c470ddb2406b7f65309dd0207d96ed7a628367b898c5ab6666",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/dji.json",
+      "lines": [],
+      "finding": "sec_service.mb_route_table.SEC: glass index4 and PC a0/a1 routes through glass index1",
+      "classification": "direct_static_observation",
+      "excerpts": []
+    },
+    {
+      "id": "adb_init_usb",
+      "artifact": "/system/etc/init/init.e3t.usb.rc",
+      "sha256": "e4bc5d5e26cebd820f87778a85c72255cd0227474b7aea2c2275637d80788c06",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/init/init.e3t.usb.rc",
+      "lines": [
+        1,
+        5,
+        32,
+        79,
+        80,
+        87,
+        90,
+        92,
+        103,
+        104,
+        105,
+        121
+      ],
+      "finding": "ADB label, setup startup, TCP port, USB teardown and reconstruction",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 1,
+          "text": "service adbd /system/bin/adbd --root_seclabel=u:r:su:s0"
+        },
+        {
+          "line": 5,
+          "text": "    seclabel u:r:adbd:s0"
+        },
+        {
+          "line": 32,
+          "text": "service setup_usb /system/bin/setup_usb.sh 1"
+        },
+        {
+          "line": 79,
+          "text": "on init_usb2"
+        },
+        {
+          "line": 80,
+          "text": "    setprop service.adb.tcp.port 5555"
+        },
+        {
+          "line": 87,
+          "text": "    start setup_usb"
+        },
+        {
+          "line": 90,
+          "text": "on property:sys.usb.config=none"
+        },
+        {
+          "line": 92,
+          "text": "    stop adbd"
+        },
+        {
+          "line": 103,
+          "text": "#rndis,mass_storage,bulk,acm,adb for DJI USB"
+        },
+        {
+          "line": 104,
+          "text": "on property:sys.usb.config=rndis,mass_storage,bulk,acm,adb"
+        },
+        {
+          "line": 105,
+          "text": "    start adbd"
+        },
+        {
+          "line": 121,
+          "text": "on property:sys.usb.config=rndis,mass_storage,bulk,acm"
+        }
+      ]
+    },
+    {
+      "id": "startup_side_effects",
+      "artifact": "/system/bin/setup_usb.sh",
+      "sha256": "904d3fd8c4b40640a95de9f289c0e000200b4d40e503f3dc1ef60e2177117e2f",
+      "local_path": "work/n3/endpoint-topology/stock/system/bin/setup_usb.sh",
+      "lines": [
+        5,
+        12,
+        19,
+        135,
+        137,
+        138,
+        139,
+        140,
+        143,
+        144,
+        148
+      ],
+      "finding": "Boot flag selection, persistent trace property and log deletion; not a proved auth-hook call",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 5,
+          "text": "\tcat /proc/cmdline | grep \"mp_state=production\""
+        },
+        {
+          "line": 12,
+          "text": "\tcat /proc/cmdline | grep \"secure_debug=0\""
+        },
+        {
+          "line": 19,
+          "text": "\tcat /proc/cmdline | grep \"secure_debug\""
+        },
+        {
+          "line": 135,
+          "text": "if [ $mpstate -eq 0 ] && ([ $sec_state -eq 0 ] || [ $sec_exist -ne 0 ]); then"
+        },
+        {
+          "line": 137,
+          "text": "\tsetprop persist.adb.trace_mask \"\""
+        },
+        {
+          "line": 138,
+          "text": "\trm /blackbox/system/adb/*"
+        },
+        {
+          "line": 139,
+          "text": "\tsetprop sys.usb.config none"
+        },
+        {
+          "line": 140,
+          "text": "\tsetprop sys.usb.config rndis,mass_storage,bulk,acm"
+        },
+        {
+          "line": 143,
+          "text": "\tsetprop persist.adb.trace_mask shell"
+        },
+        {
+          "line": 144,
+          "text": "\tsetprop sys.usb.config none"
+        },
+        {
+          "line": 148,
+          "text": "\t\tsetprop sys.usb.config rndis,mass_storage,bulk,acm,adb"
+        }
+      ]
+    },
+    {
+      "id": "default_properties",
+      "artifact": "/system/etc/prop.default",
+      "sha256": "ab43c5e1cfb524a4f2610f61e5ca7c54c924906185b95c6efcacdc352f1c5171",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/prop.default",
+      "lines": [
+        5,
+        8,
+        17
+      ],
+      "finding": "ro.secure=1, ro.debuggable=1 and persistent USB default do not prove live ADB",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 5,
+          "text": "ro.secure=1"
+        },
+        {
+          "line": 8,
+          "text": "ro.debuggable=1"
+        },
+        {
+          "line": 17,
+          "text": "persist.sys.usb.config=adb"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "artifact": "/system/build.prop",
+      "sha256": "f9cf20e27af7cddb6f2270347863c58a54ffec0c203db8f6f48856533c950e8a",
+      "local_path": "work/n3/firmware-0600/stock/build.prop",
+      "lines": [
+        36
+      ],
+      "finding": "ro.build.product=e3t_zv300",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 36,
+          "text": "ro.build.product=e3t_zv300"
+        }
+      ]
+    },
+    {
+      "id": "shell_startup",
+      "artifact": "/system/etc/mkshrc",
+      "sha256": "253d2df5d33e0456a2b6eb73adaca2c17faf84095a010b80b3795e545657a493",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/mkshrc",
+      "lines": [
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94
+      ],
+      "finding": "Production interactive shell TEE check loop",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 79,
+          "text": "# check whether we need check debug key"
+        },
+        {
+          "line": 80,
+          "text": "cat /proc/cmdline | grep \"mp_state=production\" >> /dev/null"
+        },
+        {
+          "line": 81,
+          "text": "if [ $? == 0 ]; then"
+        },
+        {
+          "line": 82,
+          "text": "\t# trap ctrl+c and ctrl+\\ signal"
+        },
+        {
+          "line": 83,
+          "text": "\ttrap signal_handler SIGINT SIGQUIT"
+        },
+        {
+          "line": 84,
+          "text": ""
+        },
+        {
+          "line": 85,
+          "text": "# we disable secure debug check here, only use V1 command check."
+        },
+        {
+          "line": 86,
+          "text": "\twhile true; do"
+        },
+        {
+          "line": 87,
+          "text": "\t\t/system/bin/check_secure_debug"
+        },
+        {
+          "line": 88,
+          "text": "\t\tif [ $? == 0 ]; then"
+        },
+        {
+          "line": 89,
+          "text": "\t\t\tbreak"
+        },
+        {
+          "line": 90,
+          "text": "\t\tfi"
+        },
+        {
+          "line": 91,
+          "text": "\t\tread\t# wait user to input something to trigger check"
+        },
+        {
+          "line": 92,
+          "text": "\tdone"
+        },
+        {
+          "line": 93,
+          "text": ""
+        },
+        {
+          "line": 94,
+          "text": "\ttrap - SIGINT SIGQUIT"
+        }
+      ]
+    },
+    {
+      "id": "property_labels",
+      "artifact": "/system/etc/selinux/plat_property_contexts",
+      "sha256": "f7beb3a099a1e15db06e553e7c1829b8eb174750724aec32c0cb54e07ed0a40c",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_property_contexts",
+      "lines": [
+        50,
+        51,
+        91
+      ],
+      "finding": "ADB properties shell_prop; policy reload security_prop",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 50,
+          "text": "service.adb.root        u:object_r:shell_prop:s0"
+        },
+        {
+          "line": 51,
+          "text": "service.adb.tcp.port    u:object_r:shell_prop:s0"
+        },
+        {
+          "line": 91,
+          "text": "selinux.reload_policy   u:object_r:security_prop:s0"
+        }
+      ]
+    },
+    {
+      "id": "selinux_rules",
+      "artifact": "/system/etc/selinux/plat_sepolicy.cil",
+      "sha256": "159cd277aa4dfe509e8b9be2e1cd6f7298860918c14ca0defd286fa25c172ba6",
+      "local_path": "work/n3/endpoint-topology/stock/system/etc/selinux/plat_sepolicy.cil",
+      "lines": [
+        10809,
+        11702,
+        11703,
+        11708,
+        11709,
+        11710
+      ],
+      "finding": "su shell execute_no_trans and adbd shell/dynamic-su transitions; not an effective policy dump",
+      "classification": "direct_static_observation",
+      "excerpts": [
+        {
+          "line": 10809,
+          "text": "(allow su shell_exec (file (ioctl read getattr lock map execute execute_no_trans open)))"
+        },
+        {
+          "line": 11702,
+          "text": "(allow adbd shell_exec (file (read getattr map execute open)))"
+        },
+        {
+          "line": 11703,
+          "text": "(allow adbd shell (process (transition)))"
+        },
+        {
+          "line": 11708,
+          "text": "(typetransition adbd shell_exec process shell)"
+        },
+        {
+          "line": 11709,
+          "text": "(allow adbd self (process (setcurrent)))"
+        },
+        {
+          "line": 11710,
+          "text": "(allow adbd su (process (dyntransition)))"
+        }
+      ]
+    }
+  ],
+  "state_transition_ledger": [
+    {
+      "id": "initialization",
+      "trigger": "Security-service startup",
+      "effect": "Callbacks/init-sync property and TEE-state query; open state reapplies hooks",
+      "persistence": "Runtime service/property; TEE persistence unknown",
+      "inverse": "No clear action in initialization",
+      "cleanup_order_constraint": "No complete cleanup order available",
+      "future_verification_requirement": "Compare pre/post state without treating service restart as revocation",
+      "evidence_groups": [
+        "registration",
+        "auth_callback"
+      ],
+      "configuration_refs": [
+        "service_start",
+        "service_identity"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "request_or_rejection",
+      "trigger": "Nonce request or failed authorization",
+      "effect": "Nonce query or verifier invocation; failure skips success callback",
+      "persistence": "TEE counters/storage/log effects unknown",
+      "inverse": "No inverse identified",
+      "cleanup_order_constraint": "Do not use rejection as a harmless probe",
+      "future_verification_requirement": "Need verifier side-effect/lifetime evidence before a test",
+      "evidence_groups": [
+        "tee_interface",
+        "auth_callback"
+      ],
+      "configuration_refs": [],
+      "runtime_verified": false
+    },
+    {
+      "id": "accepted_auth",
+      "trigger": "TEE verifier reports acceptance",
+      "effect": "Success reply, callback and TEE state recheck",
+      "persistence": "TEE lifetime and backend unknown",
+      "inverse": "No supported clear or expiry established",
+      "cleanup_order_constraint": "TEE inverse must be established before effects can be considered removable",
+      "future_verification_requirement": "Need documented clear semantics and independent closed-state observation",
+      "evidence_groups": [
+        "auth_callback",
+        "tee_interface"
+      ],
+      "configuration_refs": [],
+      "runtime_verified": false
+    },
+    {
+      "id": "usb_transition",
+      "trigger": "ADB hook sees no ,adb and an acceptable configuration length",
+      "effect": "Writes sys.usb.config none then appended-ADB value; init unbinds/rebinds USB and stops/starts ADB",
+      "persistence": "Runtime property/configfs changes; secure state separate",
+      "inverse": "Exact prior USB config must be restored through supported teardown; not implemented by hook",
+      "cleanup_order_constraint": "USB teardown can remove the only cleanup/control channel",
+      "future_verification_requirement": "Capture exact prior config/state and verify descriptors, daemon exit and control recovery under a future approved design",
+      "evidence_groups": [
+        "hook_effects"
+      ],
+      "configuration_refs": [
+        "adb_init_usb"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "partial_failure",
+      "trigger": "USB wait exhausted or buffer too long",
+      "effect": "Hook loop breaks; enclosing hook returns0 and attempts notification",
+      "persistence": "TEE may remain open despite incomplete host access",
+      "inverse": "No TEE rollback or automatic USB restore identified",
+      "cleanup_order_constraint": "Cannot recover safely using an assumed available ADB channel",
+      "future_verification_requirement": "Need offline rollback definition before proposing failure injection",
+      "evidence_groups": [
+        "hook_effects",
+        "auth_callback"
+      ],
+      "configuration_refs": [],
+      "runtime_verified": false
+    },
+    {
+      "id": "adb_network",
+      "trigger": "ADB start with positive TCP port property",
+      "effect": "Privilege/authentication selection and IPv6 wildcard TCP bind attempt",
+      "persistence": "Daemon/socket lifetime; init may reapply port on startup",
+      "inverse": "Daemon exit closes sockets; no demonstrated USB-only pre-enable control",
+      "cleanup_order_constraint": "Constrain listener before exposure; changing a property is not proof an existing listener closed",
+      "future_verification_requirement": "Verify UID/GID/domain, authentication, all listener bindings and reachability; no live measurements performed",
+      "evidence_groups": [
+        "adb_privilege_auth",
+        "adb_tcp"
+      ],
+      "configuration_refs": [
+        "adb_init_usb",
+        "default_properties",
+        "selinux_rules"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "uart",
+      "trigger": "Second hook on e3t product",
+      "effect": "Returns without other-product register writes",
+      "persistence": "No UART state change identified in this branch",
+      "inverse": "No inverse needed for observed no-op",
+      "cleanup_order_constraint": "No device operation proposed",
+      "future_verification_requirement": "Validate installed product identity if access ever becomes justified",
+      "evidence_groups": [
+        "hook_effects"
+      ],
+      "configuration_refs": [
+        "product"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "policy",
+      "trigger": "Third hook after preceding hooks return success",
+      "effect": "Requests selinux.reload_policy=1 and ignores command status",
+      "persistence": "Effective policy and persistence unknown",
+      "inverse": "No handler/reload result/inverse established",
+      "cleanup_order_constraint": "Policy restoration depends on uninspected native init path and baseline policy",
+      "future_verification_requirement": "Need effective old/new policy and supported restoration before test design",
+      "evidence_groups": [
+        "hook_effects"
+      ],
+      "configuration_refs": [
+        "property_labels",
+        "selinux_rules"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "unroot_disable",
+      "trigger": "ADB unroot or debug-disable expectation",
+      "effect": "Unroot sets service.adb.root=0; no clear case found in inspected misc dispatcher",
+      "persistence": "Unroot property does not clear TEE, USB or policy state",
+      "inverse": "Full inverse missing",
+      "cleanup_order_constraint": "Do not substitute unroot for complete cleanup",
+      "future_verification_requirement": "Confirm TEE closed, daemon/listeners stopped, policy and USB restored independently",
+      "evidence_groups": [
+        "shell_and_unroot",
+        "tee_interface"
+      ],
+      "configuration_refs": [
+        "adb_init_usb"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "host_loss_exit",
+      "trigger": "Cable/control loss or daemon exit",
+      "effect": "No linked revocation found in inspected chain; exited daemon loses sockets",
+      "persistence": "TEE/policy state may outlive connection or daemon",
+      "inverse": "No independent recovery established",
+      "cleanup_order_constraint": "ADB-only cleanup is inadequate once USB/control disappears",
+      "future_verification_requirement": "Need independent bounded recovery evidence before device trial",
+      "evidence_groups": [
+        "auth_callback",
+        "adb_tcp"
+      ],
+      "configuration_refs": [
+        "service_identity",
+        "adb_init_usb"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "reboot",
+      "trigger": "Ordinary restart",
+      "effect": "Boot USB setup checks production/secure flags; security service queries TEE again",
+      "persistence": "Boot flag source and TEE lifetime unknown",
+      "inverse": "Reboot is not proved to clear authorization or restore policy",
+      "cleanup_order_constraint": "Cannot specify restoration order without TEE and policy inverses",
+      "future_verification_requirement": "Normal UI alone is insufficient; verify all relevant states once a safe plan exists",
+      "evidence_groups": [
+        "registration",
+        "tee_interface"
+      ],
+      "configuration_refs": [
+        "startup_side_effects"
+      ],
+      "runtime_verified": false
+    },
+    {
+      "id": "startup_logs",
+      "trigger": "init_usb2 starts setup_usb",
+      "effect": "Persistent trace property; no-ADB production branch deletes ADB logs",
+      "persistence": "Persistent setting and file deletion; distinct from secure-state changes",
+      "inverse": "Deleted logs are not recovered by reboot; no prior-value record here",
+      "cleanup_order_constraint": "Not a proven direct auth effect; do not erase logs as invented cleanup",
+      "future_verification_requirement": "Separate incidental startup records from deliberate security changes",
+      "evidence_groups": [],
+      "configuration_refs": [
+        "startup_side_effects",
+        "adb_init_usb"
+      ],
+      "runtime_verified": false
+    }
+  ],
+  "unresolved": [
+    "TEE message format/issuer/credentials, freshness, state backend, expiration and clearing",
+    "Effective handler and policy selected by selinux.reload_policy; supported inverse",
+    "Live PC-to-service forwarding, installed properties, daemon privileges, bindings and shell/media permissions",
+    "Pre-access installed identity and recovery independent of potentially lost USB control"
+  ],
+  "local_evidence_snapshots": [
+    {
+      "path": "work/n3/secure-debug-followup/rea-adbd.json",
+      "sha256": "e4368dd9a95613f825f3566aa918ca477b187645a4b7e2295b6e5bb9e8ee748e",
+      "records": 14
+    },
+    {
+      "path": "work/n3/secure-debug-followup/rea-check-secure-debug.json",
+      "sha256": "1779811e8842d4016be5cc2daf09cd10a5bd9345621d21a8d7474eb174272c32",
+      "records": 2
+    },
+    {
+      "path": "work/n3/secure-debug-followup/rea-dji-sec.json",
+      "sha256": "e522c34acf7840441ff9129dd4de6cc4a476aaad513a53a7a440242cffb20f3c",
+      "records": 12
+    },
+    {
+      "path": "work/n3/secure-debug-followup/rea-libamt-util.json",
+      "sha256": "eab8884ca2d02b27910b2326ee94eb382c5e22afeb275ef125bff84a93723a33",
+      "records": 4
+    },
+    {
+      "path": "work/n3/secure-debug-followup/rea-libdji-secure.json",
+      "sha256": "d4050dcd45c2928901f1ad9f6d1779d4f4723f41b2f3123ede75d275e3ca0c9a",
+      "records": 9
+    },
+    {
+      "path": "work/n3/secure-debug-followup/rea-tee-supplicant.json",
+      "sha256": "818f462fa5477e7aded9873609617736bdda02e2157b943c56315d0ab75971c8",
+      "records": 9
+    },
+    {
+      "path": "work/n3/temporary-access/rea-sec-snapshot.json",
+      "sha256": "d76a5cd41c551a4e4df3ca60484180e102c8f8de746aa7b907293b6b3eb1c018",
+      "records": 11
+    },
+    {
+      "path": "work/n3/temporary-access/rea-securelib-snapshot.json",
+      "sha256": "ec5c1392d003213fb45c389ecdc064e72900f03e635a2f9e8732d69f5fca351a",
+      "records": 7
+    },
+    {
+      "path": "work/n3/temporary-access/rea-amtutil-snapshot.json",
+      "sha256": "75c51e4bb030e7076ad9f59c01ca0b69f0a84af3fc5a0d76f72d701b7926c447",
+      "records": 2
+    }
+  ],
+  "local_manifests": [
+    {
+      "path": "work/n3/secure-debug-followup/input-manifest.json",
+      "sha256": "526634c4d9eff99f00fe71a3e439606dfa3425e8fbf3aa03c14104e45849312d"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/state-transition-ledger.json",
+      "sha256": "c98b9f57baf12097de1e5b906fa2a584a33df0773ecaa7d6612c9657aadf869d"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/init-policy-scan.json",
+      "sha256": "a3aa8c1f98f3f3f151083bb3cdfe3359e40c9cfd314646e8a760cad8e7cb8e80"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/secure-component-extraction.json",
+      "sha256": "a5dae7cb0241bc2a8352291efaaa27a20e3edbdd02416bf15386e7f3f62ff343"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/secure-component-container.json",
+      "sha256": "af39ae9e4c790acd4d84a5f64db97a5768fcb9076b91f5e94fa25487c053c1b0"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/retained-file-inventory.txt",
+      "sha256": "2e97dfce1780d98bf4b9126198e522665918272f8fe2161cb200f7cd26a66c12"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/ota-member-inventory.json",
+      "sha256": "805411c6d600a088de7c956cba0479d7f9078d7c8374d761a344305a324b5309"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/ta-directory-checks.json",
+      "sha256": "80f98ea323b26f1787ca6364537f5a5174cabfed502c709abc3f0c6351f6769a"
+    },
+    {
+      "path": "work/n3/secure-debug-followup/tos-container.json",
+      "sha256": "eaa6496aa7f0754eed2d09ec9e955b26a5c3fa375273fdde8e9e466e1bacb4c7"
+    }
+  ],
+  "validation": {
+    "input_hashes_rechecked": true,
+    "callback_byte_checks_passed": true,
+    "init_rule_files_scanned": 29,
+    "matching_init_policy_reload_actions": 0,
+    "new_native_snapshots": 6,
+    "reused_native_snapshots": 3,
+    "no_runtime_validation": true
+  },
+  "limits": [
+    "All conclusions apply to retained archive evidence, not independently verified installed files.",
+    "Container metadata is not signature authentication or a decoded verifier.",
+    "High confidence in static branches does not establish hardware behavior or safe reversibility.",
+    "Analysis addresses use REA image coordinates; procedure names may come from analysis/import metadata.",
+    "Ignored local firmware and raw snapshots are not distributed with tracked documentation."
+  ]
+}

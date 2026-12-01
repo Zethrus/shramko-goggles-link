@@ -10,7 +10,7 @@ root/ADB operation, installation, feature activation, or playback occurred.
 The goggles can remain powered off.
 
 The requirement remains Windows application video over USB on an unmodified N3,
-with EDISON as the target PC. The owner reports firmware `01.00.06.00`; analysis
+with the Windows host as the target PC. The owner reports firmware `01.00.06.00`; analysis
 uses the archived `01.00.0600` system image with SHA-256
 `15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40`.
 The [provenance limits](N3_FIRMWARE_0600.md) still apply: this is not an installed

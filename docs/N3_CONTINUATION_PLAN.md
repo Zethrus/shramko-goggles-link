@@ -22,7 +22,7 @@ The N3 can stay connected and powered off throughout the offline phase.
 
 ## Requirements and evidence baseline
 
-The target remains Windows application video over USB from EDISON (RTX 3060 12GB)
+The target remains Windows application video over USB from the Windows host (RTX 3060 12GB)
 to the owner's N3, firmware reported as `01.00.06.00`. Ubuntu 24/RTX 4060 is the
 research host; head tracking is deferred. Keep the goggles unmodified: no root,
 ADB enablement, receiver installation, injection, firmware update, partition or
@@ -203,9 +203,9 @@ Transmitted bytes or successful PC-side decoding do not pass this milestone.
 No image means stop and inspect the evidence, without trying a series of guessed
 formats or activation commands. [Prior video gate](N3_UI_IPC.md#decision-and-remaining-stages)
 
-### Stage 6: EDISON application integration
+### Stage 6: Windows application integration
 
-Only after repeatable N3 video, obtain EDISON's Windows version/build, relevant
+Only after repeatable N3 video, obtain the target PC's Windows version/build, relevant
 USB/network driver state, and the first real application to validate. Reuse the
 existing capture/NVENC code where compatible, with an explicit N3 stock backend
 and no head-tracking dependency. N3 must never fall into the Goggles 3 root or
@@ -236,9 +236,9 @@ that hardware is available. [Existing hardware-validation limit](GOGGLES_N3.md#w
   existing USB cable, normal-interface confirmation, and the owner's observation
   of the result. Review the actual test's effects first.
 - **Only if official-app observation is justified:** the phone platform/app
-  version or EDISON's existing Assistant version, as relevant to that exact test.
+  version or the Windows host's existing Assistant version, as relevant to that exact test.
   No phone availability, installed app, or capture setup is assumed now.
-- **After visible video:** EDISON's Windows version/build and the application to
+- **After visible video:** the target PC's Windows version/build and the application to
   use for the Windows milestone. Technical inventory can be collected when access
   is available; no manual command-running handoff is required now.
 
@@ -272,7 +272,7 @@ their evidence. Validate JSON, document links, and the Git diff before publishin
 If diagnostic or sender code is later changed, run the affected tests and relevant
 existing guard/DUML checks; use mocks before any approved live session. Do not run
 the Goggles 3 deployment walkthrough on the N3. Record separately what was proven
-statically, in host simulation, on the N3, and on EDISON.
+statically, in host simulation, on the N3, and on the Windows host.
 
 This planning change itself requires document/link/diff checks. It makes no
 application-test, new firmware-analysis, or hardware-validation claim.

@@ -7,7 +7,7 @@ streaming implementation is justified by this pass. The goggles can stay off.
 
 This follows the owner's approval to unpack Assistant and inspect its N3
 command handling. It continues the video-only, unmodified-device requirement:
-Windows/RTX 3060 on EDISON is the eventual sender, and the N3's reported firmware
+A Windows PC with an RTX 3060 is the eventual sender, and the N3's reported firmware
 is `01.00.06.00`. The work used Ubuntu and retained local packages only after
 obtaining the extraction tool. Neither DJI Assistant nor its installer was run.
 No USB/device command, root/ADB operation, firmware/settings change, driver

@@ -12,7 +12,7 @@ an inactive default start condition in the master-screen logic, and N3-specific
 routing for a fixed live-view control packet. It does **not** establish a stock
 transport for PC video or a justified hardware experiment.
 
-The target remains Windows application video from EDISON/RTX 3060 over USB to
+The target remains Windows application video from Windows/RTX 3060 over USB to
 an unmodified Goggles N3 on reported firmware `01.00.06.00`. Head tracking is
 deferred. This pass used retained files only. No DJI program was executed and
 no device access, root/ADB, installation, setting change, or firmware operation

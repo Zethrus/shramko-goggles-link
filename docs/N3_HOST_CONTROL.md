@@ -28,7 +28,7 @@ firmware candidates, using existing static-analysis tools. Packages were not
 executed. No device commands, root/ADB operations, installations, host network
 changes, or goggles software/settings changes occurred.
 
-The target is still application video from EDISON (Windows, RTX 3060 12GB) over
+The target is still application video from the Windows host ( RTX 3060 12GB) over
 USB to an unmodified N3, with head tracking deferred. The reported firmware is
 `01.00.06.00`. Firmware analysis reuses the reconstructed `01.00.0600` archive
 whose build string matches the earlier identity reply. This is not a dump of

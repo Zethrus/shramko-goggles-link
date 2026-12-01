@@ -10,7 +10,7 @@ N3 source ID, model-specific handler, or mapping to a PC-accessible transport.
 There is consequently no justified hardware test or Windows streaming backend
 from this lead. This does not prove all stock routes impossible or root necessary.
 
-The target remains Windows application video from EDISON/RTX 3060 over USB to
+The target remains Windows application video from Windows/RTX 3060 over USB to
 an unmodified Goggles N3 on owner-reported `01.00.06.00`, with head tracking
 deferred. This approved follow-up used retained files only. No DJI application
 or target binary was executed, and no device access, setting change, root/ADB,

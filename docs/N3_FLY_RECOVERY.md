@@ -15,7 +15,7 @@ matched the latency control to an archived 0600 callback, traced the master-scre
 start condition, and resolved N3 special-control routing. No PC input transport
 or hardware experiment qualified. The original pass and its limits are retained below.
 
-The target remains Windows application video from EDISON/RTX 3060 over USB to
+The target remains Windows application video from Windows/RTX 3060 over USB to
 an unmodified Goggles N3 on reported firmware `01.00.06.00`. Head tracking is
 deferred. This pass uses retained packages and local analysis copies only.
 No DJI executable or recovered code was run, and no device traffic, root/ADB,

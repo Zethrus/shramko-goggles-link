@@ -1362,7 +1362,7 @@
     {
       "stage": 6,
       "status": "not_ready",
-      "requires": "Repeatable unmodified N3 video, then Windows/EDISON integration and Goggles 3 regression validation."
+      "requires": "Repeatable unmodified N3 video, then Windows integration and Goggles 3 regression validation."
     }
   ],
   "validation": {

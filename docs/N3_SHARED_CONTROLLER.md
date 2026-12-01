@@ -26,7 +26,7 @@ lead without a device test; runtime N3 table contents and effects remain unverif
 ## Scope and provenance
 
 The target remains live Windows application video over USB to an unmodified
-Goggles N3, reported firmware `01.00.06.00`. EDISON with its RTX 3060 12GB is the
+Goggles N3, reported firmware `01.00.06.00`. The Windows host with its RTX 3060 12GB is the
 intended sender; Ubuntu is the research host. Head tracking is deferred.
 
 This pass reused the recovered official Assistant **2.1.42** package and exact

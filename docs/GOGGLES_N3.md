@@ -1,10 +1,36 @@
 # Goggles N3: stock USB investigation
 
-Updated 2026-11-30. **Video input is unproven.** The first milestone is live Windows application
-video over USB on an unmodified N3. Head tracking is deferred. The target host is EDISON
-(Windows, RTX 3060 12GB); the investigation machine is the owner's Ubuntu laptop (RTX 4060).
+Updated 2026-12-01. **Video input is unproven.** The first milestone is live Windows application
+video over USB. Head tracking is deferred. The target is a Windows desktop
+with an RTX 3060 12GB; the investigation machine is the owner's Ubuntu laptop (RTX 4060).
 The owner's firmware reading is **`01.00.06.00`**. No device command has independently confirmed
-or normalized that version.
+or normalized that version. The initial investigation required an unmodified
+N3; later approval covers offline assessment of temporary access, with live
+device changes still requiring a separately reviewed proposal.
+
+The owner later approved **offline development stages 1–3** of a separate
+0600-specific temporary-access approach. The [Stage 1 access review](N3_0600_TEMPORARY_ACCESS.md)
+found no candidate with a complete authorization, side-effect and rollback
+contract, so conditional client/transport implementation did not begin. This
+does not change the rootless findings below or establish that root is necessary.
+No new device command was sent; the N3 can remain off.
+
+The subsequent [bounded secure-debug investigation](N3_0600_SECURE_DEBUG.md)
+resolved the authorization success callback and found the exact encrypted TEE
+component. Successful access would request USB ADB enablement and policy reload;
+the daemon's privilege/authentication and TCP branches add further conditions.
+The verifier, state lifetime, and complete inverse remain unresolved, so this
+pass ends inconclusively without a hardware-test proposal. No root access or
+video receiver is established. See the
+[evidence and effect ledger](n3-0600-secure-debug-evidence.json).
+
+The [authorization/policy follow-up](N3_0600_AUTHORIZATION_POLICY.md) found no
+applicable local decoding path for the encrypted verifier. It decoded the
+normal and debug policy candidates and identified broader debug permissions,
+without permissive-domain declarations. The actual reload handler and inverse
+remain unresolved. Upstream issue #7 adds 0500/1100 reports and a USB Client
+mode setup tip, but no qualifying 0600 access or video path. No device operation
+followed; current notes use generic host descriptions.
 
 Offline follow-up: the public `01.00.0600` archive pairs that release label with IMaH version
 bytes `01.00.06.00` and contains the same E3T build date/time as the live identity reply. Its
@@ -155,7 +181,7 @@ python3 scripts/probe_n3.py --request-plan
 Exit codes for inventory are 0 for one fully read DJI device, 1 for none, and 2 for incomplete
 reads or multiple DJI devices. These codes never indicate streaming support. Unknown product
 names are redacted rather than guessed. `--sysfs-root` accepts a saved cache directory for tests.
-Windows collection is still pending on EDISON; the script does not fall back to libusb or ADB
+Windows collection is still pending; the script does not fall back to libusb or ADB
 when a sysfs cache is unavailable.
 
 ## What the stock protocol evidence establishes
@@ -267,7 +293,7 @@ other destinations, repeated probing, or video transmission.
    procedure. If no candidate is established, stop the port as unproven under the stock-only
    constraint; do not infer hardware impossibility or substitute a rooted solution.
 3. If a candidate is established, prove a known picture and moving counter through the lenses.
-   Then integrate a separate stock backend with EDISON's capture/NVENC path. Keep head tracking
+   Then integrate a separate stock backend with the Windows host's capture/NVENC path. Keep head tracking
    deferred and discover N3 decoder limits independently of Goggles 3's encoder constraints.
 4. Validate a real application for five minutes, three cable reconnects, and a power cycle
    returning to the ordinary stock UI. Measure displayed cadence and latency separately from

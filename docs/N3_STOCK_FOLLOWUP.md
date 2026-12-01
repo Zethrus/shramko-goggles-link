@@ -45,7 +45,7 @@ Addresses include the `0x100000` analysis load base; ELF-relative addresses and 
 are in the evidence index.
 
 **The missing step is external control.** Binder is an internal interface on the goggles.
-Finding a callable player method does not provide a command that EDISON can send through
+Finding a callable player method does not provide a command that the Windows host can send through
 the stock USB interface to invoke it.
 
 ### The examined UI entry is local file playback

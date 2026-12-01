@@ -30,7 +30,7 @@ media candidates, and return a feasibility decision. It does not start a wider
 firmware search or another hardware session.
 
 The target remains live Windows application video over USB to an unmodified N3
-on reported firmware `01.00.06.00`. EDISON/RTX 3060 12GB is the intended sender;
+on reported firmware `01.00.06.00`. Windows/RTX 3060 12GB is the intended sender;
 Ubuntu is the research host. Head tracking remains deferred.
 
 The same retained official Assistant **2.1.42** installer and extracted files
