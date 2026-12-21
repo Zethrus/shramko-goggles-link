@@ -134,9 +134,17 @@ and run `--hardware` again before retrying. The test never starts ADB or streams
 
 ### N3 addressing observations
 
-In a local test with an N3 reported to run `01.00.0600`, NetworkManager requested automatic IPv4
-configuration. The USB adapter had carrier but received no packets during the observation period.
-Temporarily assigning `192.168.60.1/24` to the PC side of that link gave Linux a connected route
+On 2026-12-21 we repeated the read-only check after reconnecting the N3 on Omarchy
+with launcher revision `fac964ec` and owner-reported firmware `01.00.0600`. Menu option **1**
+passed the PC video checks and identified the N3 at 480 Mbit/s with `rndis_host` and carrier
+up. Over 60 seconds, five samples showed NetworkManager waiting for IP configuration.
+Carrier stayed up, the adapter's transmit counter rose from 25 to 72 packets and its receive
+counter stayed at zero. A final `--report` returned 1 with no host IPv4 address.
+
+The counters alone cannot identify the traffic or explain why no reply arrived. We left
+network settings unchanged during this check.
+
+In a separate test, temporarily assigning `192.168.60.1/24` to the PC side gave Linux a connected route
 to `192.168.60.0/24` and the host check passed. We checked for conflicting addresses and routes
 first and kept the adapter out of the default routes. After reapplying the saved profile, the
 active IPv4 method was automatic again, with no static address or temporary route left. The test
