@@ -1,4 +1,4 @@
-"""N3 Linux video tests use synthetic bytes only, even on a real desktop."""
+"""N3 Linux tests use synthetic frames and a temporary USB device tree."""
 import io
 import struct
 
@@ -87,3 +87,79 @@ def test_benchmark_reports_stall_and_gpu_samples(capsys):
     assert 'max 128.00 before frame 4  over 50 ms 1' in output
     assert 'shutdown 200.00 ms' in output
     assert '2 samples' in output and 'average 98.0%' in output and 'NVENC average 8.5%' in output
+
+
+@pytest.fixture
+def n3_usb(tmp_path):
+    if n3.sys.platform == 'win32':
+        pytest.skip('The Linux driver fixture uses a directory symlink')
+    dev = tmp_path / '3-4'
+    dev.mkdir()
+    for key, value in dict(idVendor='2ca3', idProduct='0020', product='Goggles_N3 -PRIVATE',
+                           speed='480', bNumInterfaces='8', busnum='3', devnum='14').items():
+        (dev / key).write_text(value + '\n')
+    interface = dev / '3-4:1.0'
+    nic = interface / 'net' / 'enp9s0f3u4'
+    nic.mkdir(parents=True)
+    (nic / 'carrier').write_text('1\n')
+    driver = tmp_path / 'rndis_host'
+    driver.mkdir()
+    (interface / 'driver').symlink_to(driver, target_is_directory=True)
+    return dev
+
+
+@pytest.mark.parametrize('address, code', [(None, 1), ('169.254.5.6', 1), ('192.168.60.1', 0)])
+def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address, code):
+    def local_address(cmd, **kwargs):
+        assert cmd == ['ip', '-j', '-4', 'address', 'show', 'dev', 'enp9s0f3u4']
+        rows = [{'ifname': 'enp9s0f3u4', 'addr_info': [
+            {'family': 'inet', 'local': address, 'prefixlen': 24}]}] if address else []
+        return n3.subprocess.CompletedProcess(cmd, 0, stdout=n3.json.dumps(rows))
+
+    monkeypatch.setattr(n3.subprocess, 'run', local_address)
+    assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == code
+    out = capsys.readouterr().out
+    assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
+    assert ('manual addressing' in out) == bool(code)
+    assert (address or 'none') in out
+
+
+def test_hardware_refuses_missing_other_and_multiple_devices(n3_usb, tmp_path, monkeypatch):
+    monkeypatch.setattr(n3.subprocess, 'run', lambda *a, **k: pytest.fail('unexpected query'))
+    with pytest.raises(ValueError, match='No DJI'):
+        n3.hardware(tmp_path / 'empty')
+    (n3_usb / 'product').write_text('Goggles3 -OTHER')
+    with pytest.raises(ValueError, match='product name'):
+        n3.hardware(tmp_path)
+    other = tmp_path / '1-2'
+    other.mkdir()
+    (other / 'idVendor').write_text('2ca3')
+    with pytest.raises(ValueError, match='Multiple DJI'):
+        n3.hardware(tmp_path)
+
+
+def test_hardware_restricted_host_is_not_missing_address(n3_usb, monkeypatch, capsys):
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(n3.subprocess, 'run', denied)
+    with pytest.raises(ValueError, match='host permissions'):
+        n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes')
+    assert 'manual addressing' not in capsys.readouterr().out
+
+
+def test_hardware_cli_is_separate_from_video(monkeypatch):
+    monkeypatch.setattr(n3, 'hardware', lambda: 0)
+    monkeypatch.setattr(n3, 'loopback', lambda *a: pytest.fail('unexpected video'))
+    assert n3.main(['--hardware']) == 0
+    for option in ('--benchmark', '--desktop', '--selftest', '--check'):
+        with pytest.raises(SystemExit):
+            n3.main(['--hardware', option])
+
+
+def test_hardware_down_link_does_not_suggest_manual_address(n3_usb, monkeypatch, capsys):
+    (n3_usb / '3-4:1.0/net/enp9s0f3u4/carrier').write_text('0')
+    monkeypatch.setattr(n3.subprocess, 'run', lambda *a, **kw: n3.subprocess.CompletedProcess([], 0, stdout='[]'))
+    with pytest.raises(ValueError, match='link'):
+        n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes')
+    assert 'manual addressing' not in capsys.readouterr().out

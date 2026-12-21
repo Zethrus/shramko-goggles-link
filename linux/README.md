@@ -11,6 +11,30 @@ bash linux/setup.sh                                   # ffmpeg, adb, libusb, the
 
 Only Goggles 3 are supported by this launcher. Integra and Goggles 2 go through the Windows program. The N3 is not supported.
 
+## Read-only N3 hardware diagnostics
+
+Connect only the N3 among DJI devices, power it on, and run this from the repository root as your
+normal user. The command needs Python and `iproute2`. It works without ADB or a GPU.
+
+```bash
+python linux/n3_linux.py --hardware
+```
+
+The check reads Linux USB metadata, file permissions and local IPv4 addresses for the adapter
+belonging to the N3. It omits the headset serial number. It never opens the USB device, sends
+packets to the goggles, starts capture or changes network settings. USB write permission is
+informational and isn't required for this check.
+
+If the driver is `rndis_host` and carrier is up, allow automatic addressing to finish and rerun
+the check. On our Omarchy setup with reported firmware `01.00.0600`, the link came up without an
+IPv4 address. If automatic assignment repeatedly fails or leaves only a link-local address,
+manual IPv4 assignment on the headset's PC adapter is a possible fallback. Check for subnet
+conflicts first. The tool never assigns addresses.
+
+Exit code 0 means the N3 adapter has carrier and an IPv4 address beyond link-local. Code 1 means
+the check is incomplete or a condition is missing. Neither result verifies firmware, routing,
+headset reachability or live video support.
+
 ## N3 local video test on Omarchy (Arch Linux, NVIDIA)
 
 Run these from the repository root. The N3 test uses the PC only. It never opens USB, calls ADB, or

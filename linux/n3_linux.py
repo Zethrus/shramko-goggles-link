@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Local N3 video tests for Linux/NVIDIA. No USB, device commands or remote destinations.
+"""Local N3 video tests and read-only Linux hardware diagnostics. No device commands or remote connections.
 
 Part of Shramko Goggles Link (AGPL-3.0-or-later).
 """
 import argparse
+import ipaddress
 import json
+import os
 import socket
 import statistics
 import struct
@@ -18,11 +20,73 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'orchestrator'), str(ROOT / 'eyepiece-pc')]
 import capture_pipewire as capture  # noqa: E402
+import device_profiles  # noqa: E402
+import duml  # noqa: E402
 import n3_video0 as video  # noqa: E402
 
 FPS = video.DEFAULT_FPS
 FRAMES = FPS * 6
 SIZE = (video.DEFAULT_WIDTH, video.DEFAULT_HEIGHT)
+
+
+def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
+    """Inspect only kernel metadata for the single named N3 and its own network adapter."""
+    print('Read-only host check. Firmware and headset connectivity are untested.')
+    devices = [p.parent for p in usb.glob('*/idVendor') if p.read_text().strip() == f'{duml.VID:04x}']
+    if not devices:
+        raise ValueError('No DJI device found. Check power and the USB data cable.')
+    if len(devices) != 1:
+        raise ValueError('Multiple DJI devices found. Connect only the N3 for this check.')
+    dev = devices[0]
+    product = (dev / 'product').read_text(errors='replace').strip() if (dev / 'product').exists() else ''
+    if device_profiles.classify_usb(product, {})[0] != 'zv300':
+        raise ValueError('The USB product name does not identify Goggles N3.')
+    pid = (dev / 'idProduct').read_text().strip()
+    speed = (dev / 'speed').read_text().strip()
+    count = (dev / 'bNumInterfaces').read_text().strip()
+    print(f'DJI Goggles N3 (zv300)  USB {duml.VID:04x}:{pid}  port {dev.name}  {speed} Mbit/s  {count} interfaces')
+    bus, number = (int((dev / key).read_text()) for key in ('busnum', 'devnum'))
+    node = nodes / f'{bus:03d}' / f'{number:03d}'
+    if node.exists():
+        print('USB node permissions  read %s  write %s' %
+              ('yes' if os.access(node, os.R_OK) else 'no', 'yes' if os.access(node, os.W_OK) else 'no'))
+    else:
+        print('USB node permissions unavailable')
+
+    adapters = list(dev.glob(f'{dev.name}:*/net/*'))
+    if len(adapters) != 1:
+        raise ValueError(f'Expected one network adapter on this N3, found {len(adapters)}.')
+    nic = adapters[0]
+    driver = nic.parent.parent / 'driver'
+    bound = driver.resolve().name if driver.exists() else 'unbound'
+    try:
+        carrier = {'0': 'down', '1': 'up'}.get((nic / 'carrier').read_text().strip(), 'unknown')
+    except OSError:  # Linux can return EINVAL for a disabled interface.
+        carrier = 'unknown'
+    print(f'Adapter {nic.name}  driver {bound}  carrier {carrier}')
+    try:
+        result = subprocess.run(['ip', '-j', '-4', 'address', 'show', 'dev', nic.name],
+                                capture_output=True, timeout=5, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError('Cannot read local IPv4 status. Check iproute2 and host permissions.') from exc
+    try:
+        rows = json.loads(result.stdout)
+        if not isinstance(rows, list) or any(row['ifname'] != nic.name for row in rows):
+            raise ValueError
+        addresses = [ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")
+                     for row in rows for a in row['addr_info'] if a['family'] == 'inet']
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError('Unexpected IPv4 status from iproute2. Retry the check.') from exc
+    if not nic.exists() or int((dev / 'devnum').read_text()) != number:
+        raise ValueError('USB connection changed during inspection. Retry the check.')
+    print('Host IPv4  ' + (', '.join(map(str, addresses)) or 'none'))
+    if bound != 'rndis_host' or carrier != 'up':
+        raise ValueError('The N3 RNDIS link is not confirmed up.')
+    if not addresses or all(a.ip.is_link_local for a in addresses):
+        print('No IPv4 beyond link-local on this adapter. Retry after automatic configuration finishes. '
+              'Consider manual addressing only if automatic assignment fails.')
+        return 1
+    return 0
 
 
 def command(portal=None, frames=FRAMES):
@@ -147,15 +211,18 @@ def loopback(portal=None, frames=FRAMES):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--hardware', action='store_true', help='inspect local N3 USB and network status without opening the device')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
     args = parser.parse_args(argv)
-    if args.check and args.benchmark:
+    if (args.check or args.hardware) and args.benchmark:
         parser.error('--benchmark needs --desktop or --selftest')
     frames = FPS * 30 if args.benchmark else FRAMES
     try:
+        if args.hardware:
+            return hardware()
         if args.check:
             subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'], check=True)
             subprocess.run(['ffprobe', '-v', 'error', '-version'], stdout=subprocess.DEVNULL, check=True)
