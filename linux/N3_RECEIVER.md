@@ -12,6 +12,17 @@ label. It did not authenticate the archive or compare its files with this headse
 
 ## What matches and what remains open
 
+The [OpenN3Display hardware notes for 0900](https://github.com/nitinbngowda/OpenN3Display/blob/38f6c0dcd09d975707f760bfec55e35827adbafa/docs/HARDWARE_AND_HEADTRACKING.md#L19-L28)
+report **exactly the same byte counts** as the archived 0600 records for both DJI
+libraries below. They also list all 14 names checked at startup, an 80-byte decoder
+configuration and 256-byte stride alignment. This establishes a useful 0900 baseline.
+The notes provide no library hashes. Equal sizes do not establish identical contents.
+
+In a [separate upstream test on 0900](https://github.com/nitinbngowda/OpenN3Display/blob/38f6c0dcd09d975707f760bfec55e35827adbafa/docs/RESEARCH.md#L75-L81),
+the direct `n3_video0_rx` receiver displayed 1,141 of 1,141 frames at a reported
+60.26 fps. This was a Windows setup. We have no corresponding display measurement
+for Omarchy or 0600.
+
 | Dependency | Receiver targeting 0900 | Evidence for 0600 | What still needs verification |
 |---|---|---|---|
 | Android runtime | AArch64 ELF, `/system/bin/linker64`, `libc.so` and `libdl.so`. The [0900 readiness report](../docs/research/n3/N3_0900_READINESS_REPORT.md) found the loader. | [64-bit player components](../docs/research/n3/n3-0600-decoding-player-evidence.json) reference both runtime libraries. | The loader can resolve the receiver's imports and load both DJI libraries. |
@@ -36,11 +47,12 @@ both. The bundled binary passed its checksum check and contains all 17 function 
 looked up in the source. The startup condition checks 14 for non-null addresses.
 
 The following names omit the common `duss_hal_` prefix and preserve the spelling
-`aquire` used in the source. The last column lists exact names present in a
+`aquire` used in the source. OpenN3Display lists every name in the middle column for
+0900. The last column shows the subset also present in a separate
 [0900 community string search](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7531728774).
 A string match cannot prove a function is exported or that its arguments match.
 
-| Library and role | Explicit startup checks | Names seen in that 0900 report |
+| Library and role | Startup checks listed by OpenN3Display | Names in the community string search |
 |---|---|---|
 | HAL initialization | `initialize`, `device_open`, `device_start` | `initialize` |
 | HAL memory | `attach_ion_mem`, `mem_alloc`, `mem_map` | `attach_ion_mem` |
@@ -79,10 +91,19 @@ The branch supplies provenance for the current evidence, not an independent vide
 
 ## Next decision
 
-The most useful additional material is a matched pair of firmware-specific library
-inventories with exported symbols and version information for both DJI libraries.
-Where available, matching interface definitions or a reproducible 0600 receiver build
-would help verify the structure layouts. The goggles can stay off for this comparison.
+First look for **two existing SHA-256 values from a documented 0900 build**. Compare
+them with the full 0600 values below. The original archive is unnecessary for this step.
+
+| Library | Archived 0600 SHA-256 |
+|---|---|
+| `libduml_hal.so` | `0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4` |
+| `libduml_vcodec.so` | `1ea128023f42ea8d738a6f19ff16b8a45f62258c22a236e68b9374be1c5a0cd6` |
+
+A match for a file would give strong evidence of identical library contents across
+the two recorded builds. A different hash would establish a file change, leaving
+its effect on the interface open. For a changed file or an unavailable hash, compare
+versioned export lists and structure definitions. Even two matches leave kernel drivers,
+display ownership and recovery unverified. Keep the firmware restriction in place.
 
 | Work | Rough estimate for one developer | Starting assumption |
 |---|---|---|
