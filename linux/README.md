@@ -80,17 +80,30 @@ That program has to be running on the goggles before the sender can
 deliver frames. An ICMP reply gives no information about whether that program is running.
 The [pinned upstream release](https://github.com/nitinbngowda/OpenN3Display/tree/38f6c0dcd09d975707f760bfec55e35827adbafa)
 documents Windows and N3 firmware `01.00.0900`. Its [receiver source](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c)
-selects H.264 and relies on DJI's decoder and display libraries. The PC test stops at
-that boundary. Switching the PC encoder to H.265 would also require a compatible receiver.
+selects H.264 and loads `libduml_hal.so` and `libduml_vcodec.so` for hardware decoding
+and display. Its output path uses NV12 frame buffers and the VIDEO0 display plane.
+
+**Keep H.264 for the bundled receiver.** The [offline comparison](#test-the-bundled-receivers-frame-reader)
+found two independent obstacles to switching codecs. The sender needs to recognize HEVC
+frame boundaries, and the receiver needs to recognize HEVC keyframes before it will submit
+the stream. Even with both changes, the receiver would still have to select and initialize
+an HEVC decoder and present its output on the target firmware. The decoder configuration
+structure names an HEVC mode, but this build always selects AVC (H.264).
 
 ### How to interpret the community reports
 
 - A [tester saw a picture on 0600](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7393582627)
-  using modified goggles and a different receiver. The [maintainer identified H.265](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412233332)
-  in that setup. [PR #80](https://github.com/AndriiShramko/shramko-goggles-link/pull/80#issuecomment-7458091109)
+  using modified goggles and a different receiver. The [demo log](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412006100)
+  and [maintainer's interpretation](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412233332)
+  point to H.265 on the Windows sender. The [archived report](../docs/research/n3/plisek98/REPORT.md)
+  lists both sender codecs, describes an OMX VC8000D AVC decoder and mentions two display
+  paths. It leaves the active decoder and display path unconfirmed. The listed bitrate
+  ceiling of 40 Mbit/s is a setting, with no sustained throughput measurement.
+  [PR #80](https://github.com/AndriiShramko/shramko-goggles-link/pull/80#issuecomment-7458091109)
   included the report only. [Reviewers raised concerns about leftover files](https://github.com/AndriiShramko/shramko-goggles-link/pull/206#issuecomment-7499007728).
-- The [0600 player study](../docs/research/n3/N3_0600_DECODING_PLAYER.md) examined firmware
-  files. The [Bazzite report](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
+- The [0600 player study](../docs/research/n3/N3_0600_DECODING_PLAYER.md) found AVC and HEVC
+  references in archived player files. The supported live input format and restoration
+  of the shared player after use remain unknown. The [Bazzite report](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
   tested setup and teardown on `0900` without a running video receiver. Neither established
   a live picture on this combination of hardware, firmware and software.
 - The [0400 picture report](https://github.com/AndriiShramko/shramko-goggles-link/issues/293)
@@ -254,7 +267,7 @@ USB loss still require physical verification. These checks leave the firmware ga
 
 ### Test the bundled receiver's frame reader
 
-On Linux with `cc`, run the following from the checkout. The second case uses NVENC,
+On Linux with `cc`, run the following from the checkout. Both codec cases use NVENC,
 FFmpeg and FFprobe. Omit `N3_TEST_NVENC=1` to run only the small synthetic keyframe case.
 
 ```bash
@@ -267,10 +280,25 @@ and captures the bytes submitted for decoding. It skips device startup and uses 
 network interface or screen capture. The short case verifies that the receiver discards
 a dependent frame before the first keyframe.
 
-On the Omarchy RTX 3060, the reader submitted 360 of 360 generated 1080p frames with
-zero drops. FFprobe decoded all 360 on the PC and could start again at frames 120 and
-240 (counting from zero). The receiver's own decoded and displayed counts stay at zero
-because the test replaces the hardware decoder.
+On 2026-12-21 the Omarchy RTX 3060 generated 360 frames per codec at 1080p60
+with a 12 Mbit/s target, 8-bit 4:2:0 and no B-frames.
+
+| Stage | H.264 High | H.265 Main |
+|---|---|---|
+| Frames decoded by FFprobe on the PC | 360 | 360 |
+| Fresh decoder restarts, counting from zero | 120 and 240 | 120 and 240 |
+| Largest encoded frame | 51,457 bytes | 55,676 bytes |
+| Frame boundaries found by the Linux sender | 360 | 0 |
+| Frames submitted by the C reader with boundaries supplied | 360 | 0 |
+
+The [sender](../orchestrator/n3_video0.py) looks for an H.264 access unit delimiter
+ending in `09`. The generated HEVC stream used a different header. To test the reader
+independently, the HEVC case takes packet boundaries from FFprobe, verifies that they
+reconstruct the complete stream and adds the same four-byte length prefix to each packet.
+The [reader](../goggles-mods/dist-n3-video0/src/v0_link.h) interprets the headers as
+H.264 and waits for an H.264 keyframe. It withheld the entire HEVC sample
+(`gated=360`). Passing this test means the expected incompatibility was reproduced.
+The hardware decoder and display are outside this test for both codecs.
 
 ### Desktop and simulator tests
 

@@ -163,16 +163,20 @@ def check_h264_restart(data):
     print(f'H.264 restart OK at zero-based frames {keys[1:]}. Largest frame {max(map(len, units))} bytes.')
 
 
+def codec_trial_command(codec):
+    options = video.nvenc_output()
+    options[options.index('-c:v') + 1] = codec + '_nvenc'
+    return ['ffmpeg', '-v', 'error', '-nostdin', *synthetic_input(), *options,
+            '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
+
+
 def compare_codecs():
     """Run unpaced NVENC trials in memory, independent of N3 framing and transport."""
     print(f'PC only, {FRAMES} generated frames per trial at 1080p{FPS}, target {video.DEFAULT_BITRATE}.')
     results = {'h264': [], 'hevc': []}
     for trial in range(3):
         for codec in (reversed(results) if trial % 2 else results):
-            options = video.nvenc_output()
-            options[options.index('-c:v') + 1] = codec + '_nvenc'
-            cmd = ['ffmpeg', '-v', 'error', '-nostdin', *synthetic_input(), *options,
-                   '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
+            cmd = codec_trial_command(codec)
             start = time.monotonic()
             data = subprocess.run(cmd, stdout=subprocess.PIPE, check=True, timeout=30).stdout
             elapsed = time.monotonic() - start

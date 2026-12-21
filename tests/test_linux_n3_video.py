@@ -1,5 +1,6 @@
-"""Offline codec and link checks. Only the opt-in synthetic NVENC test needs a GPU."""
+"""Offline codec and link checks. Only the opt-in synthetic NVENC tests need a GPU."""
 import io
+import json
 import os
 import shutil
 import socket
@@ -103,16 +104,37 @@ def test_receiver_loss_and_reconnect(tmp_path):
     subprocess.run([exe], check=True, timeout=5)
 
 
+def hevc_trial_packets():
+    """Use FFprobe boundaries to isolate the receiver from the H.264-only sender."""
+    data = subprocess.check_output(n3.codec_trial_command('hevc'), timeout=30)
+    n3.decode(data, n3.FRAMES, 'hevc')
+    assert not n3.video.split_aus(bytearray(data), flush=True)
+    result = subprocess.check_output(['ffprobe', '-v', 'error', '-f', 'hevc', '-show_entries',
+                                      'packet=pos,size,flags', '-of', 'json', 'pipe:0'], input=data, timeout=20)
+    packets = json.loads(result)['packets']
+    assert len(packets) == n3.FRAMES and 'K' in packets[0]['flags']
+    units = [data[int(p['pos']):int(p['pos']) + int(p['size'])] for p in packets]
+    assert b''.join(units) == data
+    keys = [i for i, p in enumerate(packets) if 'K' in p['flags']]
+    assert len(keys) > 1
+    for index in keys[1:]:
+        n3.decode(b''.join(units[index:]), len(units) - index, 'hevc')
+    print(f'HEVC restart OK at zero-based frames {keys[1:]}. Largest frame {max(map(len, units))} bytes.')
+    return units
+
+
 @pytest.mark.skipif(sys.platform != 'linux' or not shutil.which('cc'), reason='requires Linux and cc')
-@pytest.mark.parametrize('nvenc', [False, True], ids=['keyframe', 'nvenc'])
-def test_bundled_receiver_input(tmp_path, nvenc):
-    if nvenc and os.getenv('N3_TEST_NVENC') != '1':
+@pytest.mark.parametrize('case', ['keyframe', 'h264', 'hevc'])
+def test_bundled_receiver_input(tmp_path, case):
+    if case != 'keyframe' and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     source = n3.ROOT / 'goggles-mods/dist-n3-video0/src'
     exe = tmp_path / 'receiver-input'
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests/n3_receiver_input.c',
                     '-pthread', '-ldl', '-o', exe], check=True, timeout=30)
-    if nvenc:
+    if case == 'hevc':
+        units = hevc_trial_packets()
+    elif case == 'h264':
         cmd = n3.command()
     else:
         key = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
@@ -122,11 +144,20 @@ def test_bundled_receiver_input(tmp_path, nvenc):
     sender, receiver = socket.socketpair()
     with ThreadPoolExecutor(1) as pool, sender, receiver:
         sender.settimeout(8)
-        reader = pool.submit(subprocess.run, [exe], stdin=receiver, stdout=subprocess.PIPE, check=True, timeout=30)
+        reader = pool.submit(subprocess.run, [exe], stdin=receiver, capture_output=True, check=True, timeout=30)
         assert sender.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
-        assert n3.video.send_video(cmd, sender) == (n3.FRAMES if nvenc else 3)
-        data = reader.result().stdout
-    if nvenc:
+        if case == 'hevc':
+            for unit in units:
+                sender.sendall(n3.video.frame_au(unit))
+            sender.shutdown(socket.SHUT_WR)
+        else:
+            assert n3.video.send_video(cmd, sender) == (n3.FRAMES if case == 'h264' else 3)
+        result = reader.result()
+    print(result.stderr.decode(), end='')
+    data = result.stdout
+    if case == 'hevc':
+        assert not data and f'gated={n3.FRAMES} '.encode() in result.stderr
+    elif case == 'h264':
         n3.decode(data)
         n3.check_h264_restart(data)
     else:

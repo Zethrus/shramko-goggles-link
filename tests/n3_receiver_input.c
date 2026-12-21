@@ -27,5 +27,5 @@ int main(void)
     ctx.vdec = &ctx;
     serve_client(&ctx, STDIN_FILENO, -1, now_us());
     free(ctx.strm_desc[0]);
-    return fflush(stdout) != 0 || !ctx.st_submitted || ctx.st_errors || ctx.st_dropped;
+    return fflush(stdout) != 0 || (!ctx.st_submitted && !ctx.st_gated) || ctx.st_errors || ctx.st_dropped;
 }
