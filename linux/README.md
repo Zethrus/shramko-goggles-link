@@ -35,6 +35,23 @@ Exit code 0 means the N3 adapter has carrier and an IPv4 address beyond link-loc
 the check is incomplete or a condition is missing. Neither result verifies firmware, routing,
 headset reachability or live video support.
 
+### N3 addressing on Omarchy
+
+In a local test with an N3 reported to run `01.00.0600`, NetworkManager requested automatic IPv4
+configuration. The USB adapter had carrier but received no packets during the observation period.
+Temporarily assigning `192.168.60.1/24` to the PC side of that link gave Linux a connected route
+to `192.168.60.0/24` and the host check passed. We checked for conflicting addresses and routes
+first and kept the adapter out of the default routes. After reapplying the saved profile, the
+active IPv4 method was automatic again, with no static address or temporary route left. The test
+did not probe the headset or verify video.
+
+The [Linux proposal in #112](https://github.com/AndriiShramko/shramko-goggles-link/issues/112#issuecomment-7680677086)
+and [Bazzite research in #367](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
+cover a different setup on `01.00.0900`. Recheck the adapter after USB reconnection.
+[Issue #309](https://github.com/AndriiShramko/shramko-goggles-link/issues/309) reports a static
+address left behind on Windows. Keep the Linux diagnostic read-only and avoid persistent changes
+to a shared network profile.
+
 ## N3 local video test on Omarchy (Arch Linux, NVIDIA)
 
 Run these from the repository root. The N3 test uses the PC only. It never opens USB, calls ADB, or
