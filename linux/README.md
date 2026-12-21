@@ -11,6 +11,45 @@ bash linux/setup.sh                                   # ffmpeg, adb, libusb, the
 
 Only Goggles 3 are supported by this launcher. Integra and Goggles 2 go through the Windows program. The N3 is not supported.
 
+## Can an N3 on 01.00.0600 display a simulator from Omarchy?
+
+**Live video is unverified and the project blocks it on this firmware.** The version in this
+assessment was reported by the owner. Linux identifies the headset model from USB metadata.
+It does not read the installed firmware version.
+
+| Check on the Omarchy PC | Result | What remains unknown |
+|---|---|---|
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Liftoff and Uncrashed each delivered 1,800 decodable 1080p H.264 frames to localhost in about 30 seconds. | Headset decoding, visible frame rate and motion-to-display latency |
+| N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
+| Temporary IPv4 configuration | NetworkManager installed the local route and rolled back the change. | Headset reachability and recovery of its display after a stream |
+
+Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
+`0600` as partial because a PC driver issue interrupted an earlier test. The
+[main launcher](../shramko_goggles_link.py) refuses it before device access. Only `0400`
+and `0900` have picture reports accepted by that experimental path. Separately, the
+[Linux N3 tool](n3_linux.py) sends video only to a local test receiver on **every** firmware.
+Changing firmware alone would not enable Linux streaming.
+
+### How to interpret the community reports
+
+- A [tester saw a picture on 0600](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7393582627)
+  using modified goggles and a different receiver. The [maintainer identified H.265](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412233332)
+  in that setup. [PR #80](https://github.com/AndriiShramko/shramko-goggles-link/pull/80#issuecomment-7458091109)
+  included the report only. [Reviewers raised concerns about leftover files](https://github.com/AndriiShramko/shramko-goggles-link/pull/206#issuecomment-7499007728).
+- The [0600 player study](../docs/research/n3/N3_0600_DECODING_PLAYER.md) examined firmware
+  files. The [Bazzite report](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
+  tested setup and teardown on `0900` without a running video receiver. Neither established
+  a live picture on this combination of hardware, firmware and software.
+
+### What would justify revisiting support?
+
+Look for a reproducible report naming the N3 firmware, Linux environment, project revision
+and receiver build. It should confirm that the current H.264 path displays a moving picture
+inside the goggles, measure frame delivery and latency, and verify the normal DJI display
+returns after a clean stop, loss of the PC connection and restart. A Linux integration would
+also have to coordinate capture, the headset session and cleanup. Until then, keep the
+firmware restrictions in place and use the host tests below.
+
 ## Read-only N3 hardware diagnostics
 
 Connect only the N3 among DJI devices, power it on, and run this from the repository root as your

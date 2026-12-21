@@ -397,6 +397,24 @@ def test_run_passes_the_encoder_to_stream(monkeypatch):
     assert seen['encoder'] == 'qsv-zc'
 
 
+def test_0600_partial_report_stops_before_device_or_receiver(monkeypatch):
+    import n3_adb
+    import n3_firmware
+    import shramko_goggles_link as launcher
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError('The firmware check must precede device access and receiver startup')
+
+    monkeypatch.setattr(n3_adb, 'run', unexpected)
+    monkeypatch.setattr(n3_video0, 'run', unexpected)
+    messages = []
+    monkeypatch.setattr(launcher, 'say', messages.append)
+    for version in ('01.00.0600', '01.00.06.00', 'v01.00.0600'):
+        assert n3_firmware.verdict(version) == 'partial'
+        assert launcher.n3_stream_mode(['--experimental-n3-stream', '--n3-firmware', version]) == 1
+        assert version in messages[-1] and n3_firmware.GATE_DOC in messages[-1]
+
+
 def test_n3_stream_mode_refuses_an_unknown_encoder_before_usb(monkeypatch):
     import n3_adb
     import shramko_goggles_link as launcher
