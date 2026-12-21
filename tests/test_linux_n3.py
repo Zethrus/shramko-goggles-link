@@ -26,6 +26,7 @@ def test_no_implicit_capture_or_remote_destination(options):
 @pytest.mark.parametrize('options', [
     ['--menu', '--desktop'], ['--menu', '--benchmark'], ['--report', '--network-test'],
     ['--hardware', '--n3-firmware', '01.00.0600'], ['--report', '--n3-firmware', 'unknown'],
+    ['--recovery-test', '--desktop'], ['--recovery-test', '--network-test'], ['--recovery-test', '--benchmark'],
 ])
 def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
     with pytest.raises(SystemExit, match='2'):
@@ -44,7 +45,7 @@ def test_menu_opens_without_running_checks_and_cancels_address_change(monkeypatc
 
 
 def test_menu_dispatch_and_recovery(monkeypatch, capsys):
-    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', 'q'])
+    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', '10', 'q'])
     calls = []
 
     def run(options):
@@ -59,6 +60,7 @@ def test_menu_dispatch_and_recovery(monkeypatch, capsys):
     assert calls == [
         ['--report', '--n3-firmware', '01.00.0600'], ['--check'], ['--hardware'], ['--selftest'],
         ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'], ['--ping-test'],
+        ['--recovery-test'],
     ]
     output = capsys.readouterr().out
     assert 'notifications' in output and 'Interrupted' in output and 'Check incomplete' in output

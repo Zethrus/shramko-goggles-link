@@ -10,11 +10,16 @@ static AVFrame *picture;
 static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
+static int automatic, client;
 
 static int display(void *dev, int8_t plane, void *desc)
 {
     int i = find_frm_idx(ctx, desc);
     assert(i >= 0 && plane == 4);
+    if (automatic) {
+        if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
+        return on_disp_pop(dev, plane, desc, ctx);
+    }
     if (recovery && i >= 1 && i <= 3) return 0; // Hold the three display slots.
     if (!recovery) {
         uint64_t displayed = now_us();
@@ -43,6 +48,8 @@ static int decode(void *dev, void *req[2])
     while (slot < 8 && ctx->strm_desc[slot] != req[1]) slot++;
     assert(slot < 8);
     int len = GET_U32(req[1], 0x40);
+    if (automatic && recovery && (attempts == 1 || attempts == 3))
+        assert(v0_au_kind(ctx->strm_va[slot], len) == V0_AU_IDR);
     AVPacket *packet = av_packet_alloc();
     assert(packet && av_new_packet(packet, len) == 0);
     memcpy(packet->data, ctx->strm_va[slot], len);
@@ -65,7 +72,7 @@ static int decode(void *dev, void *req[2])
     PUT_U32(desc, 0x6c, 1);
     cb_frame_full(ctx, desc);
     // Acknowledge the newest held frame. The return worker must drain the mailbox.
-    if (recovery && i == 5) on_disp_pop(ctx->disp_inst, 4, ctx->frm_desc[3], ctx);
+    if (!automatic && recovery && i == 5) on_disp_pop(ctx->disp_inst, 4, ctx->frm_desc[3], ctx);
     return 0;
 }
 
@@ -88,15 +95,16 @@ static void check_stream(void)
     for (int i = 0; i < 8; i++) assert(sem_init(&available[i], 0, 1) == 0);
 
     unsigned long clean = 0;
+    automatic = getenv("N3_AUTO_RECOVERY") != NULL;
     for (recovery = 0; recovery <= 1; recovery++) {
         struct sockaddr_in peer;
         socklen_t size = sizeof peer;
-        int fd = accept(STDIN_FILENO, (struct sockaddr *)&peer, &size);
-        assert(fd >= 0 && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
+        client = accept(STDIN_FILENO, (struct sockaddr *)&peer, &size);
+        assert(client >= 0 && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
         assert(ntohs(peer.sin_port) == atoi(getenv(recovery ? "N3_SECOND" : "N3_FIRST")));
         output_index = 0;
-        serve_client(ctx, fd, -1, now_us());
-        close(fd);
+        serve_client(ctx, client, -1, now_us());
+        close(client);
         for (int i = 0; i < 8; i++) assert(sem_wait(&available[i]) == 0);
         if (!recovery) {
             clean = ctx->st_submitted;
@@ -106,10 +114,18 @@ static void check_stream(void)
             avcodec_flush_buffers(decoder);
         }
     }
-    assert(ctx->st_gated == 2 && ctx->st_errors == 1 && ctx->st_idr_req >= 1 && !ctx->st_dropped);
-    assert(ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
-    assert(ctx->st_pushed == clean + 5 && ctx->st_skipped == 1 && ctx->st_reclaimed == 2);
-    assert(ctx->st_popped == clean + 3);
+    assert(ctx->st_errors == 1 && ctx->st_idr_req >= 1 && !ctx->st_dropped);
+    if (automatic) {
+        // Linux may deliver bytes already buffered when shutdown was called at frame 12.
+        assert(clean >= 12 && attempts >= 3 && ctx->st_gated < 118);
+        assert(ctx->st_submitted == ctx->st_decoded && ctx->st_decoded == ctx->st_popped);
+        printf("%lu %lu %lu\n", clean, ctx->st_decoded, ctx->st_gated);
+        log_stats(ctx, "recovered");
+    } else {
+        assert(ctx->st_gated == 2 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
+        assert(ctx->st_pushed == clean + 5 && ctx->st_skipped == 1 && ctx->st_reclaimed == 2);
+        assert(ctx->st_popped == clean + 3);
+    }
     for (int i = 0; i < 8; i++) {
         assert(!ctx->strm_busy[i] && !ctx->held[i].in_use);
         sem_destroy(&available[i]);

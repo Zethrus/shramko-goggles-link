@@ -8,6 +8,8 @@ import ipaddress
 import json
 import os
 import re
+import select
+import signal
 import socket
 import statistics
 import struct
@@ -16,6 +18,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,18 +118,27 @@ def command(portal=None, frames=FRAMES):
             '-an', '-flush_packets', '1', '-f', 'h264', 'pipe:1']
 
 
+def read_frame(stream):
+    header = stream.read(4)
+    if not header:
+        return None
+    if len(header) != 4:
+        raise ValueError('Truncated frame header')
+    length, = struct.unpack('<I', header)
+    if not 0 < length <= video.MAX_AU_BYTES:
+        raise ValueError('Invalid N3 frame length')
+    frame = stream.read(length)
+    if len(frame) != length or not frame.startswith(video.AUD):
+        raise ValueError('Truncated or malformed frame')
+    return frame
+
+
 def receive(stream, frames=FRAMES, arrivals=None):
     data = bytearray()
     for i in range(frames):
-        header = stream.read(4)
-        if len(header) != 4:
+        frame = read_frame(stream)
+        if frame is None:
             raise ValueError('Expected %d frames, received %d' % (frames, i))
-        length, = struct.unpack('<I', header)
-        if not 0 < length <= video.MAX_AU_BYTES:
-            raise ValueError('Invalid N3 frame length')
-        frame = stream.read(length)
-        if len(frame) != length or not frame.startswith(video.AUD):
-            raise ValueError('Truncated or malformed frame %d' % (i + 1))
         if i == 0 and not video.analyze_au(frame)[1]:
             raise ValueError('First frame is not a keyframe')
         if arrivals is not None:
@@ -135,6 +147,169 @@ def receive(stream, frames=FRAMES, arrivals=None):
     if stream.read(1):
         raise ValueError('Unexpected bytes after last frame')
     return data
+
+
+@contextmanager
+def recovery_encoder(frames):
+    # Isolate GNU timeout and its FFmpeg child so an interrupted test can reap both.
+    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+            command(frames=frames), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=errors, start_new_session=True) as proc:
+        try:
+            yield proc
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            elif proc.returncode:
+                errors.seek(max(0, errors.tell() - 1000))
+                detail = errors.read().decode(errors='replace').strip()
+                if detail:
+                    print(detail, file=sys.stderr)
+
+
+def feedback(sock):
+    message = bytearray()
+    while len(message) < 4:
+        part = sock.recv(4 - len(message))
+        if not part:
+            raise ConnectionError('receiver disconnected')
+        message.extend(part)
+    return message
+
+
+def send_recovering(connect, frames):
+    """Send a bounded synthetic stream. Only the local test supplies a connection."""
+    sock = None
+    sent = 0
+
+    def forward(sock, proc):
+        nonlocal sent
+        buf = bytearray()
+        first = True
+        while sent < frames:
+            ready, _, _ = select.select([sock, proc.stdout], [], [], 3)
+            if not ready:
+                return 'encoder stalled'
+            if sock in ready:
+                message = feedback(sock)
+                if message[:3] != b'N3I' or message[3] not in (1, 2, 3, 4):
+                    raise ValueError('Invalid N3 keyframe request')
+                return f'keyframe request {message[3]}'
+            chunk = os.read(proc.stdout.fileno(), 65536)
+            if not chunk:
+                # Only flush a final partial buffer on a clean encoder exit.
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    return 'encoder hung after closing its output'
+                if proc.returncode:
+                    return f'encoder exited with code {proc.returncode}'
+            buf.extend(chunk)
+            for au in video.split_aus(buf, flush=not chunk):
+                if first and not video.analyze_au(au)[1]:
+                    raise ValueError('Encoder did not start with an IDR')
+                first = False
+                sock.sendall(video.frame_au(au))
+                sent += 1
+                if sent == frames:
+                    return
+            if not chunk:
+                return 'encoder ended early'
+
+    try:
+        for attempt in range(4):
+            try:
+                if sock is None:
+                    sock = connect()
+                    if sock.getpeername()[0] != '127.0.0.1':
+                        raise ValueError('Recovery tests require localhost')
+                    sock.settimeout(2)
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    if feedback(sock) != b'N3H\x01':
+                        raise ValueError('Unsupported N3 receiver greeting')
+                with recovery_encoder(frames - sent) as proc:
+                    reason = forward(sock, proc)
+                if sent == frames:
+                    return sent
+            except (ConnectionError, TimeoutError) as exc:
+                if sock is not None:
+                    sock.close()
+                    sock = None
+                reason = str(exc)
+            if attempt == 3:
+                raise ValueError(f'Recovery limit reached after {sent} frames ({reason})')
+            print(f'Restarting at frame {sent + 1} after {reason}', flush=True)
+            if sock is None:
+                time.sleep(0.1)
+    finally:
+        if sock is not None:
+            sock.close()
+
+
+def recovery_test():
+    """Request an early IDR, disconnect after it and check both TCP streams independently."""
+    def receiver(sock, interrupt):
+        data = bytearray()
+        count = 0
+        with sock, sock.makefile('rb') as stream:
+            sock.settimeout(8)
+            sock.sendall(b'N3H\x01')
+            requested = None
+            while (au := read_frame(stream)) is not None:
+                key = video.analyze_au(au)[1]
+                if not count and not key:
+                    raise ValueError('Missing keyframe on connection')
+                count += 1
+                data.extend(au)
+                if interrupt and count == 12:
+                    requested = time.monotonic()
+                    sock.sendall(b'N3I\x03')
+                if interrupt and count > 12 and key:
+                    if count >= video.DEFAULT_GOP + 1:
+                        raise ValueError('Only a scheduled keyframe arrived')
+                    print('Recovery IDR at frame %d after %.1f ms' % (count, (time.monotonic() - requested) * 1000))
+                    break
+            else:
+                if interrupt:
+                    raise ValueError('No recovery keyframe')
+        return data, count
+
+    sessions = []
+    with socket.socket() as listener, ThreadPoolExecutor(2) as pool:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        listener.settimeout(3)
+
+        def connect():
+            sender = socket.create_connection(listener.getsockname(), timeout=2)
+            try:
+                peer, address = listener.accept()
+                if address != sender.getsockname():
+                    peer.close()
+                    raise ValueError('Unexpected local connection')
+                sessions.append(pool.submit(receiver, peer, not sessions))
+                return sender
+            except BaseException:
+                sender.close()
+                raise
+
+        sent = send_recovering(connect, FRAMES)
+    received = 0
+    for session in sessions:
+        data, count = session.result()
+        if not count:
+            raise ValueError('Empty recovery stream')
+        decode(data, count)
+        received += count
+    if len(sessions) != 2:
+        raise ValueError('Expected exactly one reconnect')
+    if sent != received:
+        raise ValueError(f'Decoded {received} of {sent} sent frames across reconnect')
+    print(f'PASS  Early IDR and reconnect. Decoded {received} of {sent} sent frames on localhost.')
 
 
 def decode(data, frames=FRAMES, codec='h264'):
@@ -296,6 +471,7 @@ def menu(version):
         '7': ('Compare H.264 and H.265 on generated video', ['--compare-codecs']),
         '8': ('Test temporary N3 host IPv4 and roll back', ['--network-test']),
         '9': ('Test temporary IPv4, ping the N3 and roll back', ['--ping-test']),
+        '10': ('Test automatic video recovery locally', ['--recovery-test']),
     }
     print('Goggles Link N3  |  Omarchy')
     compatibility(version)
@@ -346,6 +522,7 @@ def main(argv=None):
                       help='temporarily configure missing N3 host IPv4, ping the N3 three times and roll back')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
+    mode.add_argument('--recovery-test', action='store_true', help='test a keyframe request and reconnect on localhost')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
@@ -364,6 +541,9 @@ def main(argv=None):
             return report(args.n3_firmware)
         if args.compare_codecs:
             compare_codecs()
+            return 0
+        if args.recovery_test:
+            recovery_test()
             return 0
         if args.hardware:
             return hardware()

@@ -51,6 +51,94 @@ def test_decoder_restart_discards_everything_before_next_idr(monkeypatch):
         n3.check_h264_restart(key + delta * 3)
 
 
+@pytest.fixture
+def feedback_pair():
+    if sys.platform != 'linux':
+        pytest.skip('Linux process and socket handling')
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        with socket.create_connection(listener.getsockname(), timeout=2) as sender:
+            peer, address = listener.accept()
+            with peer:
+                assert address == sender.getsockname()
+                yield sender, peer
+
+
+@pytest.mark.parametrize('fault', ['bad_version', 'bad_reason', 'delta', 'interrupt', 'exit', 'stall'])
+def test_recovery_failures_close_socket_and_reap_encoder(feedback_pair, monkeypatch, fault):
+    sender, peer = feedback_pair
+    children = []
+    popen = subprocess.Popen
+
+    def track(*args, **kwargs):
+        child = popen(*args, **kwargs)
+        children.append(child)
+        return child
+
+    def interrupt(*_args):
+        raise KeyboardInterrupt
+
+    script = 'import time; time.sleep(30)'
+    if fault == 'exit':
+        script = 'raise SystemExit(8)'
+    elif fault == 'delta':
+        frame = n3.video.AUD + b'\xf0\x00\x00\x01\x41\x80'
+        script = f'import sys; sys.stdout.buffer.write({frame!r})'
+    elif fault == 'interrupt':
+        monkeypatch.setattr(n3.select, 'select', interrupt)
+    elif fault == 'stall':
+        monkeypatch.setattr(n3.select, 'select', lambda *_args: ([], [], []))
+    monkeypatch.setattr(n3, 'command', lambda frames: [sys.executable, '-c', script])
+    monkeypatch.setattr(n3.subprocess, 'Popen', track)
+    peer.sendall(b'N3H\x02' if fault == 'bad_version' else b'N3H\x01')
+    if fault == 'bad_reason':
+        peer.sendall(b'N3I\xff')
+    with pytest.raises(KeyboardInterrupt if fault == 'interrupt' else ValueError):
+        n3.send_recovering(lambda: sender, 5)
+    assert sender.fileno() == -1
+    assert len(children) == {'bad_version': 0, 'exit': 4, 'stall': 4}.get(fault, 1)
+    assert all(child.returncode is not None and child.stdout.closed for child in children)
+
+
+def test_recovery_refuses_remote_before_launch(monkeypatch):
+    class Remote:
+        closed = False
+
+        def getpeername(self):
+            return '192.0.2.1', 10000
+
+        def close(self):
+            self.closed = True
+
+    remote = Remote()
+    monkeypatch.setattr(n3, 'command', lambda frames: pytest.fail('unexpected encoder'))
+    with pytest.raises(ValueError, match='localhost'):
+        n3.send_recovering(lambda: remote, 5)
+    assert remote.closed
+
+
+def test_recovery_gives_up_after_four_failed_connections(monkeypatch):
+    calls = []
+
+    def refused():
+        calls.append(1)
+        raise ConnectionRefusedError('receiver unavailable')
+
+    monkeypatch.setattr(n3.time, 'sleep', lambda _seconds: None)
+    with pytest.raises(ValueError, match='Recovery limit'):
+        n3.send_recovering(refused, 10)
+    assert len(calls) == 4
+
+
+@pytest.mark.skipif(os.getenv('N3_TEST_NVENC') != '1', reason='requires NVIDIA encoder')
+def test_recovery_cli(monkeypatch, capsys):
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *_a, **_kw: pytest.fail('desktop capture'))
+    assert n3.main(['--recovery-test']) == 0
+    output = capsys.readouterr().out
+    assert 'keyframe request 3' in output and 'PASS  Early IDR and reconnect' in output
+
+
 def test_frame_limit_matches_receiver():
     frame = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
     largest = frame.ljust(1024 * 1024, b'\x80')
@@ -162,9 +250,10 @@ def test_bundled_receiver_pipeline(tmp_path):
     subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_pipeline')], check=True, timeout=10)
 
 
-@pytest.mark.skipif(sys.platform != 'linux' or sys.maxsize <= 2**32, reason='requires 64-bit Linux')
-@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-def test_n3_stream_loopback(tmp_path, monkeypatch, encoder):
+@pytest.fixture
+def stream_receiver(tmp_path, encoder):
+    if sys.platform != 'linux' or sys.maxsize <= 2**32:
+        pytest.skip('requires 64-bit Linux')
     if encoder == 'nvenc' and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     libs = ['libavcodec', 'libavutil', 'libswscale']
@@ -172,7 +261,61 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder):
             ['pkg-config', '--exists', *libs]).returncode:
         pytest.skip('requires FFmpeg with development libraries and pkg-config')
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', *libs], text=True).split()
-    exe = build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
+    return build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
+    original = n3.command
+    starts = []
+
+    def command(frames):
+        starts.append(frames)
+        if len(starts) == 1:
+            return [sys.executable, '-c', 'raise SystemExit(7)']
+        if encoder == 'nvenc':
+            return original(frames=frames)
+        return ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', '-re',
+                '-readrate_initial_burst', '0.001', *n3.synthetic_input(), '-c:v', 'libx264',
+                '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1:keyint=120:scenecut=0',
+                '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
+
+    monkeypatch.setattr(n3, 'command', command)
+    frames = 60 * n3.FPS if encoder == 'nvenc' else 60
+    with socket.socket() as listener, socket.socket() as first, socket.socket() as second:
+        for sock in (listener, first, second):
+            sock.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        clients = iter((first, second))
+
+        def connect():
+            sock = next(clients)
+            sock.settimeout(2)
+            sock.connect(listener.getsockname())
+            return sock
+
+        env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
+                   N3_AUTO_RECOVERY='1')
+        with subprocess.Popen([stream_receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as reader:
+            try:
+                assert n3.send_recovering(connect, frames) == frames
+                assert reader.wait(timeout=8) == 0
+                clean, decoded, gated = map(int, reader.stdout.read().split())
+                assert first.fileno() == second.fileno() == -1
+            finally:
+                if reader.poll() is None:
+                    reader.kill()
+    assert len(starts) == 4 and starts[:2] == [frames, frames]
+    assert clean <= frames - starts[2]  # A successful TCP write can still be in flight at disconnect.
+    assert decoded - clean + gated + 1 == starts[2]  # One deliberate decoder refusal.
+    output = capsys.readouterr().out
+    assert 'code 7' in output and 'keyframe request 4' in output
+    print(f'{decoded}/{frames} displayed, {gated} waiting for IDR, 1 rejected, {frames - starts[2] - clean} in flight')
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
+    exe = stream_receiver
     if encoder == 'nvenc':
         frames = n3.FPS * 30
         cmd = n3.command(frames=frames)

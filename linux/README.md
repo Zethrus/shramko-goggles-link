@@ -22,6 +22,7 @@ portal asks which monitor to share. The whole monitor is visible to the local te
 Options **8** and **9** can temporarily change the N3 adapter's IPv4 settings. Both require
 typing `TEST`. Option **8** checks the host route. Option **9** also pings the N3.
 See the [network test](#temporary-n3-network-test-on-omarchy) before using either.
+Choose **10** to [test automatic video recovery](#automatic-recovery-on-localhost) with generated frames.
 
 To add the menu to **Super + Space**, run the following from the checkout on Omarchy.
 Adjust the version for your goggles. Repeat if the checkout moves or the firmware changes.
@@ -242,6 +243,38 @@ The check queries the portal and encodes one generated frame. The self-test send
 frames at a target of 1080p60 and 12 Mbit/s through the N3 sender to a localhost TCP receiver.
 It checks frame boundaries, the first keyframe and the decoded H.264 frame count, dimensions and
 absence of B-frames. The reported rate includes encoder startup. It does not measure headset latency.
+
+### Automatic recovery on localhost
+
+Run the following with the N3 unplugged. It needs FFmpeg, FFprobe and NVENC.
+
+```bash
+python linux/n3_linux.py --recovery-test
+```
+
+The local receiver requests a new H.264 keyframe after frame 12. The sender restarts
+FFmpeg on the same TCP connection and checks that the new stream begins with an IDR.
+The pattern starts over each time. The receiver measures the wait for that frame,
+closes the connection, then checks the sender reconnects with another IDR. FFprobe
+must decode both streams independently and account for all 360 frames in this test.
+
+The sender allows three restarts total across connection failures, keyframe requests
+and encoder failures. It restarts a stalled encoder after three seconds without output.
+An invalid greeting or request stops the test. Ctrl+C ends the test and closes the
+encoder and local sockets. This mode uses only 127.0.0.1 and generated frames.
+It leaves the desktop capture, network settings and firmware checks unchanged.
+
+For the [simulated display](#run-the-n3-stream-through-a-simulated-display), run
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k automatic_recovery
+```
+
+This runs a short CPU case and one minute of NVIDIA video at 1080p60. The test forces
+an encoder exit, closes TCP during playback and refuses one decoder submission. The
+pinned receiver requests an IDR. The test checks the replacement arrives before the
+scheduled keyframe and counts rejected frames, frames withheld while waiting for
+the IDR and any frames lost in transit at disconnect separately.
 
 ### Offline codec comparison and recovery
 
