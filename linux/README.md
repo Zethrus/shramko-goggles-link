@@ -29,13 +29,34 @@ If the driver is `rndis_host` and carrier is up, allow automatic addressing to f
 the check. On our Omarchy setup with reported firmware `01.00.0600`, the link came up without an
 IPv4 address. If automatic assignment repeatedly fails or leaves only a link-local address,
 manual IPv4 assignment on the headset's PC adapter is a possible fallback. Check for subnet
-conflicts first. The tool never assigns addresses.
+conflicts first. The `--hardware` check never assigns addresses.
 
 Exit code 0 means the N3 adapter has carrier and an IPv4 address beyond link-local. Code 1 means
 the check is incomplete or a condition is missing. Neither result verifies firmware, routing,
 headset reachability or live video support.
 
-### N3 addressing on Omarchy
+### Temporary N3 network test on Omarchy
+
+Use this separate mode only after automatic addressing has had time to finish. Run it from a
+desktop session with NetworkManager, `iproute2` and Arch's `python-dbus` installed. The launcher
+uses the system Python for D-Bus even when you start it from a virtual environment.
+
+```bash
+python linux/n3_linux.py --network-test
+```
+
+The test leaves an existing IPv4 address beyond link-local alone. With no usable address, it
+checks for conflicting routes and addresses, then asks NetworkManager for a checkpoint on the
+identified N3 adapter only. Approve the desktop authorization prompt if shown. A changed
+connection during authorization can require a retry.
+
+The test creates a temporary profile for `192.168.60.1/24`, checks the connected route and
+default routes, then immediately rolls back. No profile is saved to disk. NetworkManager drops
+the temporary profile when the helper disconnects and has a 90-second checkpoint rollback timer
+if the helper is killed. If restoration is unconfirmed, check the adapter in NetworkManager
+and run `--hardware` again before retrying. The test never starts ADB or streams to the N3.
+
+### N3 addressing observations
 
 In a local test with an N3 reported to run `01.00.0600`, NetworkManager requested automatic IPv4
 configuration. The USB adapter had carrier but received no packets during the observation period.

@@ -1,0 +1,181 @@
+"""One temporary, host-only N3 address check on NetworkManager. AGPL-3.0-or-later."""
+import ipaddress
+import json
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+if __package__:
+    from . import n3_linux as n3
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import n3_linux as n3
+
+HOST = ipaddress.IPv4Interface('192.168.60.1/24')
+NM = 'org.freedesktop.NetworkManager'
+
+
+def ip(*args):
+    return json.loads(subprocess.check_output(['ip', '-j', *args], timeout=4))
+
+
+def routes(nic):
+    defaults = set()
+    overlaps = []
+    for family in ('-4', '-6'):
+        for row in ip(family, 'route', 'show', 'table', 'all'):
+            dst = row.get('dst', 'default')
+            if dst == 'default':
+                if row.get('dev') == nic:
+                    raise ValueError('The N3 adapter carries a default route.')
+                defaults.add((family, row.get('table'), row.get('dev'), row.get('gateway'), row.get('metric')))
+            elif family == '-4' and ipaddress.ip_network(dst, strict=False).overlaps(HOST.network):
+                overlaps.append(row)
+    return defaults, overlaps
+
+
+def check_addresses(nic):
+    for row in ip('address', 'show'):
+        for addr in row['addr_info']:
+            a = ipaddress.ip_interface(f"{addr['local']}/{addr['prefixlen']}")
+            if (row['ifname'] == nic and not a.ip.is_link_local) or (
+                    a.version == 4 and a.network.overlaps(HOST.network)):
+                raise ValueError('Existing adapter address or subnet conflict. No changes made.')
+
+
+def wait_for(condition, message):
+    for _ in range(60):
+        if condition():
+            return
+        time.sleep(.2)
+    raise ValueError(message)
+
+
+def temporary(manager, device, path, settings, nic, before, original, same_device):
+    """NetworkManager keeps the checkpoint if the process dies mid-test."""
+    print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
+    checkpoint = manager.CheckpointCreate([path], 90, 0, timeout=120)
+    try:
+        if not same_device() or not original() or routes(nic) != (before, []):
+            raise ValueError('The adapter or routes changed before the test.')
+        check_addresses(nic)
+    except BaseException:
+        manager.CheckpointDestroy(checkpoint, timeout=60)
+        raise
+    try:
+        print(f'Testing temporary host address on {nic}...', flush=True)
+        _, active, _ = manager.AddAndActivateConnection2(
+            settings, path, '/', {'persist': 'volatile', 'bind-activation': 'dbus-client'})
+
+        def active_on_target():
+            if not same_device():
+                raise ValueError('The N3 was disconnected or replaced.')
+            return (device.Get(NM + '.Device', 'ActiveConnection') == active
+                    and device.Get(NM + '.Device', 'State') in (70, 100))
+
+        wait_for(active_on_target, 'Temporary profile did not activate.')
+        # Some RNDIS connections start DHCP even when the new profile requests manual IPv4.
+        if device.Get(NM + '.Device', 'State') == 70 and not routes(nic)[1]:
+            check_addresses(nic)
+            if not active_on_target():
+                raise ValueError('Temporary profile changed during activation.')
+            subprocess.run(['nmcli', '-w', '5', 'device', 'modify', nic, 'ipv4.method', 'manual',
+                            'ipv4.addresses', str(HOST), 'ipv4.never-default', 'yes'],
+                           check=True, timeout=8, stdout=subprocess.DEVNULL)
+
+        def configured():
+            if not active_on_target():
+                return False
+            defaults, links = routes(nic)
+            if defaults != before or any(r.get('dev') != nic for r in links):
+                raise ValueError('A conflicting network route appeared.')
+            return any(r['dst'] == str(HOST.network) and r.get('prefsrc') == str(HOST.ip) for r in links)
+
+        wait_for(configured, 'NetworkManager did not install the expected connected route.')
+        print(f'Verified {HOST} and the local route on {nic}. Default routes unchanged.', flush=True)
+    finally:
+        try:
+            result = manager.CheckpointRollback(checkpoint, timeout=60)
+            if result.get(path) != 0:
+                raise ValueError('NetworkManager reported a checkpoint rollback failure.')
+            wait_for(lambda: same_device() and original() and routes(nic) == (before, []),
+                     'Original connection or routes could not be verified.')
+        except Exception as exc:
+            raise RuntimeError(f'Restoration unconfirmed. Check the N3 adapter in NetworkManager. {exc}') from exc
+        print('Original connection and routes verified.', flush=True)
+
+
+def run(dbus):
+    nic, addresses, number, product, pid = n3.inspect_adapter()
+    if pid != f'{n3.duml.PID:04x}' or not re.fullmatch(r'(?:DJI[ _]*)?Goggles[ _]*N3(?:[ _-].*)?', product, re.I):
+        raise ValueError('Unrecognized N3 USB identity. No changes made.')
+    if any(not a.ip.is_link_local for a in addresses):
+        print('Existing IPv4 configuration left unchanged.')
+        return
+    name = nic.name
+    idx = (nic / 'ifindex').read_text()
+    dev = nic.parents[2]
+    bus = dbus.SystemBus()
+    manager = dbus.Interface(bus.get_object(NM, '/org/freedesktop/NetworkManager'), NM)
+    path = manager.GetDeviceByIpIface(name)
+    obj = bus.get_object(NM, path)
+    props = dbus.Interface(obj, 'org.freedesktop.DBus.Properties')
+
+    def profile():
+        state = props.Get(NM + '.Device', 'State')
+        if state == 30:  # disconnected
+            return None
+        if state not in (70, 100):  # acquiring an address or activated
+            return 'pending'
+        active = props.Get(NM + '.Device', 'ActiveConnection')
+        current = dbus.Interface(bus.get_object(NM, active), 'org.freedesktop.DBus.Properties')
+        conn = current.Get(NM + '.Connection.Active', 'Connection')
+        config = dbus.Interface(bus.get_object(NM, conn), NM + '.Settings.Connection').GetSettings()
+        if config['ipv4']['method'] != 'auto' or config['ipv4'].get('address-data'):
+            return 'manual'
+        return config['connection']['uuid']
+
+    saved = profile()
+    if saved in ('pending', 'manual'):
+        raise ValueError('Wait for a stable, automatic NetworkManager profile. No changes made.')
+
+    def same_device():
+        return (nic.exists() and (nic / 'ifindex').read_text() == idx
+                and int((dev / 'devnum').read_text()) == number and manager.GetDeviceByIpIface(name) == path)
+
+    defaults, conflicts = routes(name)
+    if conflicts:
+        raise ValueError(f'An existing route overlaps {HOST.network}. No changes made.')
+    check_addresses(name)
+
+    settings = {
+        'connection': {'id': 'N3 temporary host test', 'type': '802-3-ethernet',
+                       'interface-name': name, 'autoconnect': False},
+        '802-3-ethernet': {'cloned-mac-address': 'preserve'},
+        'ipv4': {'method': 'manual', 'never-default': True,
+                 'address-data': dbus.Array([{'address': str(HOST.ip), 'prefix': dbus.UInt32(HOST.network.prefixlen)}],
+                                            signature='a{sv}')},
+        'ipv6': {'method': 'disabled'},
+    }
+
+    def original():
+        return profile() == saved
+
+    temporary(manager, props, path, settings, name, defaults, original, same_device)
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] != ['--network-test']:
+        sys.exit('Use linux/n3_linux.py --network-test to explicitly request a temporary address test.')
+    try:
+        import dbus
+    except ImportError:
+        sys.exit('Install python-dbus for the system Python to run the NetworkManager test.')
+    try:
+        run(dbus)
+    except KeyboardInterrupt:
+        sys.exit('Interrupted. Check the adapter if restoration was not confirmed.')
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError, dbus.DBusException) as error:
+        sys.exit(f'FAIL  {error}')

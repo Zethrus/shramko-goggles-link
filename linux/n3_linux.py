@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local N3 video tests and read-only Linux hardware diagnostics. No device commands or remote connections.
+"""Local N3 video, hardware and temporary host network tests. No device commands or remote connections.
 
 Part of Shramko Goggles Link (AGPL-3.0-or-later).
 """
@@ -29,9 +29,8 @@ FRAMES = FPS * 6
 SIZE = (video.DEFAULT_WIDTH, video.DEFAULT_HEIGHT)
 
 
-def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
+def inspect_adapter(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
     """Inspect only kernel metadata for the single named N3 and its own network adapter."""
-    print('Read-only host check. Firmware and headset connectivity are untested.')
     devices = [p.parent for p in usb.glob('*/idVendor') if p.read_text().strip() == f'{duml.VID:04x}']
     if not devices:
         raise ValueError('No DJI device found. Check power and the USB data cable.')
@@ -82,6 +81,12 @@ def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
     print('Host IPv4  ' + (', '.join(map(str, addresses)) or 'none'))
     if bound != 'rndis_host' or carrier != 'up':
         raise ValueError('The N3 RNDIS link is not confirmed up.')
+    return nic, addresses, number, product, pid
+
+
+def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
+    print('Read-only host check. Firmware and headset connectivity are untested.')
+    _, addresses, *_ = inspect_adapter(usb, nodes)
     if not addresses or all(a.ip.is_link_local for a in addresses):
         print('No IPv4 beyond link-local on this adapter. Retry after automatic configuration finishes. '
               'Consider manual addressing only if automatic assignment fails.')
@@ -212,17 +217,23 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--hardware', action='store_true', help='inspect local N3 USB and network status without opening the device')
+    mode.add_argument('--network-test', action='store_true',
+                      help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
     args = parser.parse_args(argv)
-    if (args.check or args.hardware) and args.benchmark:
+    if args.benchmark and not (args.selftest or args.desktop):
         parser.error('--benchmark needs --desktop or --selftest')
     frames = FPS * 30 if args.benchmark else FRAMES
     try:
         if args.hardware:
             return hardware()
+        if args.network_test:
+            # NetworkManager's D-Bus bindings live in the system Python, like the PipeWire helper.
+            return subprocess.run([capture.system_python(), '-I', str(ROOT / 'linux' / 'n3_network.py'),
+                                   '--network-test']).returncode
         if args.check:
             subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'], check=True)
             subprocess.run(['ffprobe', '-v', 'error', '-version'], stdout=subprocess.DEVNULL, check=True)
