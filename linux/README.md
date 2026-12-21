@@ -1,4 +1,41 @@
-# Linux launcher (DJI Goggles 3)
+# Linux launchers
+
+## Goggles N3 on Omarchy
+
+For local tests, run this from the repository root with the firmware version shown in
+**Settings > About**. The menu opens without starting a test or accessing a device.
+
+```bash
+python linux/n3_linux.py --menu --n3-firmware 01.00.0600
+```
+
+Choose **1** for the read-only compatibility report. It checks video dependencies and
+the N3 USB adapter independently, so you can still check the PC with the goggles unplugged.
+The version comes from your command. Omit `--n3-firmware` if you don't know it. To run
+the same report without opening the menu, replace `--menu` with `--report`. Exit code 0
+means both host checks passed. Exit code 1 means at least one check was incomplete.
+**Live N3 video remains disabled on Linux regardless of the report.**
+
+Choose **4** to test generated video. For Liftoff or Uncrashed, load a map first, then
+choose **5** for a six-second monitor share or **6** for a 30-second benchmark. The
+portal asks which monitor to share. The whole monitor is visible to the local test.
+Only **8** can temporarily change the N3 adapter's IPv4 settings, and it requires typing
+`TEST`. See the [network test](#temporary-n3-network-test-on-omarchy) before using it.
+
+To add the menu to **Super + Space**, run the following from the checkout on Omarchy.
+Adjust the version for your goggles. Repeat if the checkout moves or the firmware changes.
+
+```bash
+omarchy tui install "Goggles Link N3" \
+  "/usr/bin/python3 -I \"$PWD/linux/n3_linux.py\" --menu --n3-firmware 01.00.0600" \
+  tile "$PWD/packaging/icon/shramko-goggles-link.png"
+```
+
+Remove the shortcut with `omarchy tui remove "Goggles Link N3"`. Skip the Goggles 3 setup
+below for N3 tests. See [N3 video dependencies](#n3-local-video-test-on-omarchy-arch-linux-nvidia)
+if the PC check fails.
+
+## DJI Goggles 3
 
 The Linux launcher runs from a checkout of this repository. It needs no USB driver: a udev rule gives your user
 access to the goggles.

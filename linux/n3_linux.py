@@ -7,6 +7,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import socket
 import statistics
 import struct
@@ -22,6 +23,7 @@ sys.path[:0] = [str(ROOT / 'orchestrator'), str(ROOT / 'eyepiece-pc')]
 import capture_pipewire as capture  # noqa: E402
 import device_profiles  # noqa: E402
 import duml  # noqa: E402
+import n3_firmware as firmware  # noqa: E402
 import n3_video0 as video  # noqa: E402
 
 FPS = video.DEFAULT_FPS
@@ -253,9 +255,82 @@ def loopback(portal=None, frames=FRAMES):
     return data
 
 
+def compatibility(version):
+    print('Linux N3 video is limited to localhost on every firmware.')
+    if not version:
+        print('Firmware unknown. Use --n3-firmware with the version from Settings > About.')
+        return
+    print(f'Owner-reported firmware {version}  |  Community result  {firmware.verdict(version)}')
+    if firmware.note(version):
+        print(firmware.note(version))
+    if not firmware.is_allowed(version):
+        print('The main launcher blocks experimental video on this firmware.')
+
+
+def report(version):
+    print('Goggles Link N3  |  Omarchy host report')
+    compatibility(version)
+    print('\nPC video dependencies', flush=True)
+    pc = main(['--check'])
+    print('\nUSB and host network', flush=True)
+    adapter = main(['--hardware'])
+    print('\nPC video dependencies  ' + ('FAILED' if pc else 'PASS'))
+    print('USB and host IPv4      ' + ('INCOMPLETE' if adapter else 'PASS'))
+    print('These checks do not verify headset connectivity or display.')
+    return int(bool(pc or adapter))
+
+
+def menu(version):
+    report_args = ['--report', '--n3-firmware', version] if version else ['--report']
+    actions = {
+        '1': ('Compatibility report (read-only)', report_args),
+        '2': ('Check Wayland, FFmpeg and NVIDIA encoding', ['--check']),
+        '3': ('Inspect N3 USB and host IPv4 (read-only)', ['--hardware']),
+        '4': ('Test generated video locally (6 s)', ['--selftest']),
+        '5': ('Share simulator monitor locally (6 s)', ['--desktop']),
+        '6': ('Benchmark simulator monitor locally (30 s)', ['--desktop', '--benchmark']),
+        '7': ('Compare H.264 and H.265 on generated video', ['--compare-codecs']),
+        '8': ('Test temporary N3 host IPv4 and roll back', ['--network-test']),
+    }
+    print('Goggles Link N3  |  Omarchy')
+    compatibility(version)
+    try:
+        while True:
+            print('\nLocal tests only  |  No video sent to goggles')
+            for key, (label, _) in actions.items():
+                print(f'  {key}  {label}')
+            choice = input('  Q  Quit\nChoose an action > ').strip().lower()
+            if choice == 'q':
+                return 0
+            if choice not in actions:
+                continue
+            label, options = actions[choice]
+            if '--network-test' in options:
+                print('Only use this after automatic addressing fails. NetworkManager may temporarily '
+                      'assign 192.168.60.1/24 on the N3 adapter and then restore the connection.')
+                if input('Type TEST to continue or press Enter to cancel > ').strip() != 'TEST':
+                    continue
+            if '--desktop' in options:
+                print('Load Liftoff or Uncrashed first. Everything on the chosen monitor, including '
+                      'notifications, is captured in memory.')
+            print(f'\n{label}', flush=True)
+            try:
+                if main(options):
+                    print('Check incomplete. See details above.')
+            except KeyboardInterrupt:
+                print('\nInterrupted.')
+                if '--network-test' in options:
+                    print('Check the N3 adapter in NetworkManager if restoration was not confirmed.')
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--menu', action='store_true', help='open the Omarchy N3 terminal menu')
+    mode.add_argument('--report', action='store_true', help='check PC video, USB, IPv4 and firmware compatibility')
     mode.add_argument('--hardware', action='store_true', help='inspect local N3 USB and network status without opening the device')
     mode.add_argument('--network-test', action='store_true',
                       help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
@@ -264,11 +339,19 @@ def main(argv=None):
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
+    parser.add_argument('--n3-firmware', help='owner-reported version for --menu or --report, e.g. 01.00.0600')
     args = parser.parse_args(argv)
+    if args.n3_firmware is not None and (not (args.menu or args.report)
+                                        or not re.fullmatch(r'01\.00\.[0-9]{4}', args.n3_firmware)):
+        parser.error('--n3-firmware needs --menu or --report and a version like 01.00.0600')
     if args.benchmark and not (args.selftest or args.desktop):
         parser.error('--benchmark needs --desktop or --selftest')
     frames = FPS * 30 if args.benchmark else FRAMES
     try:
+        if args.menu:
+            return menu(args.n3_firmware)
+        if args.report:
+            return report(args.n3_firmware)
         if args.compare_codecs:
             compare_codecs()
             return 0
@@ -279,8 +362,9 @@ def main(argv=None):
             return subprocess.run([capture.system_python(), '-I', str(ROOT / 'linux' / 'n3_network.py'),
                                    '--network-test']).returncode
         if args.check:
-            subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'], check=True)
-            subprocess.run(['ffprobe', '-v', 'error', '-version'], stdout=subprocess.DEVNULL, check=True)
+            subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'],
+                           check=True, timeout=capture.CHECK_TIMEOUT_S)
+            subprocess.run(['ffprobe', '-v', 'error', '-version'], stdout=subprocess.DEVNULL, check=True, timeout=10)
             subprocess.run(command(frames=1), stdout=subprocess.DEVNULL, check=True)
             print('PASS  Wayland dependencies, FFprobe and NVENC')
             return 0

@@ -23,6 +23,73 @@ def test_no_implicit_capture_or_remote_destination(options):
         n3.main(options)
 
 
+@pytest.mark.parametrize('options', [
+    ['--menu', '--desktop'], ['--menu', '--benchmark'], ['--report', '--network-test'],
+    ['--hardware', '--n3-firmware', '01.00.0600'], ['--report', '--n3-firmware', 'unknown'],
+])
+def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
+    with pytest.raises(SystemExit, match='2'):
+        n3.main(options)
+
+
+def test_menu_opens_without_running_checks_and_cancels_address_change(monkeypatch, capsys):
+    answers = iter(['', 'invalid', '8', '', '8', 'yes', 'Q'])
+    monkeypatch.setattr('builtins.input', lambda _: next(answers))
+    monkeypatch.setattr(n3, 'main', lambda *a: pytest.fail('unexpected action'))
+    assert n3.menu('01.00.0600') == 0
+    output = capsys.readouterr().out
+    assert 'Owner-reported firmware 01.00.0600' in output and 'partial' in output
+    assert 'blocks experimental video' in output and '192.168.60.1/24' in output
+
+
+def test_menu_dispatch_and_recovery(monkeypatch, capsys):
+    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', 'q'])
+    calls = []
+
+    def run(options):
+        calls.append(options)
+        if options == ['--desktop']:
+            raise KeyboardInterrupt
+        return 1
+
+    monkeypatch.setattr('builtins.input', lambda _: next(answers))
+    monkeypatch.setattr(n3, 'main', run)
+    assert n3.menu('01.00.0600') == 0
+    assert calls == [
+        ['--report', '--n3-firmware', '01.00.0600'], ['--check'], ['--hardware'], ['--selftest'],
+        ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'],
+    ]
+    output = capsys.readouterr().out
+    assert 'notifications' in output and 'Interrupted' in output and 'Check incomplete' in output
+
+
+@pytest.mark.parametrize('pc, adapter, version', [
+    (0, 0, '01.00.0600'), (1, 0, '01.00.0900'), (0, 1, None), (1, 1, '01.00.9999'),
+])
+def test_report_runs_both_host_checks_only(monkeypatch, capsys, pc, adapter, version):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if pc:
+            raise FileNotFoundError('missing video tool')
+
+    monkeypatch.setattr(n3.subprocess, 'run', run)
+    monkeypatch.setattr(n3, 'hardware', lambda: calls.append('hardware') or adapter)
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: pytest.fail('unexpected capture'))
+    args = ['--report', '--n3-firmware', version] if version else ['--report']
+    assert n3.main(args) == (pc or adapter)
+    assert calls[0] == [n3.capture.system_python(), '-I', str(n3.capture.HELPER), '--check']
+    assert calls[-1] == 'hardware'
+    assert len(calls) == (2 if pc else 4)
+    output = capsys.readouterr().out
+    assert 'limited to localhost' in output
+    assert ('FAILED' in output) == bool(pc)
+    assert ('INCOMPLETE' in output) == bool(adapter)
+    assert ('blocks experimental video' in output) == bool(version and version != '01.00.0900')
+    assert (version or 'Firmware unknown') in output
+
+
 def test_portal_input():
     portal = n3.capture.PortalCapture(60, 'unused')
     portal.size = (1920, 1080)
