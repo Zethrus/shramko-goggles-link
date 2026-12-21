@@ -137,6 +137,11 @@ def test_bundled_receiver_session(tmp_path):
     subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_session')], check=True, timeout=5)
 
 
+@pytest.mark.skipif(sys.maxsize <= 2**32, reason='requires 64-bit decoder structures')
+def test_bundled_receiver_pipeline(tmp_path):
+    subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_pipeline')], check=True, timeout=10)
+
+
 @pytest.mark.parametrize('case', ['keyframe', 'h264', 'hevc'])
 def test_bundled_receiver_input(tmp_path, case):
     if case != 'keyframe' and os.getenv('N3_TEST_NVENC') != '1':

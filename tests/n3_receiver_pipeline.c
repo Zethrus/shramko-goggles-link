@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Exercise the pinned 1080p startup code with host memory and simulated DJI devices.
+#define _GNU_SOURCE
+#include <assert.h>
+#include <pthread.h>
+#include <stdlib.h>
+
+static int step, fail_at;
+static int fail(void) { return ++step == fail_at; }
+
+#define main n3_device_main
+#define calloc(n, size) (fail() ? NULL : calloc(n, size))
+#define pthread_create(...) (fail() ? EAGAIN : pthread_create(__VA_ARGS__))
+#include "n3_video0_rx.c"
+#undef pthread_create
+#undef calloc
+#undef main
+
+_Static_assert(sizeof(duss_vdec_open_cfg_t) == 80 && sizeof(duss_vdec_start_cfg_t) == 48,
+               "expected the 64-bit decoder configuration");
+_Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor sizes");
+
+static rx_ctx_t *ctx;
+static void *blocks[16];
+static int allocated, submitted;
+
+static int dev_open(const char *name, void *config, void **out)
+{
+    if (!strcmp(name, "/dev/vdec0")) {
+        duss_vdec_open_cfg_t *cfg = config;
+        assert(allocated == 16 && cfg->codec == 0 && cfg->one == 1);
+        assert(cfg->strm_empty_cb == cb_strm_empty && cfg->frame_start_cb == cb_frame_start);
+        assert(cfg->frame_full_cb == cb_frame_full && cfg->error_cb == cb_vdec_error);
+        for (int i = 0; i < 4; i++) assert(cfg->user[i] == ctx);
+    } else {
+        assert(!strcmp(name, "/dev/ion0") || !strcmp(name, "/dev/dji_display"));
+    }
+    if (fail()) return -1;
+    *out = (void *)name;
+    return 0;
+}
+
+static int dev_start(void *dev, void *config)
+{
+    if (!strcmp(dev, "/dev/ion0")) return fail();
+    assert(!strcmp(dev, "/dev/vdec0"));
+    duss_vdec_start_cfg_t *cfg = config;
+    duss_vdec_pool_t *pool = cfg->pool;
+    assert(cfg->stride_align == 256 && cfg->no_reorder == 1);
+    assert(pool->nstrm == 8 && pool->nframes == 8);
+    for (int i = 0; i < 8; i++) {
+        void *s = pool->strms[i], *f = pool->frames[i];
+        assert(ctx->strm_va[i] == blocks[i] && ctx->frm_va[i] == blocks[i + 8]);
+        assert(*(void **)((uint8_t *)s + 0x20) == &blocks[i]);
+        assert(*(void **)((uint8_t *)f + 0x20) == &blocks[i + 8]);
+        assert(GET_U32(s, 0x30) == 1920 && GET_U32(s, 0x34) == 1080);
+        assert(GET_U32(f, 0x28) == DUSS_FMT_NV12 && GET_U32(f, 0xb0) == 2);
+        assert(GET_U32(f, 0x38) == 1920 && GET_U32(f, 0x3c) == 1080);
+        assert(GET_U32(f, 0x40) == 2048 && GET_U32(f, 0x5c) == 2048);
+        assert(GET_U32(f, 0x4c) == 1080 && GET_U32(f, 0x68) == 540);
+        assert(GET_U32(f, 0x60) == 2048 * 1080);
+    }
+    return fail();
+}
+
+static int disp_open(void *dev, void **out, uint32_t vop)
+{
+    assert(!strcmp(dev, "/dev/dji_display") && vop == 0);
+    *out = dev;
+    return fail();
+}
+
+static int acquire(void *dev, uint32_t mode, int8_t *plane)
+{
+    assert(dev == ctx->disp_inst && mode == 6 && *plane == 4);
+    return fail();
+}
+
+static int blend(void *dev, int8_t plane, duss_disp_blend_t *b)
+{
+    assert(dev == ctx->disp_inst && plane == 4 && b->enable && !b->hoffset && !b->voffset);
+    return fail();
+}
+
+static int register_pop(void *dev, int8_t plane, void *cb, void *user)
+{
+    assert(dev == ctx->disp_inst && plane == 4 && cb == on_disp_pop && user == ctx);
+    return fail();
+}
+
+static int allocate(void *dev, void **handle, size_t bytes, uint32_t flags, uint32_t a, uint32_t b)
+{
+    assert(!strcmp(dev, "/dev/ion0") && flags == 0x80 && !a && !b);
+    assert(allocated < 16 && bytes == (allocated < 8 ? 1048576 : 3346432));
+    if (fail()) return -1;
+    blocks[allocated] = malloc(bytes);
+    assert(blocks[allocated]);
+    *handle = &blocks[allocated++];
+    return 0;
+}
+
+static int map(void *handle, void **address)
+{
+    assert(handle == &blocks[allocated - 1]);
+    if (fail()) return -1;
+    *address = *(void **)handle;
+    return 0;
+}
+
+static int submit(void *dev, void *req[2])
+{
+    assert(dev == ctx->vdec && !req[1]);
+    // Eight initial output buffers, then one recycled by the receiver's worker.
+    assert(submitted <= 8 && req[0] == ctx->frm_desc[submitted % 8]);
+    submitted++;
+    return submitted <= 8 ? fail() : 0;
+}
+
+static void check_buffers(void)
+{
+    for (int i = 0; i < 8; i++) {
+        assert(acquire_strm_buf(ctx, 0) == i);
+        memset(ctx->strm_va[i], i, 1048576);
+        memset(ctx->frm_va[i], i + 8, 3346432);
+    }
+    assert(acquire_strm_buf(ctx, 0) == -2);
+    cb_strm_empty(ctx, ctx->strm_desc[3]);
+    assert(acquire_strm_buf(ctx, 0) == 3);
+    for (int i = 0; i < 8; i++) {
+        assert(((uint8_t *)ctx->strm_va[i])[1048575] == i);
+        assert(((uint8_t *)ctx->frm_va[i])[3346431] == i + 8);
+        cb_strm_empty(ctx, ctx->strm_desc[i]);
+    }
+}
+
+static void run(int fault)
+{
+    rx_ctx_t c = {
+        .width = 1920, .height = 1080, .nframes = 8, .max_queued = 3,
+        .strm_mtx = PTHREAD_MUTEX_INITIALIZER, .strm_cv = PTHREAD_COND_INITIALIZER,
+        .ret_mtx = PTHREAD_MUTEX_INITIALIZER, .ret_cv = PTHREAD_COND_INITIALIZER,
+        .sym = {.dev_open = dev_open, .dev_start = dev_start, .disp_open = disp_open,
+                .disp_acquire = acquire, .disp_blend = blend, .disp_reg_cb = register_pop,
+                .mem_alloc = allocate, .mem_map = map, .vdec_decstrm = submit},
+    };
+    ctx = &c;
+    fail_at = fault;
+    step = allocated = submitted = g_stop = 0;
+    int rc = init_pipeline(&c);
+    // Priming begins only after thread creation succeeds, even if the first prime fails.
+    int worker_started = submitted > 0;
+    if (fault) {
+        assert(rc != 0 && step == fault);
+    } else {
+        assert(rc == 0 && step == 66 && submitted == 8);
+        check_buffers();
+        // An empty frame goes straight back to the decoder without display submission.
+        cb_frame_full(&c, c.frm_desc[0]);
+    }
+
+    if (worker_started) {
+        pthread_mutex_lock(&c.ret_mtx);
+        g_stop = 1;
+        pthread_cond_signal(&c.ret_cv);
+        pthread_mutex_unlock(&c.ret_mtx);
+        assert(pthread_join(c.ret_thr, NULL) == 0);
+    }
+    if (!fault) assert(submitted == 9 && c.ret_count == 0);
+    pthread_cond_destroy(&c.strm_cv);
+    pthread_mutex_destroy(&c.strm_mtx);
+    pthread_cond_destroy(&c.ret_cv);
+    pthread_mutex_destroy(&c.ret_mtx);
+    for (int i = 0; i < allocated; i++) free(blocks[i]);
+    for (int i = 0; i < 8; i++) {
+        free(c.strm_desc[i]);
+        free(c.frm_desc[i]);
+    }
+}
+
+int main(void)
+{
+    run(0);
+    for (int i = 1; i <= 66; i++) run(i);
+    return 0;
+}

@@ -75,10 +75,10 @@ the decoder and skips memory and display initialization.
 
 ## Offline startup and recovery checks
 
-On Linux with a C compiler, run this from the checkout without connecting the N3.
+On 64-bit Linux with a C compiler, run both checks from the checkout without connecting the N3.
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k bundled_receiver_session
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'bundled_receiver_session or bundled_receiver_pipeline'
 ```
 
 The [session test](../tests/n3_receiver_session.c) compiles the bundled receiver source
@@ -92,9 +92,21 @@ with a simulated library loader, clock inputs and display callbacks. It checks t
   duplicate callback and a rejected display submission, all six test buffers reach the
   return queue exactly once.
 
-These checks exercise receiver decisions on the PC. The test loads no DJI libraries,
-starts no decoder or return thread and cannot confirm that the goggles show a picture
-or restore their normal display.
+The [decoder initialization test](../tests/n3_receiver_pipeline.c) runs the receiver's
+`init_pipeline` with simulated display, memory and decoder functions. It checks the H.264
+configuration, callbacks, NV12 layout and all eight initial output submissions. It writes
+to all 35,160,064 bytes of host buffer memory, fills the input pool and checks that the
+released slot becomes available again. The receiver's own worker returns an empty
+output buffer to the simulated decoder.
+
+The test then fails each of 66 startup operations individually and checks that startup
+stops at that operation. These cover seven memory and display setup calls, 16 allocations,
+16 mappings, 16 descriptor allocations, decoder open and start, worker creation and eight
+output submissions. The test harness joins the worker and frees host memory after each
+run. The bundled executable exits the process on startup failure.
+
+Neither check loads DJI libraries. Actual device memory availability, hardware decoding,
+display output and recovery on 0600 remain unverified.
 
 ## Evidence from the earlier N3 branches
 
