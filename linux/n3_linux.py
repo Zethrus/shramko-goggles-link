@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local N3 video, hardware and temporary host network tests. No device commands or remote connections.
+"""Local N3 video and hardware tests. Only --ping-test sends ICMP to the N3.
 
 Part of Shramko Goggles Link (AGPL-3.0-or-later).
 """
@@ -291,12 +291,13 @@ def menu(version):
         '6': ('Benchmark simulator monitor locally (30 s)', ['--desktop', '--benchmark']),
         '7': ('Compare H.264 and H.265 on generated video', ['--compare-codecs']),
         '8': ('Test temporary N3 host IPv4 and roll back', ['--network-test']),
+        '9': ('Test temporary IPv4, ping the N3 and roll back', ['--ping-test']),
     }
     print('Goggles Link N3  |  Omarchy')
     compatibility(version)
     try:
         while True:
-            print('\nLocal tests only  |  No video sent to goggles')
+            print('\nGoggles Link N3  |  No video sent to goggles')
             for key, (label, _) in actions.items():
                 print(f'  {key}  {label}')
             choice = input('  Q  Quit\nChoose an action > ').strip().lower()
@@ -305,9 +306,12 @@ def menu(version):
             if choice not in actions:
                 continue
             label, options = actions[choice]
-            if '--network-test' in options:
+            network = options[0] in ('--network-test', '--ping-test')
+            if network:
                 print('Only use this after automatic addressing fails. NetworkManager may temporarily '
                       'assign 192.168.60.1/24 on the N3 adapter and then restore the connection.')
+                if '--ping-test' in options:
+                    print(f'This sends three ICMP echo requests to {video.RX_HOST} over the N3 adapter.')
                 if input('Type TEST to continue or press Enter to cancel > ').strip() != 'TEST':
                     continue
             if '--desktop' in options:
@@ -319,7 +323,7 @@ def menu(version):
                     print('Check incomplete. See details above.')
             except KeyboardInterrupt:
                 print('\nInterrupted.')
-                if '--network-test' in options:
+                if network:
                     print('Check the N3 adapter in NetworkManager if restoration was not confirmed.')
     except (EOFError, KeyboardInterrupt):
         print()
@@ -334,6 +338,8 @@ def main(argv=None):
     mode.add_argument('--hardware', action='store_true', help='inspect local N3 USB and network status without opening the device')
     mode.add_argument('--network-test', action='store_true',
                       help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
+    mode.add_argument('--ping-test', action='store_true',
+                      help='temporarily configure missing N3 host IPv4, ping the N3 three times and roll back')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
@@ -357,10 +363,10 @@ def main(argv=None):
             return 0
         if args.hardware:
             return hardware()
-        if args.network_test:
+        if args.network_test or args.ping_test:
             # NetworkManager's D-Bus bindings live in the system Python, like the PipeWire helper.
             return subprocess.run([capture.system_python(), '-I', str(ROOT / 'linux' / 'n3_network.py'),
-                                   '--network-test']).returncode
+                                   '--ping-test' if args.ping_test else '--network-test']).returncode
         if args.check:
             subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'],
                            check=True, timeout=capture.CHECK_TIMEOUT_S)

@@ -19,8 +19,9 @@ means both host checks passed. Exit code 1 means at least one check was incomple
 Choose **4** to test generated video. For Liftoff or Uncrashed, load a map first, then
 choose **5** for a six-second monitor share or **6** for a 30-second benchmark. The
 portal asks which monitor to share. The whole monitor is visible to the local test.
-Only **8** can temporarily change the N3 adapter's IPv4 settings, and it requires typing
-`TEST`. See the [network test](#temporary-n3-network-test-on-omarchy) before using it.
+Options **8** and **9** can temporarily change the N3 adapter's IPv4 settings. Both require
+typing `TEST`. Option **8** checks the host route. Option **9** also pings the N3.
+See the [network test](#temporary-n3-network-test-on-omarchy) before using either.
 
 To add the menu to **Super + Space**, run the following from the checkout on Omarchy.
 Adjust the version for your goggles. Repeat if the checkout moves or the firmware changes.
@@ -58,7 +59,7 @@ It does not read the installed firmware version.
 |---|---|---|
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Liftoff and Uncrashed each delivered 1,800 decodable 1080p H.264 frames to localhost in about 30 seconds. | Headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
-| Temporary IPv4 configuration | NetworkManager installed the local route and rolled back the change. | Headset reachability and recovery of its display after a stream |
+| USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
 `0600` as partial because a PC driver issue interrupted an earlier test. The
@@ -132,6 +133,22 @@ the temporary profile when the helper disconnects and has a 90-second checkpoint
 if the helper is killed. If restoration is unconfirmed, check the adapter in NetworkManager
 and run `--hardware` again before retrying. The test never starts ADB or streams to the N3.
 
+### Check whether the N3 replies
+
+Menu option **9** adds a connectivity check to the temporary network test. It needs `ping`
+from Arch's `iputils`. You can also run it directly from the repository root.
+
+```bash
+python linux/n3_linux.py --ping-test
+```
+
+This explicitly requests three ICMP echoes to `192.168.60.2` through the identified N3
+adapter. The test checks for a direct route from `192.168.60.1` and binds ping to the
+adapter. It skips the test if an IPv4 address beyond link-local already exists. Rollback
+runs even on timeout. Look for both a reply and confirmation that the original connection
+and routes were restored. A reply verifies IP connectivity only. No reply is inconclusive
+because the device may ignore ICMP. The host-only `--network-test` remains available.
+
 ### N3 addressing observations
 
 On 2026-12-21 we repeated the read-only check after reconnecting the N3 on Omarchy
@@ -149,6 +166,12 @@ to `192.168.60.0/24` and the host check passed. We checked for conflicting addre
 first and kept the adapter out of the default routes. After reapplying the saved profile, the
 active IPv4 method was automatic again, with no static address or temporary route left. The test
 did not probe the headset or verify video.
+
+On 2026-12-21 the explicit `--ping-test` received **3 of 3** replies over the N3 USB link.
+Round trips ranged from 0.174 to 0.429 ms and averaged 0.277 ms. Default routes stayed
+unchanged. After rollback the adapter was disconnected in NetworkManager with carrier up,
+the saved profile still used automatic IPv4, and the temporary address, route and profile
+were gone. ICMP round trips do not measure video latency.
 
 The [Linux proposal in #112](https://github.com/AndriiShramko/shramko-goggles-link/issues/112#issuecomment-7680677086)
 and [Bazzite research in #367](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)

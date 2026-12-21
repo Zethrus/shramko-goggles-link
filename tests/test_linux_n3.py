@@ -33,17 +33,18 @@ def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
 
 
 def test_menu_opens_without_running_checks_and_cancels_address_change(monkeypatch, capsys):
-    answers = iter(['', 'invalid', '8', '', '8', 'yes', 'Q'])
+    answers = iter(['', 'invalid', '8', '', '8', 'yes', '9', '', 'Q'])
     monkeypatch.setattr('builtins.input', lambda _: next(answers))
     monkeypatch.setattr(n3, 'main', lambda *a: pytest.fail('unexpected action'))
     assert n3.menu('01.00.0600') == 0
     output = capsys.readouterr().out
     assert 'Owner-reported firmware 01.00.0600' in output and 'partial' in output
     assert 'blocks experimental video' in output and '192.168.60.1/24' in output
+    assert 'three ICMP echo requests to 192.168.60.2' in output
 
 
 def test_menu_dispatch_and_recovery(monkeypatch, capsys):
-    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', 'q'])
+    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', 'q'])
     calls = []
 
     def run(options):
@@ -57,7 +58,7 @@ def test_menu_dispatch_and_recovery(monkeypatch, capsys):
     assert n3.menu('01.00.0600') == 0
     assert calls == [
         ['--report', '--n3-firmware', '01.00.0600'], ['--check'], ['--hardware'], ['--selftest'],
-        ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'],
+        ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'], ['--ping-test'],
     ]
     output = capsys.readouterr().out
     assert 'notifications' in output and 'Interrupted' in output and 'Check incomplete' in output

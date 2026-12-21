@@ -15,12 +15,19 @@ def nm(tmp_path, monkeypatch):
     (nic / 'ifindex').write_text('20')
     monkeypatch.setattr(net.n3, 'inspect_adapter', lambda: (nic, [], 14, 'Goggles_N3 -PRIVATE', '0020'))
     monkeypatch.setattr(net.time, 'sleep', lambda _: None)
-    state = SimpleNamespace(active=False, events=[], routes=[], addresses=[], rollback=0)
+    state = SimpleNamespace(active=False, events=[], routes=[], addresses=[], rollback=0,
+                            route={'dev': 'usb0', 'prefsrc': '192.168.60.1'})
     path = '/Devices/3'
 
     def ip(*args):
         if args == ('address', 'show'):
             return state.addresses
+        if args == ('-4', 'route', 'get', '192.168.60.2', 'oif', 'usb0'):
+            assert state.active
+            return [state.route]
+        if args == ('-4', 'neigh', 'show', 'to', '192.168.60.2', 'dev', 'usb0'):
+            assert state.active
+            return [{'state': ['FAILED']}]
         if args[0] == '-6':
             return []
         assert args == ('-4', 'route', 'show', 'table', 'all')
@@ -53,6 +60,7 @@ def nm(tmp_path, monkeypatch):
         return {'State': 100 if state.active else 30, 'ActiveConnection': '/active'}[key]
 
     monkeypatch.setattr(net, 'ip', ip)
+    monkeypatch.setattr(net.subprocess, 'run', lambda *a, **kw: pytest.fail('unexpected subprocess'))
     state.Get = get
     state.GetDeviceByIpIface = lambda name: path
     state.CheckpointCreate = checkpoint
@@ -69,6 +77,36 @@ def nm(tmp_path, monkeypatch):
 
 def test_network_test_uses_one_volatile_profile_then_rolls_back(nm):
     net.run(nm)
+    assert nm.events == ['checkpoint', 'activate', 'rollback']
+
+
+@pytest.mark.parametrize('outcome', [0, 1, 2, 'timeout'])
+def test_ping_is_bound_to_n3_and_always_rolls_back(nm, monkeypatch, outcome):
+    def ping(cmd, timeout):
+        assert nm.active and timeout <= 10
+        assert cmd == ['ping', '-4', '-n', '-I', 'usb0', '-c', '3', '-W', '1', '192.168.60.2']
+        nm.events.append('ping')
+        if outcome == 'timeout':
+            raise net.subprocess.TimeoutExpired(cmd, timeout)
+        return net.subprocess.CompletedProcess(cmd, outcome)
+
+    monkeypatch.setattr(net.subprocess, 'run', ping)
+    if outcome == 0:
+        net.run(nm, ping=True)
+    elif outcome == 1:
+        with pytest.raises(ValueError, match='No ICMP reply.*FAILED'):
+            net.run(nm, ping=True)
+    else:
+        with pytest.raises(net.subprocess.SubprocessError):
+            net.run(nm, ping=True)
+    assert nm.events == ['checkpoint', 'activate', 'ping', 'rollback']
+
+
+@pytest.mark.parametrize('change', [{'dev': 'eth0'}, {'gateway': '192.168.60.4'}, {'prefsrc': '10.0.0.1'}])
+def test_ping_requires_direct_route_on_n3(nm, change):
+    nm.route.update(change)
+    with pytest.raises(ValueError, match='direct route'):
+        net.run(nm, ping=True)
     assert nm.events == ['checkpoint', 'activate', 'rollback']
 
 
@@ -118,12 +156,22 @@ def test_adapter_replaced_before_activation(nm):
 def test_existing_address_never_changes_network(monkeypatch):
     monkeypatch.setattr(net.n3, 'inspect_adapter', lambda: (None, [net.HOST], 14, 'Goggles_N3', '0020'))
     net.run(None)
+    with pytest.raises(ValueError, match='skipped'):
+        net.run(None, ping=True)
 
 
 def test_network_flag_is_exclusive():
-    for flag in ('--hardware', '--check', '--benchmark', '--desktop', '--selftest'):
+    for flag in ('--hardware', '--check', '--benchmark', '--desktop', '--selftest', '--ping-test'):
         with pytest.raises(SystemExit):
             net.n3.main(['--network-test', flag])
+
+
+@pytest.mark.parametrize('mode', ['--network-test', '--ping-test'])
+def test_network_helper_only_pings_on_explicit_request(monkeypatch, mode):
+    calls = []
+    monkeypatch.setattr(net.subprocess, 'run', lambda cmd: calls.append(cmd) or SimpleNamespace(returncode=1))
+    assert net.n3.main([mode]) == 1
+    assert calls == [[net.n3.capture.system_python(), '-I', str(net.n3.ROOT / 'linux/n3_network.py'), mode]]
 
 
 def test_dhcp_retry_restores_same_profile(nm):
