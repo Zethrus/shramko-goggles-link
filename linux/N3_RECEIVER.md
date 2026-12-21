@@ -73,6 +73,29 @@ before driver overhead. These are requirements calculated from the pinned source
 The [PC frame-reader test](README.md#test-the-bundled-receivers-frame-reader) replaces
 the decoder and skips memory and display initialization.
 
+## Offline startup and recovery checks
+
+On Linux with a C compiler, run this from the checkout without connecting the N3.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k bundled_receiver_session
+```
+
+The [session test](../tests/n3_receiver_session.c) compiles the bundled receiver source
+with a simulated library loader, clock inputs and display callbacks. It checks that
+
+- Missing either library or any one of the 14 required functions prevents initialization.
+  Each missing detach function passes the initial check. A failed initialization stops startup.
+- The receiver requests display restoration after 60 seconds without a first connection
+  or three seconds after disconnect. Reconnecting resets the grace period for the next loss.
+- With three frames in flight, the newest waiting frame replaces the older one. After a
+  duplicate callback and a rejected display submission, all six test buffers reach the
+  return queue exactly once.
+
+These checks exercise receiver decisions on the PC. The test loads no DJI libraries,
+starts no decoder or return thread and cannot confirm that the goggles show a picture
+or restore their normal display.
+
 ## Evidence from the earlier N3 branches
 
 The [import manifest](../docs/research/n3/IMPORT_MANIFEST.json) points to

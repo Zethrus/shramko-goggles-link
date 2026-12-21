@@ -123,15 +123,25 @@ def hevc_trial_packets():
     return units
 
 
-@pytest.mark.skipif(sys.platform != 'linux' or not shutil.which('cc'), reason='requires Linux and cc')
+def build_receiver_test(tmp_path, name):
+    if sys.platform != 'linux' or not shutil.which('cc'):
+        pytest.skip('requires Linux and cc')
+    source = n3.ROOT / 'goggles-mods/dist-n3-video0/src'
+    exe = tmp_path / name
+    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests' / f'{name}.c',
+                    '-pthread', '-ldl', '-o', exe], check=True, timeout=30)
+    return exe
+
+
+def test_bundled_receiver_session(tmp_path):
+    subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_session')], check=True, timeout=5)
+
+
 @pytest.mark.parametrize('case', ['keyframe', 'h264', 'hevc'])
 def test_bundled_receiver_input(tmp_path, case):
     if case != 'keyframe' and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
-    source = n3.ROOT / 'goggles-mods/dist-n3-video0/src'
-    exe = tmp_path / 'receiver-input'
-    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests/n3_receiver_input.c',
-                    '-pthread', '-ldl', '-o', exe], check=True, timeout=30)
+    exe = build_receiver_test(tmp_path, 'n3_receiver_input')
     if case == 'hevc':
         units = hevc_trial_packets()
     elif case == 'h264':
