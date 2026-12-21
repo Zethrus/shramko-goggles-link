@@ -4,9 +4,12 @@ import json
 import os
 import shutil
 import socket
+import statistics
 import struct
 import subprocess
 import sys
+import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -123,13 +126,13 @@ def hevc_trial_packets():
     return units
 
 
-def build_receiver_test(tmp_path, name):
+def build_receiver_test(tmp_path, name, flags=()):
     if sys.platform != 'linux' or not shutil.which('cc'):
         pytest.skip('requires Linux and cc')
     source = n3.ROOT / 'goggles-mods/dist-n3-video0/src'
     exe = tmp_path / name
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests' / f'{name}.c',
-                    '-pthread', '-ldl', '-o', exe], check=True, timeout=30)
+                    '-pthread', '-ldl', *flags, '-o', exe], check=True, timeout=30)
     return exe
 
 
@@ -137,9 +140,97 @@ def test_bundled_receiver_session(tmp_path):
     subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_session')], check=True, timeout=5)
 
 
+def test_pinned_receiver_length_boundaries(tmp_path):
+    """v0.4.2 closes on both lengths that v0.5.0 can skip."""
+    exe = build_receiver_test(tmp_path, 'n3_receiver_input')
+    key = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
+    largest = key.ljust(n3.video.MAX_AU_BYTES, b'\x80')
+    for length in (0, len(largest) + 1):
+        sender, receiver = socket.socketpair()
+        with ThreadPoolExecutor(1) as pool, sender, receiver:
+            sender.settimeout(5)
+            result = pool.submit(subprocess.run, [exe], stdin=receiver, capture_output=True, check=True, timeout=8)
+            assert sender.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
+            sender.sendall(n3.video.frame_au(largest) + struct.pack('<I', length))
+            closed = result.result()
+            assert closed.stdout == largest
+            assert f'bad AU length {length}\n'.encode() in closed.stderr
+
+
 @pytest.mark.skipif(sys.maxsize <= 2**32, reason='requires 64-bit decoder structures')
 def test_bundled_receiver_pipeline(tmp_path):
     subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_pipeline')], check=True, timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != 'linux' or sys.maxsize <= 2**32, reason='requires 64-bit Linux')
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def test_n3_stream_loopback(tmp_path, monkeypatch, encoder):
+    if encoder == 'nvenc' and os.getenv('N3_TEST_NVENC') != '1':
+        pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
+    libs = ['libavcodec', 'libavutil', 'libswscale']
+    if not shutil.which('ffmpeg') or not shutil.which('pkg-config') or subprocess.run(
+            ['pkg-config', '--exists', *libs]).returncode:
+        pytest.skip('requires FFmpeg with development libraries and pkg-config')
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', *libs], text=True).split()
+    exe = build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
+    if encoder == 'nvenc':
+        frames = n3.FPS * 30
+        cmd = n3.command(frames=frames)
+    else:
+        frames = 30
+        cmd = ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', *n3.synthetic_input(), '-c:v', 'libx264',
+               '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1',
+               '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
+
+    sent, sample = [], []
+    frame_au = n3.video.frame_au
+
+    def record(au):
+        packet = frame_au(au)
+        if len(sample) < 5:
+            sample.append(packet)
+        sent.append(time.monotonic_ns() // 1000)
+        return packet
+
+    monkeypatch.setattr(n3.video, 'frame_au', record)
+    with socket.socket() as listener, socket.socket() as first, socket.socket() as second:
+        for sock in (listener, first, second):
+            sock.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]))
+        trace = tmp_path / 'display.txt'
+        with trace.open('w') as output, subprocess.Popen([exe], stdin=listener, stdout=output, env=env) as reader:
+            try:
+                first.settimeout(8)
+                first.connect(listener.getsockname())
+                assert first.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
+                assert n3.video.send_video(cmd, first) == frames
+                # Reconnect mid-GOP. Reject one submission, recover at an IDR, then cut a packet short.
+                second.settimeout(8)
+                second.connect(listener.getsockname())
+                assert second.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
+                second.sendall(sample[1] + b''.join(sample[:3]))
+                assert second.recv(4, socket.MSG_WAITALL) == b'N3I\x04'
+                second.sendall(b''.join(sample) + sample[1][:9])
+                second.shutdown(socket.SHUT_WR)
+                assert reader.wait(timeout=8) == 0
+            finally:
+                if reader.poll() is None:
+                    reader.kill()
+
+    rows = [tuple(map(int, line.split())) for line in trace.read_text().splitlines()]
+    assert len(rows) == len(sent) == frames
+    delays = [(end - start) / 1000 for start, (end, _) in zip(sent, rows, strict=True)]
+    assert min(delays) >= 0
+    print(f'{encoder} {frames} frames, send to simulated display (ms) median {statistics.median(delays):.2f} '
+          f'p95 {statistics.quantiles(delays, n=100, method="inclusive")[94]:.2f} max {max(delays):.2f}')
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
+                          '-f', 'rawvideo', 'pipe:1'], input=b''.join(p[4:] for p in sample),
+                         stdout=subprocess.PIPE, check=True, timeout=15).stdout
+    size = 1920 * 1080 * 3 // 2
+    assert len(raw) == 5 * size
+    for i, (_, checksum) in enumerate(rows[:5]):
+        assert zlib.adler32(raw[i * size:(i + 1) * size]) == checksum
 
 
 @pytest.mark.parametrize('case', ['keyframe', 'h264', 'hevc'])

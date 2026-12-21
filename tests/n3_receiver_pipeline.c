@@ -133,6 +133,10 @@ static void check_buffers(void)
     }
 }
 
+#ifdef N3_TEST_STREAM
+#include "n3_receiver_stream.h"
+#endif
+
 static void run(int fault)
 {
     rx_ctx_t c = {
@@ -154,7 +158,11 @@ static void run(int fault)
     } else {
         assert(rc == 0 && step == 66 && submitted == 8);
         check_buffers();
+#ifdef N3_TEST_STREAM
+        check_stream();
+#endif
         // An empty frame goes straight back to the decoder without display submission.
+        PUT_U32(c.frm_desc[0], 0x50, 0);
         cb_frame_full(&c, c.frm_desc[0]);
     }
 
@@ -166,6 +174,10 @@ static void run(int fault)
         assert(pthread_join(c.ret_thr, NULL) == 0);
     }
     if (!fault) assert(submitted == 9 && c.ret_count == 0);
+#ifdef N3_TEST_STREAM
+    pthread_mutex_destroy(&c.present_mtx);
+    pthread_mutex_destroy(&c.held_mtx);
+#endif
     pthread_cond_destroy(&c.strm_cv);
     pthread_mutex_destroy(&c.strm_mtx);
     pthread_cond_destroy(&c.ret_cv);
@@ -180,6 +192,8 @@ static void run(int fault)
 int main(void)
 {
     run(0);
+#ifndef N3_TEST_STREAM
     for (int i = 1; i <= 66; i++) run(i);
+#endif
     return 0;
 }

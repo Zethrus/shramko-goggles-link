@@ -10,6 +10,27 @@ in Linux branch revision `ee9cc617` on 2026-12-21. The owner reported `01.00.060
 The [archive study](../docs/research/n3/N3_FIRMWARE_0600.md) describes a matching version
 label. It did not authenticate the archive or compare its files with this headset.
 
+## What can move from Windows to Linux
+
+Both the [pinned OpenN3Display manifest](https://github.com/nitinbngowda/OpenN3Display/blob/38f6c0dcd09d975707f760bfec55e35827adbafa/device/compatibility.json)
+and the [newer snapshot at 9d6d3bab](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/compatibility.json)
+list only `01.00.0900`. The [0.5.0 results](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/CHANGELOG.md#L72-L85)
+separate a live 0900 run from a Linux socket test using a decoder stub.
+I found no OpenN3Display demonstration of PC video on 0600.
+
+| Component | Omarchy decision |
+|---|---|
+| Capture and encoding | Keep PipeWire and FFmpeg NVENC. The [native sender](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/host/dxgi-nvenc-sender/n3_dxgi_nvenc.cpp#L3-L49) uses Windows DXGI and D3D11. Its timing measurements do not apply to PipeWire. |
+| TCP and feedback | Keep the existing length-prefixed H.264 sender. The [four-byte replies](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/video0-rx/v0_link.h#L32-L57) and reconnect tests work on Linux. A future sender can act on keyframe requests. The current FFmpeg sender relies on periodic keyframes. |
+| Error recovery | Reuse [upstream test scenarios](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/video0-rx/test_video0_rx_framing.c#L323-L550). The [newer receiver](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/video0-rx/v0_rx_serve.h#L203-L350) tolerates zero-length heartbeats and can discard some oversized frames. Our pinned reader closes on either. Send only 1 through 1,048,576 bytes per frame. |
+| Hardware and cleanup | Keep live use disabled. The [upstream safety notes](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/docs/SAFETY.md#L33-L64) describe files that can remain until uninstall. A returning picture alone cannot verify rollback. |
+
+The [local streaming test](README.md#run-the-n3-stream-through-a-simulated-display)
+uses the pinned source with a PC decoder and simulated display. No newer upstream
+code or binaries were installed. The test adds no persistent runtime settings.
+To undo this milestone, revert its test and documentation commit on a clean branch.
+The local reference `rollback/n3-before-loopback-a8cd91b0` records the starting tree.
+
 ## What matches and what remains open
 
 The [OpenN3Display hardware notes for 0900](https://github.com/nitinbngowda/OpenN3Display/blob/38f6c0dcd09d975707f760bfec55e35827adbafa/docs/HARDWARE_AND_HEADTRACKING.md#L19-L28)

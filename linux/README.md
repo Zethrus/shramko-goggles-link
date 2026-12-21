@@ -304,6 +304,34 @@ H.264 and waits for an H.264 keyframe. It withheld the entire HEVC sample
 (`gated=360`). Passing this test means the expected incompatibility was reproduced.
 The hardware decoder and display are outside this test for both codecs.
 
+### Run the N3 stream through a simulated display
+
+Use 64-bit Linux, a C compiler, pkg-config and FFmpeg with libx264 and development
+files for libavcodec, libavutil and libswscale. Run from the checkout. The first
+command uses the CPU. The second adds a 30-second NVIDIA run.
+
+```bash
+.venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k n3_stream_loopback
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k n3_stream_loopback
+```
+
+Both cases use generated 1080p video, two successive TCP connections on 127.0.0.1
+and the pinned C receiver. FFmpeg decodes H.264 on the CPU. The test compares the
+first five NV12 pictures against a separate FFmpeg decode, excluding row padding.
+It checks every clean frame reaches the display callback and every buffer returns.
+The timer starts just before the sender writes a framed packet and ends at that
+callback. It excludes capture, encoding, USB and physical display time.
+
+The second connection starts between keyframes. The test rejects one decoder
+submission, checks the receiver's keyframe request, supplies a fresh keyframe,
+holds the display queue full and disconnects partway through a packet. Expect
+`err=1` and `gated=2` on this connection. The sender does not automatically reconnect
+or force a keyframe here. The test drives both actions.
+
+No desktop, goggles or network configuration changes are involved. Pytest builds
+the executable in a temporary directory. See the [OpenN3Display review](N3_RECEIVER.md#what-can-move-from-windows-to-linux)
+for the remaining firmware checks.
+
 ### Desktop and simulator tests
 
 For a **real monitor share**, launch Liftoff or Uncrashed and run the following separately for each game.
