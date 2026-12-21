@@ -48,6 +48,19 @@ Decoding is checked after the transfer. The test keeps video in memory and disca
 its temporary portal token. Check the game at 1920×1080 first. Compare fullscreen and windowed runs.
 A passing count can include repeated images when a game runs below 60 fps.
 
+For a 30-second flight benchmark, load the map first and start flying as soon as you share the monitor.
+
+```bash
+python linux/n3_linux.py --desktop --benchmark
+```
+
+This checks 1,800 output frames. Compare the time between frames at the local receiver, especially
+the longest gap and the count over 50 ms. The 95th percentile (p95) shows the gap that 95% of
+intervals fall below. The final frame waits for FFmpeg to close its output, so its gap is reported
+separately from the in-flight statistics. GPU and encoder utilization are sampled once per second on NVIDIA GPU 0
+when `nvidia-smi` is available. These percentages include other applications.
+Use `--selftest --benchmark` for a generated pattern without sharing a monitor.
+
 For development, use an isolated environment with the project's pinned Python libraries.
 
 ```bash
