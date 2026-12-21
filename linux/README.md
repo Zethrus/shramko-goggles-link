@@ -90,6 +90,10 @@ the stream. Even with both changes, the receiver would still have to select and 
 an HEVC decoder and present its output on the target firmware. The decoder configuration
 structure names an HEVC mode, but this build always selects AVC (H.264).
 
+The [0600 and 0900 dependency comparison](N3_RECEIVER.md) traces both libraries back
+to the original N3 research branch. It lists the 14 functions checked at startup,
+the remaining display and decoder uncertainties, and a conditional estimate for Linux integration.
+
 ### How to interpret the community reports
 
 - A [tester saw a picture on 0600](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7393582627)
