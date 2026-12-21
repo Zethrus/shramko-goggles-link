@@ -136,6 +136,34 @@ frames at a target of 1080p60 and 12 Mbit/s through the N3 sender to a localhost
 It checks frame boundaries, the first keyframe and the decoded H.264 frame count, dimensions and
 absence of B-frames. The reported rate includes encoder startup. It does not measure headset latency.
 
+### Offline codec comparison and recovery
+
+```bash
+python linux/n3_linux.py --compare-codecs
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py
+```
+
+The comparison runs three unpaced trials per codec with the same generated 360-frame NV12
+pattern, 1080p60 timestamps, NVENC settings and 12 Mbit/s target. It keeps video in memory.
+The median measures frames per second including process startup, pattern generation, encoding
+and reading the bitstream. FFprobe checks every trial separately for codec, dimensions, decoded
+frame count and absence of B-frames. The reported bitrate uses the six seconds of video time.
+
+The [bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c) selects H.264 and
+accepts up to 1 MiB per frame. H.265 (HEVC) is a PC comparison only. The first H.264 trial also
+starts a fresh decoder at each later independent keyframe. With a keyframe every 120 frames,
+losing a reference frame just after a keyframe can mean waiting nearly two seconds at 60 fps.
+The current sender relies on periodic keyframes.
+
+The tests simulate an absent encoder, a receiver disconnect and a stalled reader. Each case
+checks socket cleanup and a fresh session. With a C compiler (`cc`), the suite also runs the
+[receiver's portable frame handling code](../goggles-mods/dist-n3-video0/src/v0_link.h)
+through loss, decoder error and reconnection. A missing compiler skips that test.
+Headset decoding, actual display recovery, latency and restoration of the DJI screen after
+USB loss still require physical verification. These checks leave the firmware gate unchanged.
+
+### Desktop and simulator tests
+
 For a **real monitor share**, launch Liftoff or Uncrashed and run the following separately for each game.
 The portal lets you choose the monitor. Everything visible on it, including notifications, may be captured.
 

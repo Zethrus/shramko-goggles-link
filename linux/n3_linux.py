@@ -94,8 +94,11 @@ def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
     return 0
 
 
+def synthetic_input():
+    return ['-f', 'lavfi', '-i', 'testsrc2=size=%dx%d:rate=%d,format=nv12' % (*SIZE, FPS)]
+
+
 def command(portal=None, frames=FRAMES):
-    size = '%dx%d' % SIZE
     if portal:
         source = portal.input_args()
         if portal.size != SIZE:
@@ -104,8 +107,7 @@ def command(portal=None, frames=FRAMES):
                        f'pad={target}:(ow-iw)/2:(oh-ih)/2']
     else:
         # FFmpeg treats a zero burst as its default half-second head start.
-        source = ['-re', '-readrate_initial_burst', '0.001', '-f', 'lavfi', '-i',
-                  'testsrc2=size=%s:rate=%d,format=nv12' % (size, FPS)]
+        source = ['-re', '-readrate_initial_burst', '0.001', *synthetic_input()]
     return ['timeout', '-k', '2', str(max(20, frames // FPS + 15)), 'ffmpeg', '-v', 'error', '-nostdin', *source,
             *video.nvenc_output(), '-frames:v', str(frames), '-fps_mode', 'passthrough',
             '-an', '-flush_packets', '1', '-f', 'h264', 'pipe:1']
@@ -118,7 +120,7 @@ def receive(stream, frames=FRAMES, arrivals=None):
         if len(header) != 4:
             raise ValueError('Expected %d frames, received %d' % (frames, i))
         length, = struct.unpack('<I', header)
-        if not 0 < length <= video.MAX_PENDING_BUF_BYTES:
+        if not 0 < length <= video.MAX_AU_BYTES:
             raise ValueError('Invalid N3 frame length')
         frame = stream.read(length)
         if len(frame) != length or not frame.startswith(video.AUD):
@@ -133,16 +135,54 @@ def receive(stream, frames=FRAMES, arrivals=None):
     return data
 
 
-def decode(data, frames=FRAMES):
-    result = subprocess.run(['ffprobe', '-v', 'error', '-f', 'h264', '-count_frames', '-show_entries',
+def decode(data, frames=FRAMES, codec='h264'):
+    result = subprocess.run(['ffprobe', '-v', 'error', '-f', codec, '-count_frames', '-show_entries',
                              'stream=codec_name,width,height,has_b_frames,nb_read_frames', '-of', 'json', 'pipe:0'],
                             input=data, capture_output=True, timeout=20, check=True)
     if result.stderr:
         raise ValueError(result.stderr.decode(errors='replace')[:300])
     streams = json.loads(result.stdout).get('streams')
-    if streams != [dict(codec_name='h264', width=SIZE[0], height=SIZE[1], has_b_frames=0,
+    if streams != [dict(codec_name=codec, width=SIZE[0], height=SIZE[1], has_b_frames=0,
                         nb_read_frames=str(frames))]:
         raise ValueError('Unexpected decoded video: %s' % streams)
+
+
+def check_h264_restart(data):
+    units = video.split_aus(bytearray(data), flush=True)
+    if len(units) != FRAMES or sum(map(len, units)) != len(data):
+        raise ValueError('Unexpected H.264 frame boundaries')
+    for unit in units:
+        video.frame_au(unit)
+    keys = [i for i, unit in enumerate(units) if video.analyze_au(unit)[1]]
+    if len(keys) < 2 or keys[0] != 0:
+        raise ValueError('Missing initial or subsequent H.264 keyframe')
+    for index in keys[1:]:
+        decode(b''.join(units[index:]), FRAMES - index)
+    print(f'H.264 restart OK at zero-based frames {keys[1:]}. Largest frame {max(map(len, units))} bytes.')
+
+
+def compare_codecs():
+    """Run unpaced NVENC trials in memory, independent of N3 framing and transport."""
+    print(f'PC only, {FRAMES} generated frames per trial at 1080p{FPS}, target {video.DEFAULT_BITRATE}.')
+    results = {'h264': [], 'hevc': []}
+    for trial in range(3):
+        for codec in (reversed(results) if trial % 2 else results):
+            options = video.nvenc_output()
+            options[options.index('-c:v') + 1] = codec + '_nvenc'
+            cmd = ['ffmpeg', '-v', 'error', '-nostdin', *synthetic_input(), *options,
+                   '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
+            start = time.monotonic()
+            data = subprocess.run(cmd, stdout=subprocess.PIPE, check=True, timeout=30).stdout
+            elapsed = time.monotonic() - start
+            decode(data, FRAMES, codec)
+            rate = FRAMES / elapsed
+            results[codec].append(rate)
+            mbit = len(data) * 8 * FPS / FRAMES / 1e6
+            print(f'{codec} trial {trial + 1}  {rate:.1f} fps  {mbit:.2f} Mbit/s  decode OK')
+            if trial == 0 and codec == 'h264':
+                check_h264_restart(data)
+    for codec, rates in results.items():
+        print(f'{codec} median throughput including startup and pattern generation  {statistics.median(rates):.1f} fps')
 
 
 def report_timing(arrivals, size):
@@ -221,6 +261,7 @@ def main(argv=None):
                       help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
+    mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
     args = parser.parse_args(argv)
@@ -228,6 +269,9 @@ def main(argv=None):
         parser.error('--benchmark needs --desktop or --selftest')
     frames = FPS * 30 if args.benchmark else FRAMES
     try:
+        if args.compare_codecs:
+            compare_codecs()
+            return 0
         if args.hardware:
             return hardware()
         if args.network_test:

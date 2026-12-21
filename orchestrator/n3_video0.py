@@ -93,6 +93,7 @@ def receiver_binary():
 # units, each prefixed with a 32-bit little-endian length. GPL-3.0-or-later.
 
 AUD = b"\x00\x00\x00\x01\x09"
+MAX_AU_BYTES = 1024 * 1024  # n3_video0_rx.c rejects larger access units before decoding.
 MAX_PENDING_BUF_BYTES = 4 * 1024 * 1024
 
 
@@ -150,6 +151,8 @@ def split_aus(buf, flush=False):
 
 def frame_au(au):
     """One access unit on the wire: [u32 LE length][Annex-B AU]. OpenN3Display."""
+    if not 0 < len(au) <= MAX_AU_BYTES:
+        raise ValueError('Invalid N3 frame length %d (expected 1 to %d bytes)' % (len(au), MAX_AU_BYTES))
     return struct.pack("<I", len(au)) + au
 
 
@@ -382,6 +385,7 @@ def send_video(cmd, sock, log=say, stop=None, stdin=None):
                     proc.wait(3)
                 except subprocess.TimeoutExpired:
                     proc.kill()
+                    proc.wait()
             try:
                 proc.stdout.close()
             except OSError:
@@ -438,7 +442,7 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
             frames = stream(ffmpeg, encoder=encoder, host=RX_HOST, width=width, height=height, log=log,
                             connector=connector, _stop=_stop)
             return 0 if frames else 1
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             log('[n3] the stream stopped: %s' % exc)
             return 1
     finally:
