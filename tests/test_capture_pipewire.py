@@ -387,7 +387,8 @@ def test_missing_line_names_the_packages(family, names, how):
     assert pc.missing_line([], family, 'KDE') == ''
 
 
-@pytest.mark.parametrize('desktop, backend', [('KDE', '-kde'), ('ubuntu:GNOME', '-gnome'), ('sway', '-wlr')])
+@pytest.mark.parametrize('desktop, backend', [('KDE', '-kde'), ('ubuntu:GNOME', '-gnome'), ('sway', '-wlr'),
+                                             ('Hyprland', '-hyprland')])
 def test_portal_backend_follows_the_desktop(desktop, backend):
     assert pc.portal_backend(desktop).startswith('xdg-desktop-portal' + backend)
 

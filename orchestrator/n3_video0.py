@@ -153,6 +153,12 @@ def frame_au(au):
     return struct.pack("<I", len(au)) + au
 
 
+def nvenc_output(bitrate=DEFAULT_BITRATE, bufsize=DEFAULT_BUFSIZE, gop=DEFAULT_GOP):
+    return ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-zerolatency", "1",
+            "-delay", "0", "-bf", "0", "-rc", "cbr", "-b:v", bitrate, "-maxrate", bitrate,
+            "-bufsize", bufsize, "-g", str(gop), "-aud", "1"]
+
+
 def build_ffmpeg_cmd(ffmpeg, encoder='d3d11-nvenc', width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
                      fps=DEFAULT_FPS, bitrate=DEFAULT_BITRATE, bufsize=DEFAULT_BUFSIZE,
                      gop=DEFAULT_GOP, output_idx=0):
@@ -162,9 +168,7 @@ def build_ffmpeg_cmd(ffmpeg, encoder='d3d11-nvenc', width=DEFAULT_WIDTH, height=
     common_in = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
                  "-fflags", "+nobuffer+flush_packets", "-flags", "low_delay",
                  "-max_delay", "0"]
-    nvenc_args = ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-zerolatency", "1",
-                  "-delay", "0", "-bf", "0", "-rc", "cbr", "-b:v", bitrate, "-maxrate", bitrate,
-                  "-bufsize", bufsize, "-g", str(gop), "-aud", "1"]
+    nvenc_args = nvenc_output(bitrate, bufsize, gop)
     qsv_args = ["-c:v", "h264_qsv", "-preset", "veryfast", "-async_depth", "1", "-bf", "0",
                 "-low_delay_brc", "1", "-look_ahead", "0", "-profile:v", "high", "-refs", "1",
                 "-forced_idr", "1", "-idr_interval", "0", "-b:v", bitrate, "-maxrate", bitrate,
@@ -327,22 +331,30 @@ def stream(ffmpeg, encoder='d3d11-nvenc', host=RX_HOST, port=VIDEO_PORT,
     Opens the socket to the goggles' RNDIS address first, then runs FFmpeg and
     forwards each access unit. Returns the frame count. `connector`/`_stop` are
     injectable for tests."""
-    import tempfile
-    import threading
-    stop = _stop or threading.Event()
     cmd = build_ffmpeg_cmd(ffmpeg, encoder, width, height, fps, bitrate, bufsize, gop)
     open_it = connector or (lambda a: socket.create_connection(a, timeout=6))
     log('[n3] PC screen -> %s:%d  %dx%d@%dfps  %s (OpenN3Display path)' %
         (host, port, width, height, fps, bitrate))
-    sock = open_it((host, port))
+    return send_video(cmd, open_it((host, port)), log, _stop)
+
+
+def send_video(cmd, sock, log=say, stop=None, stdin=None):
+    """Forward FFmpeg output to a connected receiver and close the socket on exit."""
+    import tempfile
+    import threading
+    stop = stop or threading.Event()
     try:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     except OSError:
         pass
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     with tempfile.TemporaryFile(mode='w+b') as err:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err,
-                                bufsize=0, creationflags=flags)
+        try:
+            proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=err,
+                                    bufsize=0, creationflags=flags)
+        except OSError:
+            sock.close()
+            raise
         buf = bytearray()
         frames = 0
         fd = proc.stdout.fileno()

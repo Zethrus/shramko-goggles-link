@@ -11,6 +11,49 @@ bash linux/setup.sh                                   # ffmpeg, adb, libusb, the
 
 Only Goggles 3 are supported by this launcher. Integra and Goggles 2 go through the Windows program. The N3 is not supported.
 
+## N3 local video test on Omarchy (Arch Linux, NVIDIA)
+
+Run these from the repository root. The N3 test uses the PC only. It never opens USB, calls ADB, or
+connects to a remote host. Firmware 01.00.0600 remains unverified and blocked for live video.
+Skip the Goggles 3 setup script and udev rule for this test.
+
+Use the system Python for the PipeWire helper. On Omarchy the desktop portal should be
+`xdg-desktop-portal-hyprland`. The test uses FFmpeg with NVENC, FFprobe, GNU timeout and an NVIDIA driver.
+The following Arch packages cover the video tools and portal dependencies if missing.
+
+```bash
+sudo pacman -S --needed ffmpeg coreutils python python-gobject gstreamer gst-plugins-base gst-plugin-pipewire xdg-desktop-portal xdg-desktop-portal-hyprland
+```
+
+```bash
+python linux/n3_linux.py --check
+python linux/n3_linux.py --selftest
+```
+
+The check queries the portal and encodes one generated frame. The self-test sends 360 synthetic
+frames at a target of 1080p60 and 12 Mbit/s through the N3 sender to a localhost TCP receiver.
+It checks frame boundaries, the first keyframe and the decoded H.264 frame count, dimensions and
+absence of B-frames. The reported rate includes encoder startup. It does not measure headset latency.
+
+For a **real monitor share**, launch Liftoff or Uncrashed and run the following separately for each game.
+The portal lets you choose the monitor. Everything visible on it, including notifications, may be captured.
+
+```bash
+python linux/n3_linux.py --desktop
+```
+
+The test ends after 360 output frames, normally about six seconds. It keeps video in memory and discards
+its temporary portal token. Check the game at 1920×1080 first. Compare fullscreen and windowed runs.
+A passing count can include repeated images when a game runs below 60 fps.
+
+For development, use an isolated environment with the project's pinned Python libraries.
+
+```bash
+uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python pyusb==1.3.1 pyzmq==26.4.0 pytest ruff
+.venv/bin/python -m pytest -q tests/test_linux*.py tests/test_capture_pipewire.py tests/test_n3*.py
+```
+
 ## X11 or Wayland
 
 `echo $XDG_SESSION_TYPE` tells which session you are in.

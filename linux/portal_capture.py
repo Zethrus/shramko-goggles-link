@@ -401,6 +401,8 @@ def distro_family(os_release_text):
 def portal_backend(desktop):
     """The portal backend package for XDG_CURRENT_DESKTOP."""
     d = (desktop or '').upper()
+    if 'HYPRLAND' in d:
+        return 'xdg-desktop-portal-hyprland'
     if 'KDE' in d:
         return 'xdg-desktop-portal-kde'
     if 'GNOME' in d or 'UNITY' in d:
