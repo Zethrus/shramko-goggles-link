@@ -13,6 +13,8 @@ import struct
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "orchestrator"))
@@ -228,6 +230,23 @@ def test_a_stop_while_stopping_the_dji_screen_still_restores_it():
     assert "setprop dji.glasses_service 1" in out             # ... yet the restore guard brought it back
 
 
+@pytest.mark.parametrize("state", ["stopped", "not running", None])
+def test_frames_sent_cannot_mask_unconfirmed_restore(monkeypatch, state):
+    monkeypatch.setattr(n3_video0, "stream", lambda *a, **k: 360)
+    rec = _Recorder(verify_sha=_real_receiver_sha(), dji=state)
+    messages = []
+
+    def shot(cmd):
+        if state is None and "setprop dji.glasses_service 1" in cmd:
+            raise OSError("connection reset")
+        return rec(cmd)
+
+    code = n3_video0.run(log=messages.append, one_shot=shot, ffmpeg="ffmpeg", connector=lambda a: None)
+    assert "n3_video0_rx --port" in rec.joined()
+    assert code == 1
+    assert any("off and on" in m for m in messages)
+
+
 def test_a_restore_failure_is_a_plain_line_not_a_traceback(monkeypatch):
     # If the command channel is gone when the stop runs (cable pulled), restore_stock_ui's one_shot raises
     # OSError out of the finally; run must turn that into one plain log line, not let a traceback escape.
@@ -337,6 +356,22 @@ def test_n3_stream_mode_hands_its_timeout_to_the_emergency_stop(monkeypatch):
     seen['request_stop'](None, timeout=2.5)
     assert seen['sent_timeout'] == 2.5
 
+
+
+@pytest.mark.parametrize("video, cleanup", [(0, 1), (0, OSError("disconnected")), (1, 0)])
+def test_n3_stream_mode_requires_video_and_cleanup_success(monkeypatch, video, cleanup):
+    from unittest.mock import Mock
+
+    import deadman
+    import n3_adb
+    import shramko_goggles_link as launcher
+
+    monkeypatch.setattr(deadman, 'install', lambda *_a, **_kw: None)
+    monkeypatch.setattr(n3_adb, 'run', lambda **_kw: 0)
+    monkeypatch.setattr(launcher, 'n3_analog_kept', lambda _shot: [])
+    monkeypatch.setattr(n3_video0, 'run', lambda **_kw: video)
+    monkeypatch.setattr(n3_adb, 'stop_and_revert', Mock(side_effect=[cleanup]))
+    assert launcher.n3_stream_mode(['--experimental-n3-stream', '--n3-firmware=01.00.0900']) == 1
 
 
 def test_n3_stream_mode_does_not_hide_the_original_error_when_cleanup_fails(monkeypatch):

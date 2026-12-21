@@ -3992,7 +3992,7 @@ def n3_stream_mode(argv):
                     request_stop=lambda _adb, timeout: n3_video0.emergency_stop(log=say, timeout=timeout),
                     keep_alive=lambda _adb: None)
     try:
-        return n3_video0.run(log=say, encoder=encoder or 'd3d11-nvenc')
+        code = n3_video0.run(log=say, encoder=encoder or 'd3d11-nvenc')
     finally:
         # Lead decision 1 (review 39): Stop, a dropped PC link and a window close must ALSO close the
         # root command channel the stream path opened, exactly as --stop does, so nothing of ours is
@@ -4000,10 +4000,12 @@ def n3_stream_mode(argv):
         # belt-and-braces, restores the screen and removes our folder again.
         session['streaming'] = False
         try:
-            n3_adb.stop_and_revert(log=say)
+            cleanup_code = n3_adb.stop_and_revert(log=say)
         except OSError as exc:
+            cleanup_code = 1
             say('[n3] could not close the command channel on stop (%s); '
                 'switch the goggles off and on to be sure.' % type(exc).__name__)
+    return code or cleanup_code
 
 
 def n3_analog_arg(argv, flag=None):

@@ -318,10 +318,10 @@ def restore_stock_ui(one_shot, log=say):
     one_shot('pkill -9 -f %s 2>/dev/null; setprop dji.glasses_service 1; '
              'rm -rf %s' % (DEVICE_RX, DEVICE_SCRATCH))
     st = one_shot('sleep 1; getprop init.svc.dji_glasses').strip()
-    if 'running' in st:
-        log('[n3] the DJI screen is back')
+    if st == 'running':
+        log('[n3] the DJI screen service is running')
         return True
-    log('[n3] the DJI screen did not come back on its own: switch the goggles off and on.')
+    log('[n3] could not confirm the DJI screen service restarted. Switch the goggles off and on.')
     return False
 
 
@@ -441,7 +441,6 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
         try:
             frames = stream(ffmpeg, encoder=encoder, host=RX_HOST, width=width, height=height, log=log,
                             connector=connector, _stop=_stop)
-            return 0 if frames else 1
         except (OSError, ValueError) as exc:
             log('[n3] the stream stopped: %s' % exc)
             return 1
@@ -450,10 +449,12 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
         # PC link is already gone the command cannot land; the receiver self-restores and a power-cycle
         # is stock, so tell the user that plainly.
         try:
-            restore_stock_ui(shot, log=log)
+            restored = restore_stock_ui(shot, log=log)
         except OSError as exc:
+            restored = False
             log('[n3] could not reach the goggles to restore the DJI screen (%s). '
                 'Switch the goggles off and on to be sure.' % type(exc).__name__)
+    return 0 if frames and restored else 1
 
 
 def emergency_stop(log=say, connector=None, timeout=2.5):
