@@ -533,9 +533,9 @@ def test_sender_hears_why_the_stream_ended(code, fatal):
 
 
 @POSIX_ONLY
-def test_sender_gives_up_on_an_unanswered_dialog():
+def test_sender_times_out_waiting_for_first_frame():
     cap = _portal('import time; time.sleep(30)', wait_s=0.3)
-    with pytest.raises(cp.PortalError, match='no answer within 0 s') as e:
+    with pytest.raises(cp.PortalError, match='no screen capture frame arrived within 0[.]3 s') as e:
         cap.start()
     assert e.value.fatal and cap.proc.returncode is not None
 

@@ -42,7 +42,9 @@ The portal lets you choose the monitor. Everything visible on it, including noti
 python linux/n3_linux.py --desktop
 ```
 
-The test ends after 360 output frames, normally about six seconds. It keeps video in memory and discards
+The test waits up to 65 seconds for the first frame, including monitor selection. It reports the input
+resolution and startup time separately from the 360-frame transfer, normally about six seconds.
+Decoding is checked after the transfer. The test keeps video in memory and discards
 its temporary portal token. Check the game at 1920×1080 first. Compare fullscreen and windowed runs.
 A passing count can include repeated images when a game runs below 60 fps.
 

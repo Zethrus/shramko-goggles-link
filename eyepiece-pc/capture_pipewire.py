@@ -144,8 +144,7 @@ class PortalCapture:
                     return None, 'timeout'
                 if not sel.select(min(left, 2.0)):
                     if not told and self.log:
-                        self.log('Waiting for the screen-share dialog of your desktop: pick the screen to send '
-                                 '(asked once; the choice is kept for the next runs).')
+                        self.log('Waiting for the first frame. If the share dialog is open, choose a screen.')
                         told = True
                     continue
                 b = os.read(fd, 1)
@@ -171,8 +170,7 @@ class PortalCapture:
         if size is None:
             if why == 'timeout':
                 self.stop()
-                raise PortalError('the screen-share dialog got no answer within %d s: start again and pick a '
-                                  'screen' % self.wait_s)
+                raise PortalError('no screen capture frame arrived within %g s. Retry screen sharing.' % self.wait_s)
             code = self.wait(3.0)
             self.stop()
             text = self.reason() or ('the screen capture helper stopped (exit %s)' % code if why == 'eof'

@@ -113,10 +113,13 @@ def main(argv=None):
             return 0
         if args.desktop:
             with tempfile.TemporaryDirectory() as folder:
-                portal = capture.PortalCapture(FPS, Path(folder) / 'token')
+                portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
                 try:
                     print('Choose a monitor to share for the local test.', flush=True)
-                    portal.start()
+                    started = time.monotonic()
+                    width, height = portal.start()
+                    print('First frame at %dx%d after %.2f s including monitor selection' %
+                          (width, height, time.monotonic() - started), flush=True)
                     data = loopback(portal)
                 finally:
                     portal.stop()

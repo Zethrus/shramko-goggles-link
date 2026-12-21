@@ -40,11 +40,24 @@ def test_cancel_stops_helper(monkeypatch):
     def cancel():
         raise n3.capture.PortalError('cancelled')
 
-    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a: portal)
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
     monkeypatch.setattr(portal, 'start', cancel)
     monkeypatch.setattr(portal, 'stop', lambda: stopped.append(True))
     assert n3.main(['--desktop']) == 1
     assert stopped == [True]
+
+
+def test_desktop_reports_input_size_and_stops_before_decode(monkeypatch, capsys):
+    portal = n3.capture.PortalCapture(60, 'unused')
+    events = []
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
+    monkeypatch.setattr(portal, 'start', lambda: (2560, 1440))
+    monkeypatch.setattr(portal, 'stop', lambda: events.append('stop'))
+    monkeypatch.setattr(n3, 'loopback', lambda source: events.append(source))
+    monkeypatch.setattr(n3, 'decode', lambda data: events.append('decode'))
+    assert n3.main(['--desktop']) == 0
+    assert '2560x1440' in capsys.readouterr().out
+    assert events == [portal, 'stop', 'decode']
 
 
 def test_receiver_checks_framing_and_first_keyframe(monkeypatch):
