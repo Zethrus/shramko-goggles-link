@@ -1,5 +1,6 @@
-"""Offline codec and link checks. No screen capture, GPU, ADB or headset required."""
+"""Offline codec and link checks. Only the opt-in synthetic NVENC test needs a GPU."""
 import io
+import os
 import shutil
 import socket
 import struct
@@ -100,3 +101,33 @@ def test_receiver_loss_and_reconnect(tmp_path):
     subprocess.run([cc, '-std=c11', '-Wall', '-I', source, n3.ROOT / 'tests/n3_receiver_gate.c',
                     '-o', exe], check=True, timeout=20)
     subprocess.run([exe], check=True, timeout=5)
+
+
+@pytest.mark.skipif(sys.platform != 'linux' or not shutil.which('cc'), reason='requires Linux and cc')
+@pytest.mark.parametrize('nvenc', [False, True], ids=['keyframe', 'nvenc'])
+def test_bundled_receiver_input(tmp_path, nvenc):
+    if nvenc and os.getenv('N3_TEST_NVENC') != '1':
+        pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
+    source = n3.ROOT / 'goggles-mods/dist-n3-video0/src'
+    exe = tmp_path / 'receiver-input'
+    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests/n3_receiver_input.c',
+                    '-pthread', '-ldl', '-o', exe], check=True, timeout=30)
+    if nvenc:
+        cmd = n3.command()
+    else:
+        key = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
+        delta = key.replace(b'\x65', b'\x41')
+        cmd = [sys.executable, '-c', f'import sys; sys.stdout.buffer.write({delta + key + delta!r})']
+
+    sender, receiver = socket.socketpair()
+    with ThreadPoolExecutor(1) as pool, sender, receiver:
+        sender.settimeout(8)
+        reader = pool.submit(subprocess.run, [exe], stdin=receiver, stdout=subprocess.PIPE, check=True, timeout=30)
+        assert sender.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
+        assert n3.video.send_video(cmd, sender) == (n3.FRAMES if nvenc else 3)
+        data = reader.result().stdout
+    if nvenc:
+        n3.decode(data)
+        n3.check_h264_restart(data)
+    else:
+        assert data == key + delta  # The receiver discards the leading delta before the first IDR.

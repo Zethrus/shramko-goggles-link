@@ -60,6 +60,7 @@ It does not read the installed firmware version.
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Liftoff and Uncrashed each delivered 1,800 decodable 1080p H.264 frames to localhost in about 30 seconds. | Headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
+| [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
 `0600` as partial because a PC driver issue interrupted an earlier test. The
@@ -67,6 +68,20 @@ Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware
 and `0900` have picture reports accepted by that experimental path. Separately, the
 [Linux N3 tool](n3_linux.py) sends video only to a local test receiver on **every** firmware.
 Changing firmware alone would not enable Linux streaming.
+
+### Which receiver would be needed?
+
+[DJI's N3 FAQ](https://www.dji.com/goggles-n3/faq) rules out direct HDMI input and
+describes USB-C live sharing from the goggles to a phone. It gives no procedure for
+feeding a PC simulator into the goggles over USB.
+
+This project bundles [OpenN3Display v0.4.2's receiver](../goggles-mods/dist-n3-video0/README.md).
+That program has to be running on the goggles before the sender can
+deliver frames. An ICMP reply gives no information about whether that program is running.
+The [pinned upstream release](https://github.com/nitinbngowda/OpenN3Display/tree/38f6c0dcd09d975707f760bfec55e35827adbafa)
+documents Windows and N3 firmware `01.00.0900`. Its [receiver source](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c)
+selects H.264 and relies on DJI's decoder and display libraries. The PC test stops at
+that boundary. Switching the PC encoder to H.265 would also require a compatible receiver.
 
 ### How to interpret the community reports
 
@@ -78,6 +93,13 @@ Changing firmware alone would not enable Linux streaming.
   files. The [Bazzite report](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
   tested setup and teardown on `0900` without a running video receiver. Neither established
   a live picture on this combination of hardware, firmware and software.
+- The [0400 picture report](https://github.com/AndriiShramko/shramko-goggles-link/issues/293)
+  covers a Windows test build. The four open PRs returned by an N3 search on 2026-12-21
+  ([#316](https://github.com/AndriiShramko/shramko-goggles-link/pull/316),
+  [#371](https://github.com/AndriiShramko/shramko-goggles-link/pull/371),
+  [#427](https://github.com/AndriiShramko/shramko-goggles-link/pull/427) and
+  [#429](https://github.com/AndriiShramko/shramko-goggles-link/pull/429)) covered translations,
+  Goggles 3 color adjustment and documentation. None reported a picture on `0600`.
 
 ### What would justify revisiting support?
 
@@ -229,6 +251,26 @@ checks socket cleanup and a fresh session. With a C compiler (`cc`), the suite a
 through loss, decoder error and reconnection. A missing compiler skips that test.
 Headset decoding, actual display recovery, latency and restoration of the DJI screen after
 USB loss still require physical verification. These checks leave the firmware gate unchanged.
+
+### Test the bundled receiver's frame reader
+
+On Linux with `cc`, run the following from the checkout. The second case uses NVENC,
+FFmpeg and FFprobe. Omit `N3_TEST_NVENC=1` to run only the small synthetic keyframe case.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k bundled_receiver_input
+```
+
+The [test program](../tests/n3_receiver_input.c) compiles the checked-in C reader for
+the PC. It runs `serve_client` over a local socket pair, checks the receiver's greeting
+and captures the bytes submitted for decoding. It skips device startup and uses no USB,
+network interface or screen capture. The short case verifies that the receiver discards
+a dependent frame before the first keyframe.
+
+On the Omarchy RTX 3060, the reader submitted 360 of 360 generated 1080p frames with
+zero drops. FFprobe decoded all 360 on the PC and could start again at frames 120 and
+240 (counting from zero). The receiver's own decoded and displayed counts stay at zero
+because the test replaces the hardware decoder.
 
 ### Desktop and simulator tests
 
