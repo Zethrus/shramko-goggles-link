@@ -264,6 +264,10 @@ def test_n3_video_inventories():
     assert sum(old[p][0] == new[p][0] for p in modules) == 52
     for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so'):
         assert old[path] == new[path]
+    for path in ('etc/init/init.e3t.rc', 'bin/product_config.sh', 'etc/init/dji_glasses.rc'):
+        assert old[path] == new[path]
+    for path in ('bin/start_dji_system.sh', 'bin/dji_glasses'):
+        assert old[path][1] != new[path][1]
     for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
                                 ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),
                                 ('etc/display_frame_rate_map.json', 2158, 5122)]:

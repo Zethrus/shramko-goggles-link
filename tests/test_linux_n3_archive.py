@@ -140,6 +140,30 @@ def _check_display_headers(extract):
     assert 'enum dji_pixel_fmt pixel_format; void *user_ctx; unsigned long long ion_handle;' in headers[frame]
 
 
+def _check_display_boot(extract):
+    """Trace the 0600 normal boot request without running init or the scripts."""
+    init = extract('init.e3t.rc', 'etc/init').read_text(encoding='utf-8')
+    assert ('service start_dji_system /system/bin/start_dji_system.sh\n'
+            '    class main\n    oneshot\n\n') in init
+    boot = extract('start_dji_system.sh', 'bin').read_text(encoding='utf-8').splitlines()
+    dispatch = boot.index('    product_$1_config')
+    assert boot.index('source product_config.sh') < dispatch < boot.index('boot_config service')
+
+    product = extract('product_config.sh', 'bin').read_text(encoding='utf-8')
+    assert 'bootmode=`cat /sys/devices/platform/soc/soc:bootmode/bootmode`' in product
+    service = product.split('\nproduct_service_config()\n', 1)[1].split('\n}', 1)[0]
+    branch = service.split("if [ $bootmode == '1' ]; then", 1)[1].split('\n    fi', 1)[0]
+    charger, normal = branch.split('\n    else\n')
+    assert 'dji.glasses_service' not in charger
+    assert product.count('dji.glasses_service') == normal.count('setprop dji.glasses_service 1\n') == 1
+
+    ui = extract('dji_glasses.rc', 'etc/init').read_text(encoding='utf-8')
+    assert ' '.join(ui.split()) == (
+        'service dji_glasses /system/bin/dji_glasses -g -f disabled user root '
+        'on property:dji.glasses_service=1 start dji_glasses '
+        'on property:dji.glasses_service=0 stop dji_glasses')
+
+
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
@@ -159,6 +183,7 @@ def test_n3_archive():
         if version == '0600':
             check_runtime_exports(extract)
             _check_display_headers(extract)
+            _check_display_boot(extract)
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):

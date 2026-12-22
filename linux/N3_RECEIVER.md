@@ -791,14 +791,47 @@ fails during startup, display recovery is unconfirmed. A successful reconnect te
 after startup cannot settle this case. The [startup simulations](#display-recovery-during-startup)
 also cover the built-in hardware check and a failed recovery helper.
 
+### Can a power cycle restore the 0600 screen?
+
+**A normal boot requests the DJI screen again.** The [0600 cache check](#verified-0600-assistant-cache)
+reads four files from the verified system image without running them.
+
+| File under `/system` | What happens on 0600 |
+|---|---|
+| `etc/init/init.e3t.rc` lines 36–44 | Init declares `start_dji_system` as a one-shot service in class `main`. The separate `watchdogd` entry has no display health check here. |
+| `bin/start_dji_system.sh` lines 8–27 | The startup script loads the product configuration and dispatches the service stage to `product_service_config`. |
+| `bin/product_config.sh` lines 5–7 and 147–153 | Charger mode (1) skips the screen request. Normal boot (0) sets `dji.glasses_service` to 1. |
+| `etc/init/dji_glasses.rc` lines 1–9 | The screen service is disabled by default. The property explicitly starts it at 1 and stops it at 0. |
+
+The [host](../orchestrator/n3_video0.py#L264-L275) requests an explicit stop.
+Under [Android 9 init semantics](https://github.com/aosp-mirror/platform_system_core/blob/android-9.0.0_r1/init/service.cpp#L998-L1046)
+that suppresses automatic restart. The screen property is outside Android's
+[`persist.` namespace](https://github.com/aosp-mirror/platform_system_core/blob/android-9.0.0_r1/init/property_service.cpp#L166-L171).
+The boot script explains why a fresh start could work. It supplies no timer
+to recover the screen if the PC disappears during startup. The encrypted boot
+image leaves DJI's initial class startup unverified.
+
+In [issue 7](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7393582627),
+[plisek98 reported recovery after reboot](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412006100)
+on 0600 using `n3h264live`. The report leaves the power sequence and
+[file cleanup](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412233332)
+unclear. [OpenN3Display issue 41](https://github.com/nitinbngowda/OpenN3Display/issues/41)
+reports UI return after PC capture failed with `n3_video0_rx` on 0900, without a reboot.
+
+For a future controlled test, record separately whether the screen and buttons
+recover while powered, whether a full power-off and normal startup restores
+them with USB disconnected, and whether any settings or files remain changed.
+A stock boot alone cannot verify recovery after interrupted playback.
+
 ### Display recovery during startup
 
 The [0600 UI trace](../docs/research/n3/N3_UI_IPC.md#the-resolved-playback-chain)
 links normal boot to the DJI display service. Five [archived file records](../docs/research/n3/n3-ui-ipc-evidence.json#L137-L203)
 match the 0600 inventory by path, size and SHA-256. Comparing the
 [0600 and 0900 inventories](https://gist.github.com/LAP87/6ecf885774d443a606fb3ea6c30c56f7/31f5d8ec59fd41d06b266d9a6128910bf60ea674)
-shows identical hashes for `bin/product_config.sh` and `etc/init/dji_glasses.rc`.
-The application `bin/dji_glasses` and libraries `lib64/libapp_util.so` and
+shows identical hashes for `etc/init/init.e3t.rc`, `bin/product_config.sh` and
+`etc/init/dji_glasses.rc`. The [boot script](#can-a-power-cycle-restore-the-0600-screen)
+`bin/start_dji_system.sh`, application `bin/dji_glasses` and libraries `lib64/libapp_util.so` and
 `lib64/libew_gls.so` differ. Normal boot evidence cannot confirm a working
 display after control passes back from the receiver.
 
