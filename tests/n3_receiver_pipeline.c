@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include <assert.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <stdlib.h>
 
 static int step, fail_at;
@@ -18,6 +19,19 @@ static int fail(void) { return ++step == fail_at; }
 
 _Static_assert(sizeof(duss_vdec_open_cfg_t) == 80 && sizeof(duss_vdec_start_cfg_t) == 48,
                "expected the 64-bit decoder configuration");
+_Static_assert(sizeof(duss_hal_dev_desc_t) == 32 && sizeof(duss_vdec_pool_t) == 24 &&
+               sizeof(duss_disp_blend_t) == 24, "unexpected device, pool or blend layout");
+// The simulated library shares these declarations with the receiver, so field swaps can pass both sides.
+_Static_assert(offsetof(duss_hal_dev_desc_t, attach) == 8 && offsetof(duss_hal_dev_desc_t, detach) == 16,
+               "unexpected device callbacks");
+_Static_assert(offsetof(duss_vdec_open_cfg_t, strm_empty_cb) == 8 &&
+               offsetof(duss_vdec_open_cfg_t, frame_full_cb) == 24 &&
+               offsetof(duss_vdec_open_cfg_t, user) == 40, "unexpected decoder callbacks");
+_Static_assert(offsetof(duss_vdec_start_cfg_t, pool) == 16 && offsetof(duss_vdec_start_cfg_t, no_reorder) == 40 &&
+               offsetof(duss_vdec_pool_t, frames) == 0 && offsetof(duss_vdec_pool_t, strms) == 8,
+               "unexpected decoder buffer layout");
+_Static_assert(offsetof(duss_disp_blend_t, hoffset) == 16 && offsetof(duss_disp_blend_t, voffset) == 20,
+               "unexpected display offsets");
 _Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor sizes");
 
 static rx_ctx_t *ctx;

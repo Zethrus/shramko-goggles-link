@@ -60,6 +60,21 @@ establishes a stock USB input for a live PC simulator. A [community comparison](
 reported different hashes for the UI and two other decoder components. It did not compare
 the two DJI libraries above, so those differences cannot establish a change in their interfaces.
 
+### What matching sizes tell us
+
+Three 0600 player libraries [list `libduml_hal.so` as a dependency](../docs/research/n3/n3-0600-decoding-player-evidence.json).
+Comparing their full SHA-256 values with the [0900 inventory and section hashes](../docs/research/n3/n3-stock-followup-evidence.json)
+shows why the two matching sizes in the hardware notes are insufficient.
+
+| Player library | Bytes on 0600 / 0900 | Whole file | Executable section (`.text`) |
+|---|---:|---|---|
+| `libDjiMediaPlayerServer.so` | 110,064 / 110,064 | Different | Identical |
+| `libOmxFFNetDemuxer.so` | 119,112 / 119,112 | Different | Different despite both sections being 69,280 bytes |
+| `libOmxPlayer.so` | 605,432 / 605,200 | Different | Different |
+
+These comparisons concern programs that use the HAL. They leave the contents of
+`libduml_hal.so` and `libduml_vcodec.so` on 0900 unresolved.
+
 ## What the receiver actually checks
 
 The [receiver source](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c) loads the DJI
@@ -94,6 +109,21 @@ before driver overhead. These are requirements calculated from the pinned source
 The [PC frame-reader test](README.md#test-the-bundled-receivers-frame-reader) replaces
 the decoder and skips memory and display initialization.
 
+### Would updating the receiver help on 0600?
+
+The [v0.6.3 snapshot](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/CHANGELOG.md)
+keeps the [same five structure declarations](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/video0-rx/n3_video0_rx.c#L40-L90)
+and [library loader](https://github.com/nitinbngowda/OpenN3Display/blob/9d6d3bab559fba1118f607877ee56fcafb686256/device/video0-rx/n3_video0_rx.c#L498-L670)
+as our pinned v0.4.2 source. The only change found in `init_pipeline` concerns
+logging the buffer size. Upgrading would leave the same decoder and display requirements.
+
+**Startup failure is a separate recovery case.** The [bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1341-L1358)
+exits with code 2 on a loader failure or 3 on a pipeline failure, before it can
+request automatic display restoration. The [host](../orchestrator/n3_video0.py#L433-L457)
+attempts restoration even if the receiver never listens. If the host link also
+fails during startup, display recovery is unconfirmed. A successful reconnect test
+after startup cannot settle this case.
+
 ## Offline startup and recovery checks
 
 On 64-bit Linux with a C compiler, run both checks from the checkout without connecting the N3.
@@ -113,8 +143,14 @@ with a simulated library loader, clock inputs and display callbacks. It checks t
   duplicate callback and a rejected display submission, all six test buffers reach the
   return queue exactly once.
 
-The [decoder initialization test](../tests/n3_receiver_pipeline.c) runs the receiver's
-`init_pipeline` with simulated display, memory and decoder functions. It checks the H.264
+The [decoder initialization test](../tests/n3_receiver_pipeline.c) checks the sizes
+of all five structures and key field offsets on the 64-bit PC. Swapping two pointers
+can preserve the structure size and fool a simulated library compiled from the same
+declarations. In five temporary copies, each with a pair of fields swapped in a
+different structure, the old assertions compiled and the new ones failed. This verifies the
+layout expected by the receiver. The 0600 library layouts are still unknown.
+
+The test runs `init_pipeline` with simulated display, memory and decoder functions. It checks the H.264
 configuration, callbacks, NV12 layout and all eight initial output submissions. It writes
 to all 35,160,064 bytes of host buffer memory, fills the input pool and checks that the
 released slot becomes available again. The receiver's own worker returns an empty
@@ -153,8 +189,10 @@ The branch supplies provenance for the current evidence, not an independent vide
 
 ## Next decision
 
-First look for **two existing SHA-256 values from a documented 0900 build**. Compare
-them with the full 0600 values below. The original archive is unnecessary for this step.
+The [metadata request in issue 7](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7929644700)
+had no reply at the 2026-12-21 review. The next comparison needs **two existing
+SHA-256 values from a documented 0900 build**. Compare them with the full 0600
+values below. The original archive is unnecessary for this step.
 
 | Library | Archived 0600 SHA-256 |
 |---|---|
