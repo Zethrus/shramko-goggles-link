@@ -27,6 +27,8 @@ def test_no_implicit_capture_or_remote_destination(options):
     ['--menu', '--desktop'], ['--menu', '--benchmark'], ['--report', '--network-test'],
     ['--hardware', '--n3-firmware', '01.00.0600'], ['--report', '--n3-firmware', 'unknown'],
     ['--recovery-test', '--desktop'], ['--recovery-test', '--network-test'], ['--recovery-test', '--benchmark'],
+    ['--desktop-recovery', '--selftest'], ['--desktop-recovery', '--network-test'],
+    ['--desktop-recovery', '--desktop'], ['--desktop-recovery', '--benchmark'],
 ])
 def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
     with pytest.raises(SystemExit, match='2'):
@@ -45,7 +47,7 @@ def test_menu_opens_without_running_checks_and_cancels_address_change(monkeypatc
 
 
 def test_menu_dispatch_and_recovery(monkeypatch, capsys):
-    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', '10', 'q'])
+    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', '10', '11', 'q'])
     calls = []
 
     def run(options):
@@ -60,7 +62,7 @@ def test_menu_dispatch_and_recovery(monkeypatch, capsys):
     assert calls == [
         ['--report', '--n3-firmware', '01.00.0600'], ['--check'], ['--hardware'], ['--selftest'],
         ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'], ['--ping-test'],
-        ['--recovery-test'],
+        ['--recovery-test'], ['--desktop-recovery'],
     ]
     output = capsys.readouterr().out
     assert 'notifications' in output and 'Interrupted' in output and 'Check incomplete' in output
@@ -103,7 +105,8 @@ def test_portal_input():
     assert '2560x1600' in cmd and 'pad=1920:1080' in cmd[cmd.index('-vf') + 1]
 
 
-def test_cancel_stops_helper(monkeypatch):
+@pytest.mark.parametrize('mode', ['--desktop', '--desktop-recovery'])
+def test_cancel_stops_helper(monkeypatch, mode):
     portal = n3.capture.PortalCapture(60, 'unused')
     stopped = []
 
@@ -113,7 +116,7 @@ def test_cancel_stops_helper(monkeypatch):
     monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
     monkeypatch.setattr(portal, 'start', cancel)
     monkeypatch.setattr(portal, 'stop', lambda: stopped.append(True))
-    assert n3.main(['--desktop']) == 1
+    assert n3.main([mode]) == 1
     assert stopped == [True]
 
 
@@ -128,6 +131,31 @@ def test_desktop_reports_input_size_and_stops_before_decode(monkeypatch, capsys)
     assert n3.main(['--desktop']) == 0
     assert '2560x1440' in capsys.readouterr().out
     assert events == [portal, 'stop', 'decode']
+
+
+@pytest.mark.parametrize('interrupted', [False, True])
+def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, interrupted):
+    portal = n3.capture.PortalCapture(60, 'unused')
+    events = []
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
+    monkeypatch.setattr(portal, 'start', lambda: events.append('start') or (2560, 1440))
+    monkeypatch.setattr(portal, 'stop', lambda: events.append('stop'))
+    monkeypatch.setattr(n3, 'decode', lambda data, frames: events.append((data, frames)))
+
+    def send(source, frames):
+        assert source is portal and frames == 1800
+        if interrupted:
+            raise KeyboardInterrupt
+        return frames, [(b'first', 13), (b'second', frames - 13)]
+
+    monkeypatch.setattr(n3, 'recovery_stream', send)
+    if interrupted:
+        with pytest.raises(KeyboardInterrupt):
+            n3.main(['--desktop-recovery'])
+        assert events == ['start', 'stop']
+    else:
+        assert n3.main(['--desktop-recovery']) == 0
+        assert events == ['start', 'stop', (b'first', 13), (b'second', 1787)]
 
 
 def test_receiver_checks_framing_and_first_keyframe():

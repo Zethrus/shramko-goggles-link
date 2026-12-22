@@ -23,6 +23,7 @@ Options **8** and **9** can temporarily change the N3 adapter's IPv4 settings. B
 typing `TEST`. Option **8** checks the host route. Option **9** also pings the N3.
 See the [network test](#temporary-n3-network-test-on-omarchy) before using either.
 Choose **10** to [test automatic video recovery](#automatic-recovery-on-localhost) with generated frames.
+Choose **11** for [recovery during a simulator flight](#recovery-during-a-simulator-flight).
 
 To add the menu to **Super + Space**, run the following from the checkout on Omarchy.
 Adjust the version for your goggles. Repeat if the checkout moves or the firmware changes.
@@ -392,6 +393,42 @@ intervals fall below. The final frame waits for FFmpeg to close its output, so i
 separately from the in-flight statistics. GPU and encoder utilization are sampled once per second on NVIDIA GPU 0
 when `nvidia-smi` is available. These percentages include other applications.
 Use `--selftest --benchmark` for a generated pattern without sharing a monitor.
+
+### Recovery during a simulator flight
+
+Load a flight in Liftoff or Uncrashed. Choose **11** in the N3 menu or run
+
+```bash
+python linux/n3_linux.py --desktop-recovery
+```
+
+Share the monitor showing the simulator and fly for about 30 seconds. The entire
+monitor, including notifications, is captured. Video stays in memory on this PC.
+The test connects only to 127.0.0.1. It needs no goggles or network setup.
+
+- After 300 frames, the receiver asks for a new keyframe. FFmpeg restarts on
+  the same share. If a raw NV12 frame was partly transferred, the sender discards
+  its remaining bytes so the next encoder starts at a frame boundary.
+- After 900 frames, the receiver closes the TCP connection. The sender reconnects
+  and starts with another keyframe. Both recovery times include the encoder restart.
+- After 1,800 frames, capture stops and FFprobe checks both streams separately.
+  The test requires all 1,800 frames to decode. This checks recovery on the PC.
+  It cannot measure headset latency or verify firmware support.
+
+Press Ctrl+C or stop sharing to end the test. A revoked share ends the run without
+opening another picker. If the monitor resolution changes, start a new test.
+The recovery path uses Linux pipe splicing and requires a monitor width divisible
+by four for the NV12 row layout.
+
+To test without sharing a screen, the following opt-in check starts a private PipeWire
+server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
+`pw-dump`, `pw-link`, `gst-launch-1.0` and the portal helper's GStreamer dependencies.
+It substitutes the private video node for the desktop picker and exercises the same
+capture pipeline, scaling, recovery and decode checks.
+
+```bash
+N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q tests/test_linux_n3_pipewire.py
+```
 
 For development, use an isolated environment with the project's pinned Python libraries.
 

@@ -149,15 +149,77 @@ def receive(stream, frames=FRAMES, arrivals=None):
     return data
 
 
+class DesktopFeed:
+    """Track the NV12 boundary across encoder restarts on one PipeWire share."""
+
+    def __init__(self, portal):
+        width, height = portal.size
+        if width % 4:
+            raise capture.PortalError('Desktop recovery needs an NV12 width aligned to four pixels.')
+        self.portal = portal
+        self.size = width * height * 3 // 2
+        self.offset = 0
+
+    def start(self, frames):
+        # FFmpeg may have exited partway through a frame. Never feed its tail to the next encoder.
+        self.skip = (-self.offset) % self.size
+        self.left = frames * self.size
+        self.blocked = False
+
+    def wait(self, sock, proc):
+        """Pump raw pictures until feedback, encoded bytes or an encoder timeout."""
+        source = self.portal.stdout
+        deadline = time.monotonic() + 3
+        while True:
+            reads, writes = [sock, proc.stdout], []
+            if not proc.stdin.closed:
+                if self.blocked:
+                    writes.append(proc.stdin)
+                else:
+                    reads.append(source)
+            timeout = deadline - time.monotonic()
+            if timeout <= 0:
+                return []
+            ready, writable, _ = select.select(reads, writes, [], timeout)
+            if sock in ready or proc.stdout in ready or not (ready or writable):
+                return ready
+            if self.skip:
+                moved = len(os.read(source.fileno(), min(self.skip, 65536)))
+                self.skip -= moved
+            else:
+                try:
+                    moved = os.splice(source.fileno(), proc.stdin.fileno(), self.left,
+                                      flags=os.SPLICE_F_NONBLOCK)
+                except BlockingIOError:
+                    # Only one of the two pipes was ready. Wait for the other end.
+                    self.blocked = not self.blocked
+                    continue
+                except BrokenPipeError:
+                    proc.stdin.close()
+                    continue
+                self.blocked = False
+                self.left -= moved
+                if not self.left:
+                    proc.stdin.close()
+            if not moved:
+                raise self.portal.ended() or capture.PortalError('The monitor share ended.')
+            self.offset = (self.offset + moved) % self.size
+
+
 @contextmanager
-def recovery_encoder(frames):
+def recovery_encoder(frames, portal=None):
     # Isolate GNU timeout and its FFmpeg child so an interrupted test can reap both.
+    cmd = command(portal, frames) if portal else command(frames=frames)
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
-            command(frames=frames), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            cmd, stdin=subprocess.PIPE if portal else subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=errors, start_new_session=True) as proc:
         try:
             yield proc
         finally:
+            # Wake blocked rawvideo reads and encoded writes before waiting for FFmpeg.
+            if proc.stdin:
+                proc.stdin.close()
+            proc.stdout.close()
             if proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGTERM)
                 try:
@@ -181,8 +243,9 @@ def feedback(sock):
     return message
 
 
-def send_recovering(connect, frames):
-    """Send a bounded synthetic stream. Only the local test supplies a connection."""
+def send_recovering(connect, frames, portal=None):
+    """Send a bounded stream. Only the local test supplies a connection."""
+    feed = DesktopFeed(portal) if portal else None
     sock = None
     sent = 0
 
@@ -190,8 +253,10 @@ def send_recovering(connect, frames):
         nonlocal sent
         buf = bytearray()
         first = True
+        if feed:
+            feed.start(frames - sent)
         while sent < frames:
-            ready, _, _ = select.select([sock, proc.stdout], [], [], 3)
+            ready = feed.wait(sock, proc) if feed else select.select([sock, proc.stdout], [], [], 3)[0]
             if not ready:
                 return 'encoder stalled'
             if sock in ready:
@@ -231,7 +296,7 @@ def send_recovering(connect, frames):
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                     if feedback(sock) != b'N3H\x01':
                         raise ValueError('Unsupported N3 receiver greeting')
-                with recovery_encoder(frames - sent) as proc:
+                with recovery_encoder(frames - sent, portal) as proc:
                     reason = forward(sock, proc)
                 if sent == frames:
                     return sent
@@ -250,9 +315,15 @@ def send_recovering(connect, frames):
             sock.close()
 
 
-def recovery_test():
+def recovery_stream(portal, frames):
     """Request an early IDR, disconnect after it and check both TCP streams independently."""
+    request_at = FPS * 5 if portal else 12
+    next_idr = ((request_at - 1) // video.DEFAULT_GOP + 1) * video.DEFAULT_GOP + 1
+    disconnect_at = frames // 2 if portal else request_at + 1
+    disconnected = None
+
     def receiver(sock, interrupt):
+        nonlocal disconnected
         data = bytearray()
         count = 0
         with sock, sock.makefile('rb') as stream:
@@ -263,15 +334,22 @@ def recovery_test():
                 key = video.analyze_au(au)[1]
                 if not count and not key:
                     raise ValueError('Missing keyframe on connection')
+                if not count and disconnected is not None:
+                    print('First IDR after reconnect in %.1f ms' % ((time.monotonic() - disconnected) * 1000),
+                          flush=True)
                 count += 1
                 data.extend(au)
-                if interrupt and count == 12:
+                if interrupt and count == request_at:
                     requested = time.monotonic()
                     sock.sendall(b'N3I\x03')
-                if interrupt and count > 12 and key:
-                    if count >= video.DEFAULT_GOP + 1:
+                elif requested is not None and key:
+                    if count >= next_idr:
                         raise ValueError('Only a scheduled keyframe arrived')
-                    print('Recovery IDR at frame %d after %.1f ms' % (count, (time.monotonic() - requested) * 1000))
+                    print('Recovery IDR at frame %d after %.1f ms' % (count, (time.monotonic() - requested) * 1000),
+                          flush=True)
+                    requested = None
+                if interrupt and count >= disconnect_at and requested is None:
+                    disconnected = time.monotonic()
                     break
             else:
                 if interrupt:
@@ -297,10 +375,13 @@ def recovery_test():
                 sender.close()
                 raise
 
-        sent = send_recovering(connect, FRAMES)
+        sent = send_recovering(connect, frames, portal)
+    return sent, [session.result() for session in sessions]
+
+
+def check_recovery(sent, sessions):
     received = 0
-    for session in sessions:
-        data, count = session.result()
+    for data, count in sessions:
         if not count:
             raise ValueError('Empty recovery stream')
         decode(data, count)
@@ -472,6 +553,7 @@ def menu(version):
         '8': ('Test temporary N3 host IPv4 and roll back', ['--network-test']),
         '9': ('Test temporary IPv4, ping the N3 and roll back', ['--ping-test']),
         '10': ('Test automatic video recovery locally', ['--recovery-test']),
+        '11': ('Test recovery with a shared simulator monitor locally (30 s)', ['--desktop-recovery']),
     }
     print('Goggles Link N3  |  Omarchy')
     compatibility(version)
@@ -494,7 +576,7 @@ def menu(version):
                     print(f'This sends three ICMP echo requests to {video.RX_HOST} over the N3 adapter.')
                 if input('Type TEST to continue or press Enter to cancel > ').strip() != 'TEST':
                     continue
-            if '--desktop' in options:
+            if options[0] in ('--desktop', '--desktop-recovery'):
                 print('Load Liftoff or Uncrashed first. Everything on the chosen monitor, including '
                       'notifications, is captured in memory.')
             print(f'\n{label}', flush=True)
@@ -525,6 +607,7 @@ def main(argv=None):
     mode.add_argument('--recovery-test', action='store_true', help='test a keyframe request and reconnect on localhost')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
+    mode.add_argument('--desktop-recovery', action='store_true', help='test recovery on one local monitor share (30 s)')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
     parser.add_argument('--n3-firmware', help='owner-reported version for --menu or --report, e.g. 01.00.0600')
     args = parser.parse_args(argv)
@@ -533,7 +616,7 @@ def main(argv=None):
         parser.error('--n3-firmware needs --menu or --report and a version like 01.00.0600')
     if args.benchmark and not (args.selftest or args.desktop):
         parser.error('--benchmark needs --desktop or --selftest')
-    frames = FPS * 30 if args.benchmark else FRAMES
+    frames = FPS * 30 if args.benchmark or args.desktop_recovery else FRAMES
     try:
         if args.menu:
             return menu(args.n3_firmware)
@@ -543,7 +626,7 @@ def main(argv=None):
             compare_codecs()
             return 0
         if args.recovery_test:
-            recovery_test()
+            check_recovery(*recovery_stream(None, frames))
             return 0
         if args.hardware:
             return hardware()
@@ -558,7 +641,7 @@ def main(argv=None):
             subprocess.run(command(frames=1), stdout=subprocess.DEVNULL, check=True)
             print('PASS  Wayland dependencies, FFprobe and NVENC')
             return 0
-        if args.desktop:
+        if args.desktop or args.desktop_recovery:
             with tempfile.TemporaryDirectory() as folder:
                 portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
                 try:
@@ -567,9 +650,18 @@ def main(argv=None):
                     width, height = portal.start()
                     print('First frame at %dx%d after %.2f s including monitor selection' %
                           (width, height, time.monotonic() - started), flush=True)
-                    data = loopback(portal, frames)
+                    if args.desktop_recovery:
+                        started = time.monotonic()
+                        result = recovery_stream(portal, frames)
+                    else:
+                        data = loopback(portal, frames)
                 finally:
                     portal.stop()
+            if args.desktop_recovery:
+                check_recovery(*result)
+                print('Desktop test finished in %.2f s after sharing, including recovery and verification.' %
+                      (time.monotonic() - started))
+                return 0
         else:
             data = loopback(None, frames)
         decode(data, frames)

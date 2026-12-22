@@ -11,6 +11,7 @@ import sys
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import pytest
 
@@ -137,6 +138,52 @@ def test_recovery_cli(monkeypatch, capsys):
     assert n3.main(['--recovery-test']) == 0
     output = capsys.readouterr().out
     assert 'keyframe request 3' in output and 'PASS  Early IDR and reconnect' in output
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe splicing')
+@pytest.mark.parametrize('cut', [1, 257, 767, 768])
+def test_desktop_restart_preserves_nv12_boundaries(cut):
+    first = bytes([75]) * 768
+    second = bytes(range(256)) * 3
+    rd, wr = os.pipe()
+    sender, receiver = socket.socketpair()
+    with os.fdopen(rd, 'rb', buffering=0) as source, os.fdopen(wr, 'wb', buffering=0) as writer, sender, receiver:
+        feed = n3.DesktopFeed(SimpleNamespace(size=(32, 16), stdout=source))
+        for data, expected in [(first[:cut], first[:cut]), (first[cut:] + second, second)]:
+            writer.write(data)
+            feed.start(1)
+            echo = f'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read({len(expected)}))'
+            with subprocess.Popen([sys.executable, '-c', echo], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+                try:
+                    assert proc.stdout in feed.wait(sender, proc)
+                    assert proc.stdout.read() == expected
+                finally:
+                    proc.stdin.close()
+        assert feed.offset == 0
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe splicing')
+def test_revoked_share_ends_recovery_without_reopening(feedback_pair, monkeypatch):
+    sender, peer = feedback_pair
+    peer.sendall(b'N3H\x01')
+    script = ("import sys; sys.stdout.buffer.write(b'SGL-PIPEWIRE 32x16\\npartial'); "
+              "sys.stderr.write('portal_capture: share revoked\\n'); sys.exit(6)")
+    portal = n3.capture.PortalCapture(60, 'unused', command=[sys.executable, '-c', script])
+    commands = []
+
+    def encoder(source, frames):
+        commands.append((source, frames))
+        return [sys.executable, '-c', 'import sys; sys.stdin.buffer.read()']
+
+    monkeypatch.setattr(n3, 'command', encoder)
+    try:
+        portal.start()
+        with pytest.raises(n3.capture.PortalError, match='share revoked'):
+            n3.send_recovering(lambda: sender, 1800, portal)
+    finally:
+        portal.stop()
+    assert commands == [(portal, 1800)]
+    assert sender.fileno() == -1 and portal.proc.returncode == 6
 
 
 def test_frame_limit_matches_receiver():
