@@ -1250,6 +1250,30 @@ in all five failure cases. The receiver frees the replacement on clean
 shutdown after the return worker joins. Unconfirmed cases end the PC
 process without explicitly freeing held buffers.
 
+**A callback can arrive while the copy is still being read in the model.**
+A second thread reads the Y plane and pauses with the pixel pointer.
+The release path then processes its batch. When the reader resumes, it
+reads the UV plane through that same pointer and delivers a callback.
+Semaphores fix this order without depending on a sleep. Both callback
+orders produced the checksum from an independent FFmpeg decode.
+
+| x264 shutdown case | Receiver and retry result |
+|---|---|
+| Only the reader returns the copy, after the release batch | The receiver waited for the reader, accepted the late callback and allowed a retry. |
+| Release returns the copy before the UV read | The reader finished, its duplicate callback caused no extra decoder return and a retry succeeded. |
+| The reader stays blocked after release returns the copy | The 80 ms join deadline expired. The receiver exited with code 4 and the guard refused a retry. |
+| Control disappears while video stays silent or resets | Both readers finished and both receivers exited with code 0. The guard recorded link loss and refused a retry. |
+| Control disappears with a silent video socket and a blocked reader | The receiver exited with code 4. The guard refused a retry. |
+
+The [watchdog tests](../tests/test_linux_n3_watchdog.py) close the control
+pipe only after the reader pauses. The receiver checks for an open socket
+with no data or a TCP reset when the supervisor requests shutdown.
+The simulated service restarted in all three link-loss cases. The guard
+still required confirmation of a normal receiver exit before allowing
+another session. These tests model host loss on localhost. They cannot
+establish what the N3 driver does on USB removal or whether its screen
+recovers.
+
 ```bash
 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'single-copy and x264'
 ```

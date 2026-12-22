@@ -905,6 +905,8 @@ def reference_nv12(encoded):
     ('single-copy-no-source', 1, b'', 'frame 0 still held'),
     ('single-copy-missing', 1, b'A', 'last frame still held'),
     ('single-copy-error', 1, b'A', 'last frame release failed'),
+    ('single-copy-delayed', 1, b'A', None), ('single-copy-reader', 1, b'A', None),
+    ('single-copy-blocked', 1, b'A', 'pop reader still active'),
 ])
 def test_single_picture_release(stream_receiver, encoder, mode, packets, returns, failure):
     cmd = x264_command(1) if encoder == 'x264' else n3.command(frames=1)
@@ -943,6 +945,10 @@ def test_single_picture_release(stream_receiver, encoder, mode, packets, returns
         assert f'independent NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
     else:
         assert b'independent NV12 checksum' not in log
+    if mode in ('single-copy-delayed', 'single-copy-reader'):
+        assert f'overlapping NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
+    else:
+        assert b'overlapping NV12 checksum' not in log
 
 
 @pytest.mark.parametrize('encoder', [

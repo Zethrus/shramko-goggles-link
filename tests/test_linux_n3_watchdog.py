@@ -4,6 +4,7 @@ import os
 import select
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -524,7 +525,10 @@ SINGLE_RESULTS = {
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
     'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
     'single-copy-no-source': (4, 0), 'single-copy-missing': (4, 1), 'single-copy-error': (4, 1),
+    'single-copy-delayed': (0, 1), 'single-copy-reader': (0, 1), 'single-copy-blocked': (4, 1),
+    'single-copy-link': (0, 1), 'single-copy-link-blocked': (4, 1), 'single-copy-reset': (0, 1),
 }
+COPY_LINK_LOSS = ('single-copy-link', 'single-copy-link-blocked', 'single-copy-reset')
 SINGLE_CASES = (*SINGLE_RESULTS, 'single-frozen', 'single-partial')
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 
@@ -578,6 +582,12 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         def progress(count, watchdog):
             nonlocal returned
             returned += count
+            if fault in COPY_LINK_LOSS:
+                if fault == 'single-copy-reset':
+                    control.send('reading copy')
+                    assert control.poll(2) and control.recv() == 'reset'
+                pc.close()
+                return
             if single:
                 return  # The receiver must stop independently of the host and its control pipe.
             if release:
@@ -1029,7 +1039,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault == 'late-reader' or SINGLE_RESULTS.get(fault) == (0, 1)
+    confirmed = fault == 'late-reader' or (fault not in COPY_LINK_LOSS and SINGLE_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
@@ -1049,6 +1059,11 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 startup = log.stat()
                 assert startup.st_size > 0
             client.sendall(video)
+            if fault == 'single-copy-reset':
+                assert receive() == 'reading copy'
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))
+                client.close()
+                control.send('reset')
             if fault == 'single-eof':
                 client.shutdown(socket.SHUT_WR)
             if fault == 'single-partial':
@@ -1070,7 +1085,8 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             else:
                 assert receive()[0] == 'restart'
                 if fault in SINGLE_CASES:
-                    assert receive() == ('single exit', 'receiver exited', *SINGLE_RESULTS[fault])
+                    reason = 'link lost' if fault in COPY_LINK_LOSS else 'receiver exited'
+                    assert receive() == ('single exit', reason, *SINGLE_RESULTS[fault])
                 else:
                     assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
@@ -1083,6 +1099,13 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             assert b'vdec: started' in contents
             if fault in SINGLE_RESULTS and fault != 'single-eof':
                 assert b'single NV12 checksum' in contents[startup.st_size:]
+            if fault in COPY_LINK_LOSS:
+                state = 'reset' if fault == 'single-copy-reset' else 'silent'
+                assert f'control lost during copy read, video {state}'.encode() in contents
+                if fault == 'single-copy-link-blocked':
+                    assert b'release unconfirmed: pop reader still active' in contents
+                else:
+                    assert b'overlapping NV12 checksum' in contents
             if fault != 'single-leftover':
                 log.unlink()
                 log.parent.rmdir()

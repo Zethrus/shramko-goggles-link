@@ -14,6 +14,7 @@ static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
+              COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY, DRAINED_ERROR } callback_case;
 static display_desc_t copies[10];
@@ -29,6 +30,11 @@ static int single_test(void)
 static int release_test(void)
 {
     return callback_case >= RELEASE;
+}
+
+static int copy_link_loss(void)
+{
+    return callback_case == COPY_LINK || callback_case == COPY_LINK_BLOCKED || callback_case == COPY_RESET;
 }
 
 static void prepare_stream(void)
@@ -50,6 +56,12 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single-copy-no-source")) callback_case = COPY_NO_SOURCE;
     if (!strcmp(progress, "single-copy-missing")) callback_case = COPY_MISSING;
     if (!strcmp(progress, "single-copy-error")) callback_case = COPY_ERROR;
+    if (!strcmp(progress, "single-copy-delayed")) callback_case = COPY_DELAYED;
+    if (!strcmp(progress, "single-copy-reader")) callback_case = COPY_READER;
+    if (!strcmp(progress, "single-copy-blocked")) callback_case = COPY_BLOCKED;
+    if (!strcmp(progress, "single-copy-link")) callback_case = COPY_LINK;
+    if (!strcmp(progress, "single-copy-link-blocked")) callback_case = COPY_LINK_BLOCKED;
+    if (!strcmp(progress, "single-copy-reset")) callback_case = COPY_RESET;
     if (single_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
@@ -60,7 +72,7 @@ static void prepare_stream(void)
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
     if (!strcmp(progress, "blocked-reader")) callback_case = BLOCKED_READER;
     if (!strcmp(progress, "close-only")) callback_case = CLOSE_ONLY;
-    if (release_test()) {
+    if (release_test() || copy_link_loss()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
         sigaddset(&stop_signal, SIGTERM);
@@ -107,26 +119,30 @@ static int dispatch_batch(return_batch_t batch, int failed)
         }
         if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n])) continue;
         accepted++;
-        // The release test reports the first return once the mailbox is full.
-        if (!release_test() || indices[n] != 0) notify_completion(indices[n]);
+        // Delay the first progress report until the scripted shutdown point.
+        if (indices[n] != 0 || (!release_test() && !copy_link_loss())) notify_completion(indices[n]);
     }
     return accepted;
 }
 
-static uint32_t nv12_sum(const uint8_t *row)
+static uint32_t row_sum(uint32_t sum, const uint8_t *row, int rows)
 {
-    uint32_t sum = 1;
-    for (int y = 0; y < 1080 + 540; y++, row += ctx->stride)
+    for (int y = 0; y < rows; y++, row += ctx->stride)
         sum = av_adler32_update(sum, row, 1920);
     return sum;
 }
 
-static uint32_t last_frame_sum(void)
+static uint32_t nv12_sum(const uint8_t *row)
+{
+    return row_sum(1, row, 1080 + 540);
+}
+
+static const uint8_t *last_frame_pixels(void)
 {
     void **handle;
     memcpy(&handle, last.desc.bytes + 0x20, sizeof handle);
     assert(handle == &last.pixels && *handle != ctx->frm_va[0]);
-    return nv12_sum(*handle);
+    return *handle;
 }
 
 static int return_display_frame(void *dev, int8_t plane, void *desc)
@@ -144,7 +160,7 @@ static int display(void *dev, int8_t plane, void *desc)
 {
     if (desc == last.desc.bytes) {
         assert(dev == ctx->disp_inst && plane == ctx->plane && !last.held);
-        assert(last_frame_sum() == first_sums[0]);
+        assert(nv12_sum(last_frame_pixels()) == first_sums[0]);
         if (callback_case == COPY_PUSH) return -1;
         last.held = 1;
         return 0;
@@ -281,6 +297,20 @@ static int decode(void *dev, void *req[2])
 
 static sem_t reader_ready, resume_reader;
 
+static void *pending_copy(void *unused)
+{
+    // Hold a real pixel pointer across release, even if the callback already ran.
+    const uint8_t *pixels = last_frame_pixels();
+    uint32_t sum = row_sum(1, pixels, 1080);
+    assert(sem_post(&reader_ready) == 0);
+    assert(sem_wait(&resume_reader) == 0);
+    sum = row_sum(sum, pixels + GET_U32(last.desc.bytes, 0x60), 540);
+    assert(sum == first_sums[0]);
+    assert(dispatch_batch((return_batch_t){1, {last.desc.bytes}}, 0) == 0);
+    fprintf(stderr, "overlapping NV12 checksum %u\n", sum);
+    return NULL;
+}
+
 static void *pending_pop(void *unused)
 {
     // The normal path already has the addresses when release returns the same frames.
@@ -290,6 +320,37 @@ static void *pending_pop(void *unused)
     assert(dispatch_batch(batch, 0) == 0);
     fprintf(stderr, "late pop read three handles without returning a frame twice\n");
     return NULL;
+}
+
+static pthread_t start_reader(void *(*read_frame)(void *))
+{
+    pthread_t reader;
+    assert(sem_init(&reader_ready, 0, 0) == 0 && sem_init(&resume_reader, 0, 0) == 0);
+    assert(pthread_create(&reader, NULL, read_frame, NULL) == 0);
+    assert(sem_wait(&reader_ready) == 0);
+    return reader;
+}
+
+static struct timespec release_deadline(void)
+{
+    struct timespec limit;
+    assert(clock_gettime(CLOCK_MONOTONIC, &limit) == 0);
+    limit.tv_nsec += 80000000;
+    limit.tv_sec += limit.tv_nsec / 1000000000;
+    limit.tv_nsec %= 1000000000;
+    return limit;
+}
+
+static void finish_reader(pthread_t reader, int blocked, struct timespec limit)
+{
+    if (!blocked) assert(sem_post(&resume_reader) == 0);
+    int rc = pthread_clockjoin_np(reader, NULL, CLOCK_MONOTONIC, &limit);
+    if (rc == ETIMEDOUT) {
+        fprintf(stderr, "release unconfirmed: pop reader still active\n");
+        _Exit(4);
+    }
+    assert(rc == 0 && !blocked);
+    assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
 }
 
 static void release_plane(void)
@@ -302,11 +363,7 @@ static void release_plane(void)
     enqueue_return(ctx, parked);
     pthread_t reader;
     int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER;
-    if (reading) {
-        assert(sem_init(&reader_ready, 0, 0) == 0 && sem_init(&resume_reader, 0, 0) == 0);
-        assert(pthread_create(&reader, NULL, pending_pop, NULL) == 0);
-        assert(sem_wait(&reader_ready) == 0);
-    }
+    if (reading) reader = start_reader(pending_pop);
     return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
                                 copies[0].bytes, copies[1].bytes, copies[2].bytes}};
     if (callback_case == INCOMPLETE) batch.count = 5;
@@ -332,11 +389,7 @@ static void release_plane(void)
     }
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
 
-    struct timespec limit;
-    assert(clock_gettime(CLOCK_MONOTONIC, &limit) == 0);
-    limit.tv_nsec += 80000000;
-    limit.tv_sec += limit.tv_nsec / 1000000000;
-    limit.tv_nsec %= 1000000000;
+    struct timespec limit = release_deadline();
     for (int i = 0; i < 8; i++) {
         if (sem_clockwait(&available[i], CLOCK_MONOTONIC, &limit) != 0) {
             assert(errno == ETIMEDOUT && returned != 3);
@@ -347,17 +400,7 @@ static void release_plane(void)
         }
         assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
     }
-    if (reading) {
-        if (callback_case == LATE_READER) assert(sem_post(&resume_reader) == 0);
-        int rc = pthread_clockjoin_np(reader, NULL, CLOCK_MONOTONIC, &limit);
-        if (rc == ETIMEDOUT) {
-            assert(callback_case == BLOCKED_READER);
-            fprintf(stderr, "release unconfirmed: pop reader still active\n");
-            _Exit(4);
-        }
-        assert(rc == 0 && callback_case == LATE_READER);
-        assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
-    }
+    if (reading) finish_reader(reader, callback_case == BLOCKED_READER, limit);
     assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
     if (returned < 0) {
         fprintf(stderr, "release unconfirmed: plane release failed after all frame returns\n");
@@ -393,15 +436,37 @@ static void release_last_frame(void)
     assert(last.held && ctx->st_popped == 1);
     memset(ctx->frm_va[0], 0xa5, 3317760);
     assert(nv12_sum(ctx->frm_va[0]) != first_sums[0]);
-    uint32_t sum = last_frame_sum();
+    uint32_t sum = nv12_sum(last_frame_pixels());
     assert(sum == first_sums[0]);
     fprintf(stderr, "independent NV12 checksum %u\n", sum);
 
+    pthread_t reader;
+    int reading = callback_case >= COPY_DELAYED;
+    if (reading) reader = start_reader(pending_copy);
+    if (copy_link_loss()) {
+        // The guard drops control after seeing slot 0 return. No further video is needed.
+        notify_completion(0);
+        int sig;
+        assert(sigwait(&stop_signal, &sig) == 0 && sig == SIGTERM);
+        char byte;
+        assert(recv(client, &byte, 1, MSG_DONTWAIT) == -1);
+        assert(errno == (callback_case == COPY_RESET ? ECONNRESET : EAGAIN));
+        close(client);
+        fprintf(stderr, "control lost during copy read, video %s\n",
+                callback_case == COPY_RESET ? "reset" : "silent");
+    }
+
     // A stale source and a byte-identical descriptor at a different address cannot release the copy.
     copies[0] = last.desc;
-    return_batch_t batch = {callback_case == COPY_MISSING ? 2 : 4,
+    int delayed = callback_case == COPY_DELAYED || callback_case == COPY_LINK;
+    return_batch_t batch = {callback_case == COPY_MISSING || delayed ? 2 : 4,
                             {ctx->frm_desc[0], copies[0].bytes, last.desc.bytes, last.desc.bytes}};
     int result = dispatch_batch(batch, callback_case == COPY_ERROR);
+    if (reading) {
+        assert(last.held == delayed);
+        finish_reader(reader, callback_case == COPY_BLOCKED || callback_case == COPY_LINK_BLOCKED,
+                      release_deadline());
+    }
     assert(ctx->st_popped == 1);
     if (result < 0 || last.held) {
         fprintf(stderr, "release unconfirmed: last frame %s\n", result < 0 ? "release failed" : "still held");
@@ -451,7 +516,7 @@ static void check_stream(void)
             close(g_sig_pipe[0]);
             close(g_sig_pipe[1]);
         }
-        close(client);
+        if (!copy_link_loss()) close(client);
         if (single_test()) {
             assert(ctx->st_submitted == 1 && ctx->st_pushed == 1 && !ctx->st_popped && !ctx->st_reclaimed);
             assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
