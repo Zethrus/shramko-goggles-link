@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from concurrent.futures import Future
+from contextlib import ExitStack
 
 
 SERVICE_TIMEOUT = 0.2
@@ -170,14 +171,58 @@ def _reap_adopted():
     return exits
 
 
-def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=False, supervisor_timeout=None):
-    """Run in a fresh, single-threaded test process, never in the pytest runner."""
-    import ctypes
+def _check_session_files(root, phase, opened):
+    """Inspect a private fixture tree. Never follow links or remove a conflict."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
+    def directory(name, parent=None):
+        fd = os.open(name, flags, dir_fd=parent)
+        opened.callback(os.close, fd)
+        return fd
+
+    try:
+        base = directory(root)
+        data = directory('data', base)
+        local = directory('local', data)
+        tmp = directory('tmp', local)
+        vendor = directory('vendor', base)
+        analog = {'shramko-analog', 'tinkerglass'}
+        scratch = {'shramko-n3', 'odji', 'stop_revert.log', 'stop_revert.sh', 'stop_revert.sh.b64',
+                   'stop_revert.sh.out', 'stop_root.sh', 'stop_root.sh.b64', 'stop_root.sh.out'}
+        for fd, names in ((tmp, scratch), (vendor, analog | {'mod_n3_menu.so'}), (data, analog)):
+            conflicts = names.intersection(os.listdir(fd))
+            if conflicts:
+                raise RuntimeError(f'{phase} conflict: {min(conflicts)}')
+        return [(s.st_dev, s.st_ino) for s in map(os.fstat, (base, data, local, tmp, vendor))]
+    except OSError as exc:
+        raise RuntimeError(f'{phase} unconfirmed') from exc
+
+
+def guard_session(display, lease, run, *, root, confirm_cleanup=None, require_release=False, supervisor_timeout=None):
+    """Run in a fresh, single-threaded test process, never in the pytest runner."""
     if threading.active_count() != 1 or _children():
         raise RuntimeError('recovery needs a dedicated process')
     if not lease.acquire(False):
         raise RuntimeError('display busy')
+    # Pin the original directories until the second inspection to prevent inode reuse.
+    with ExitStack() as opened:
+        try:
+            before = _check_session_files(root, 'file preflight', opened)
+        except RuntimeError:
+            lease.release()  # Nothing has started.
+            raise
+        try:
+            result = _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout)
+        finally:
+            if _check_session_files(root, 'file cleanup', opened) != before:
+                raise RuntimeError('file cleanup unconfirmed: directory changed')
+    lease.release()
+    return result
+
+
+def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout):
+    import ctypes
+
     # PR_SET_CHILD_SUBREAPER also covers death between process creation and registration.
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
         raise RuntimeError('cannot adopt receiver processes')
@@ -229,7 +274,6 @@ def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=
         confirm_cleanup()
     if expired or (require_release and (status != 0 or markers != b'SR')):
         raise RuntimeError('receiver release unconfirmed')
-    lease.release()
     return status, exits
 
 

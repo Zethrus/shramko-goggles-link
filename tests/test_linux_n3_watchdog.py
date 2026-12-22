@@ -519,11 +519,17 @@ def five_packets(encoder):
 
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'lost confirmation')
-SINGLE_CASES = ('single', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
+SINGLE_CASES = ('single', 'single-leftover', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
 
 
-def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
-    """Only the simulated service state and the outer lock survive supervisor death."""
+def session_tree(root):
+    (root / 'data/local/tmp').mkdir(parents=True)
+    (root / 'vendor').mkdir()
+    return root
+
+
+def guarded_run(lease, running, control, fault, receiver=None, renewal=None, root=None):
+    """The simulated files, service state and outer lock survive supervisor death."""
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
@@ -628,9 +634,12 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
             raise RuntimeError('network recovery unconfirmed')
 
     try:
-        control.send(guard_session(display, lease, session, require_release=release or single,
-                                   supervisor_timeout=3 if single else None,
-                                   confirm_cleanup=confirm_cleanup if renewal is not None else None))
+        with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
+            if root is None:
+                root = session_tree(Path(folder))
+            control.send(guard_session(display, lease, session, root=root, require_release=release or single,
+                                       supervisor_timeout=3 if single else None,
+                                       confirm_cleanup=confirm_cleanup if renewal is not None else None))
     except RuntimeError as exc:
         control.send(str(exc))
     finally:
@@ -638,9 +647,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
 
 
 @contextmanager
-def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None):
+def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *, root=None):
     local, remote = ctx.Pipe()
-    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal))
+    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal, root))
     guard.start()
     remote.close()
 
@@ -659,6 +668,92 @@ def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None):
                 guard.join(2)
             assert guard.exitcode == 0
             guard.close()
+
+
+@pytest.mark.parametrize('path', [
+    n3.video.DEVICE_SCRATCH.lstrip('/'), 'data/local/tmp/odji', 'vendor/mod_n3_menu.so',
+    'vendor/tinkerglass', 'data/shramko-analog', 'data/local/tmp/stop_revert.log',
+    'data/local/tmp/stop_revert.sh.b64', 'data/local/tmp/stop_root.sh',
+])
+def test_guard_file_preflight_preserves_conflicts(tmp_path, path):
+    root = session_tree(tmp_path)
+    item = root / path
+    if item.name in ('shramko-n3', 'odji'):
+        item.mkdir()
+        item = item / 'existing'
+    item.write_bytes(b'keep')
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'clean', root=root) as (_, _, receive):
+        assert receive() == f'file preflight conflict: {Path(path).name}'
+    assert running.value and item.read_bytes() == b'keep'
+    assert lease.acquire(False)
+    lease.release()
+
+
+@pytest.mark.parametrize('fault', ['missing', 'link', 'dangling'])
+def test_guard_file_preflight_unknown(tmp_path, fault):
+    root = session_tree(tmp_path)
+    vendor = root / 'vendor'
+    vendor.rename(root / 'original')
+    if fault == 'link':
+        vendor.symlink_to(root / 'original')
+    elif fault == 'dangling':
+        vendor.mkdir()
+        (root / 'data/local/tmp/shramko-n3').symlink_to(root / 'absent')
+    ctx = multiprocessing.get_context('spawn')
+    running = ctx.RawValue('b', True)
+    with recovery_process(ctx, ctx.Lock(), running, 'clean', root=root) as (_, _, receive):
+        assert receive() == ('file preflight conflict: shramko-n3' if fault == 'dangling'
+                             else 'file preflight unconfirmed')
+    assert running.value
+
+
+@pytest.mark.parametrize('fault', ['clean', 'partial', 'log', 'menu', 'missing', 'replaced'])
+def test_guard_file_cleanup_after_crash(tmp_path, fault):
+    root = session_tree(tmp_path)
+    tmp = root / 'data/local/tmp'
+    sibling = tmp / 'shramko-n3.backup'
+    sibling.write_bytes(b'keep')
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'startup', renewal=ctx.RawValue('i', 0),
+                          root=root) as (owner, control, receive):
+        assert receive()[0] == 'armed' and not running.value
+        scratch = tmp / 'shramko-n3'
+        scratch.mkdir()
+        pending = scratch / 'n3_video0_rx.b64'
+        pending.write_bytes(b'partial')
+        control.send('crash')
+        assert receive() == ('restart', owner) and running.value
+        assert receive() == 'awaiting rollback'
+        if fault != 'partial':
+            pending.unlink()
+            scratch.rmdir()
+        if fault == 'log':
+            (tmp / 'stop_revert.sh.out').touch()
+        if fault == 'menu':
+            (root / 'vendor/mod_n3_menu.so').touch()
+        if fault in ('missing', 'replaced'):
+            (root / 'vendor').rename(root / 'old')
+            if fault == 'replaced':
+                (root / 'vendor').mkdir()
+        control.send('restored')
+        result = receive()
+    assert sibling.read_bytes() == b'keep'
+    if fault == 'clean':
+        assert result == (-signal.SIGKILL, {})
+        assert lease.acquire(False)
+        lease.release()
+    else:
+        assert result.startswith('file cleanup')
+        if fault == 'partial':
+            # A new launcher no longer shares the old lock, but sees the abandoned transfer.
+            with recovery_process(ctx, ctx.Lock(), running, 'clean', root=root) as (_, _, fresh):
+                assert fresh() == 'file preflight conflict: shramko-n3'
+            assert pending.read_bytes() == b'partial'
+        with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+            assert retry() == 'display busy'
 
 
 def test_guard_blocks_retry_after_unconfirmed_rollback():
@@ -746,22 +841,28 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('fault', RELEASE_CASES + SINGLE_CASES)
-def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
+def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_path):
     packets = five_packets(encoder)
     video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault in ('late-reader', 'single')
+    confirmed = fault in ('late-reader', 'single', 'single-leftover')
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
-    with recovery_process(ctx, lease, running, fault, stream_receiver, ctx.RawValue('i', 0)) as (owner, control, receive):
+    root = session_tree(tmp_path)
+    log = root / n3.video.DEVICE_LOG.lstrip('/')
+    with recovery_process(ctx, lease, running, fault, stream_receiver, ctx.RawValue('i', 0),
+                          root=root) as (owner, control, receive):
         with lab as network, socket.socket() as client:
             client.settimeout(3)
             client.bind(('127.0.0.1', 0))
             control.send(client.getsockname()[1])
             phase, address = receive()
             assert phase == 'listen'
+            if fault in ('single', 'single-leftover'):
+                log.parent.mkdir()
+                log.write_bytes(b'receiver log')
             client.connect(address)
             assert n3.feedback(client) == b'N3H\x01'
             client.sendall(video)
@@ -786,7 +887,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
             else:
                 assert receive()[0] == 'restart'
                 if fault in SINGLE_CASES:
-                    code = {'single': 0, 'single-missing': 4, 'single-eof': 5}[fault]
+                    code = {'single': 0, 'single-leftover': 0, 'single-missing': 4, 'single-eof': 5}[fault]
                     assert receive() == ('single exit', 'receiver exited', code, int(confirmed))
                 else:
                     assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
@@ -794,10 +895,17 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
             if network is not None:
                 network.settimeout(5)
                 assert lab_request(network, b'check') == b'active'
+        if fault == 'single':
+            log.unlink()
+            log.parent.rmdir()
         control.send('restored')
-        assert receive() == ((0, {}) if confirmed else 'receiver release unconfirmed')
+        if fault == 'single-leftover':
+            assert receive() == 'file cleanup conflict: shramko-n3'
+            assert log.read_bytes() == b'receiver log'
+        else:
+            assert receive() == ((0, {}) if confirmed else 'receiver release unconfirmed')
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if confirmed:
+        if confirmed and fault != 'single-leftover':
             assert retry()[0] == 'restart' and retry() == (0, {})
         else:
             assert retry() == 'display busy'

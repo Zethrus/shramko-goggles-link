@@ -857,6 +857,39 @@ that the scratch directory is safe to use and no conflicting menu is active.
 Preserve any pre-existing files. Verify file cleanup independently of the
 screen and button checks before calling a session fully reversed.
 
+### Offline checks before launch and after cleanup
+
+The [recovery process](../tests/n3_display_watchdog.py) inspects a private
+Linux test directory while holding the session lock. Before starting the
+supervisor it requires readable directories and checks for the receiver
+folder, stop helpers and their outputs, `odji`, the menu module and known
+analog installation folders. Even an empty receiver folder or a dangling
+link at a reserved name blocks startup. The check leaves existing files
+alone. A refused start releases the lock because the display is untouched.
+
+The recovery process keeps the original directories open. After shutdown
+it reopens the paths without following links and compares their filesystem
+and inode numbers. Missing or replaced directories and leftover files keep
+the lock held. A fresh process with a new lock still refuses a partial
+transfer left in the same tree.
+
+The [tests](../tests/test_linux_n3_watchdog.py) simulate file creation and
+removal separately from verification. With x264 and a private NetworkManager
+instance, both one-picture runs returned the frame, restarted the simulated
+display and restored the network. Only the run that removed `v0.log` and its
+directory allowed a retry.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k guard_file
+N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py \
+  -k 'guard_requires_receiver_release and x264 and single'
+```
+
+These checks cover known names at two points in time. They cannot detect a
+menu running entirely in memory or a change that appears and disappears
+between inspections. There is no device filesystem reader or live launch
+in this test.
+
 ### Display recovery during startup
 
 The [0600 UI trace](../docs/research/n3/N3_UI_IPC.md#the-resolved-playback-chain)
@@ -1049,9 +1082,10 @@ descriptor for up to 250 ms after the reader stops. Extra input or a
 disconnect ends this wait early. No second client is accepted.
 
 The [independent recovery process](../tests/n3_display_watchdog.py) gives
-the one-picture supervisor three seconds, including startup. Only a clean
-receiver exit with one observed return, a restored simulated service and
-confirmed network rollback allows another session. These are PC test
+the one-picture supervisor three seconds, including startup. A retry requires
+a clean receiver exit with one observed return, a restored simulated service,
+confirmed network rollback and [verified file cleanup](#offline-checks-before-launch-and-after-cleanup).
+These are PC test
 deadlines, not measurements of headset latency.
 
 | Test with x264 and NVENC | Result |
