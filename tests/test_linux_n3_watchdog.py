@@ -1,5 +1,7 @@
 """Exercise the N3 watchdog on the PC. Loopback only, no desktop capture or device commands."""
+import multiprocessing
 import os
+import select
 import signal
 import socket
 import subprocess
@@ -8,12 +10,13 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
 
 import pytest
 
 from linux import n3_linux as n3
-from n3_display_watchdog import supervise
+from n3_display_watchdog import guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
 from test_linux_n3_video import build_receiver_test, stream_receiver as stream_receiver, x264_command
 
@@ -23,6 +26,7 @@ pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe and 
 class Display:
     def __init__(self):
         self.lock = threading.Lock()
+        self.pending = None
         self.state = 'running'
         self.attempts = 0
         self.child = None
@@ -64,7 +68,7 @@ def test_watchdog_covers_receiver_exits(tmp_path):
     for number, (exe, mode, code) in enumerate(cases, 1):
         with link() as (host, pc):
             pc.write(b'L')
-            reason = supervise(display, host, lambda: display.launch(exe, mode), startup=3, idle=1)
+            reason = supervise(display, host, lambda spawn: spawn(exe, mode), startup=3, idle=1)
         assert reason == 'receiver exited' and display.child.returncode == code, mode
         assert display.state == 'running' and display.attempts == number
 
@@ -73,8 +77,8 @@ def test_watchdog_drains_returns_after_exit():
     display = Display()
     counts = []
 
-    def launch():
-        child = display.launch(sys.executable, '-I', '-c', 'import os; os.write(1, b"...")')
+    def launch(spawn):
+        child = spawn(sys.executable, '-I', '-c', 'import os; os.write(1, b"...")')
         assert child.wait(timeout=2) == 0
         return child
 
@@ -84,11 +88,24 @@ def test_watchdog_drains_returns_after_exit():
     assert sum(counts) == 3
 
 
+@pytest.mark.parametrize('events', [b'00', b'0B', b'0AA', b'8', b'0.', b'.0A'])
+def test_watchdog_rejects_invalid_frame_events(events):
+    display = Display()
+
+    def launch(spawn):
+        return spawn(sys.executable, '-I', '-c', f'import os; os.write(1, {events!r})')
+
+    with link() as (host, pc):
+        pc.write(b'L')
+        assert supervise(display, host, launch, startup=2, idle=1) == 'invalid progress'
+    assert display.state == 'running' and display.attempts == 1
+
+
 @pytest.mark.parametrize('fault', ['link lost', 'startup timeout', 'stop failed', 'launch failed'])
 def test_watchdog_before_receiver(fault):
     display = Display()
 
-    def launch():
+    def launch(spawn):
         assert fault == 'launch failed'
         raise OSError('launch failed')
 
@@ -119,8 +136,220 @@ def test_watchdog_requires_stop_confirmation():
     assert display.child is None and display.state == 'running' and not display.attempts
 
 
+@pytest.mark.parametrize('channel', [link, socket.socketpair])
+def test_watchdog_host_dies_with_launch_queued(channel):
+    display = Display()
+    stop = display.stop
+    with ExitStack() as stack:
+        if channel is link:
+            host, pc = stack.enter_context(link())
+            pc.write(b'L')
+        else:
+            host, pc = map(stack.enter_context, channel())
+            pc.sendall(b'L')
+
+        def disconnect():
+            stop()
+            pc.close()
+
+        display.stop = disconnect
+        assert supervise(display, host, None, startup=1, idle=1) == 'link lost'
+        assert display.child is None and display.state == 'running' and display.attempts == 1
+
+
+def test_watchdog_stop_outlasts_startup():
+    display = Display()
+    stop = display.stop
+
+    def delayed_stop():
+        pc.close()
+        time.sleep(0.08)
+        stop()
+
+    display.stop = delayed_stop
+    with link() as (host, pc):
+        pc.write(b'L')
+        # The startup budget expires first. Recovery must wait for stop to finish.
+        assert supervise(display, host, None, startup=0.05, idle=1) == 'stop unconfirmed'
+        assert display.state == 'running' and display.attempts == 1 and not display.lock.locked()
+
+
+@pytest.mark.parametrize('fault', ['initial status', 'stop', 'stop status', 'restart', 'restart status'])
+def test_watchdog_stalled_service(fault):
+    display = Display()
+    resume = threading.Event()
+    initial_status, stop, restart = display.status, display.stop, display.restart
+
+    def stall():
+        pc.close()
+        assert resume.wait(3), 'watchdog waited for the blocked service'
+
+    def status():
+        state = display.state
+        phase = 'restart status' if display.attempts else 'stop status' if state == 'stopped' else 'initial status'
+        if fault == phase:
+            stall()
+        return state
+
+    def stop_request():
+        if fault == 'stop':
+            stall()
+        stop()
+        if fault.startswith('restart'):
+            pc.close()
+
+    def restart_request():
+        if fault == 'restart':
+            stall()
+        restart()
+
+    display.status, display.stop, display.restart = status, stop_request, restart_request
+    with link() as (host, pc), link() as (other, sender):
+        pc.write(b'L')
+        sender.write(b'L')
+        try:
+            start = time.monotonic()
+            expected = 'initial display state' if fault == 'initial status' else 'display recovery'
+            with pytest.raises(RuntimeError, match=f'{expected} unconfirmed'):
+                supervise(display, host, None, startup=1, idle=1)
+            assert time.monotonic() - start < 1 and pc.closed
+            pending = display.pending
+            assert not pending.done() and display.lock.locked()
+            with pytest.raises(RuntimeError, match='display busy'):
+                supervise(display, other, None, startup=1, idle=1)
+            assert display.pending is pending and display.child is None
+        finally:
+            resume.set()
+        pending.result(timeout=1)
+        assert display.lock.acquire(timeout=1)
+        display.lock.release()
+        # Even a late "running" reply cannot authorize a new handoff.
+        display.status = lambda: 'stopped'
+        with pytest.raises(RuntimeError, match='initial display state unconfirmed'):
+            supervise(display, other, None, startup=1, idle=1)
+        display.status, display.stop, display.restart = initial_status, stop, restart
+        display.state = 'running'  # Independent confirmation after simulated service recovery.
+
+        def launch(spawn):
+            child = spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
+            sender.write(b'S')
+            return child
+
+        assert supervise(display, other, launch, startup=1, idle=1) == 'stop'
+        assert display.child.returncode == -signal.SIGTERM and display.state == 'running'
+
+
+@pytest.mark.parametrize('stage', ['before', 'after'])
+@pytest.mark.parametrize('event', ['link lost', 'stop', 'startup timeout'])
+def test_watchdog_stalled_launcher(stage, event):
+    display = Display()
+    stalled, resume, finished = threading.Event(), threading.Event(), threading.Event()
+    cmd = (sys.executable, '-I', '-c', 'import signal; signal.pause()')
+
+    def launch(spawn):
+        if stage == 'after':
+            child = spawn(*cmd)
+            child.send_signal(signal.SIGSTOP)
+            os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
+        stalled.set()
+        assert resume.wait(5)
+        with pytest.raises(RuntimeError, match='launch revoked'):
+            spawn(*cmd)
+        finished.set()
+        return child if stage == 'after' else None
+
+    with link() as (host, pc), ThreadPoolExecutor(1) as pool:
+        pc.write(b'L')
+        startup = 0.3 if event == 'startup timeout' else 4
+        task = pool.submit(supervise, display, host, launch, startup=startup, idle=1)
+        try:
+            assert stalled.wait(2)
+            if event == 'link lost':
+                pc.close()
+            elif event == 'stop':
+                pc.write(b'S')
+            assert task.result(timeout=2) == event
+            assert display.state == 'running' and display.attempts == 1
+            if stage == 'after':
+                assert display.child.returncode == -signal.SIGKILL and display.child.stdout.closed
+            else:
+                assert display.child is None
+
+            # Resume the stale launcher while a new receiver owns the same display.
+            with link() as (other, sender):
+                def replacement(spawn):
+                    child = spawn(*cmd)
+                    resume.set()
+                    assert finished.wait(1) and display.child is child and child.poll() is None
+                    sender.write(b'S')
+                    return child
+
+                sender.write(b'L')
+                assert supervise(display, other, replacement, startup=2, idle=1) == 'stop'
+                assert display.child.returncode == -signal.SIGTERM and display.attempts == 2
+        finally:
+            resume.set()
+
+
+@pytest.mark.parametrize('succeeds', [True, False], ids=['created', 'failed'])
+def test_watchdog_creation_pending(succeeds):
+    display = Display()
+    create = display.launch
+    entered, resume = threading.Event(), threading.Event()
+
+    def slow_create(*cmd):
+        entered.set()
+        assert resume.wait(4)
+        if not succeeds:
+            raise OSError('late creation failure')
+        return create(*cmd)
+
+    def launch(spawn):
+        return spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
+
+    display.launch = slow_create
+    with link() as (host, pc), ThreadPoolExecutor(1) as pool:
+        pc.write(b'L')
+        task = pool.submit(supervise, display, host, launch, startup=4, idle=1)
+        try:
+            assert entered.wait(2)
+            pc.close()
+            with pytest.raises(RuntimeError, match='creation pending'):
+                task.result(timeout=1)
+            assert display.state == 'stopped' and display.attempts == 0
+            with pytest.raises(RuntimeError, match='display busy'):
+                supervise(display, host, None, startup=1, idle=1)
+        finally:
+            resume.set()
+        assert display.lock.acquire(timeout=2)
+        display.lock.release()
+        if succeeds:
+            assert display.child.returncode == -signal.SIGTERM and display.child.stdout.closed
+        else:
+            assert display.child is None
+        assert display.state == 'running' and display.attempts == 1
+
+
+@pytest.mark.parametrize('fault', ['exception', 'wrong handle'])
+def test_watchdog_launcher_fails_after_creation(fault):
+    display = Display()
+
+    def launch(spawn):
+        spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
+        if fault == 'wrong handle':
+            return object()
+        raise OSError('launcher failed after creation')
+
+    with link() as (host, pc):
+        pc.write(b'L')
+        error = (OSError, 'failed after creation') if fault == 'exception' else (RuntimeError, 'launch unconfirmed')
+        with pytest.raises(error[0], match=error[1]):
+            supervise(display, host, launch, startup=1, idle=1)
+    assert display.child.returncode == -signal.SIGTERM and display.state == 'running'
+
+
 @pytest.mark.parametrize('event', ['stop', 'link lost', 'PC crash', 'receiver killed',
-                                  'startup timeout', 'frames stalled', 'invalid progress'])
+                                  'startup timeout', 'frames stalled', 'invalid progress', 'callback timeout'])
 def test_watchdog_independent_processes(event):
     display = Display()
     sender = """import os, signal
@@ -135,6 +364,15 @@ signal.pause()
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if sys.argv[1] == 'invalid progress':
     os.write(1, b'?')
+elif sys.argv[1] == 'callback timeout':
+    os.write(1, b'0')
+    try:
+        for _ in range(12):
+            os.write(1, b'1B')
+            time.sleep(0.05)
+        os.write(1, b'A')  # Too late even though slot 1 kept returning.
+    except BrokenPipeError:
+        pass  # Simulate a stuck receiver even after the watchdog closes its pipe.
 elif sys.argv[1] != 'startup timeout':
     for _ in range(12):
         os.write(1, b'.')
@@ -142,8 +380,8 @@ elif sys.argv[1] != 'startup timeout':
 signal.pause()
 """
 
-    def launch():
-        return display.launch(sys.executable, '-I', '-c', receiver, event)
+    def launch(spawn):
+        return spawn(sys.executable, '-I', '-c', receiver, event)
 
     with subprocess.Popen([sys.executable, '-I', '-c', sender], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, bufsize=0) as pc:
@@ -163,7 +401,7 @@ signal.pause()
             assert reason == expected.get(event, event)
             if event != 'PC crash':
                 assert pc.poll() is None
-            if event in ('startup timeout', 'frames stalled'):
+            if event in ('startup timeout', 'frames stalled', 'callback timeout'):
                 assert display.child.returncode == -signal.SIGKILL
             if event == 'frames stalled':
                 assert time.monotonic() - start >= 0.55 + 0.2 + 0.25
@@ -171,6 +409,42 @@ signal.pause()
         finally:
             if pc.poll() is None:
                 pc.kill()
+
+
+@pytest.mark.parametrize('fault', ['stop', 'killed', 'suspended', 'restart failed'])
+def test_watchdog_process_loss(fault):
+    display = Display()
+    if fault == 'restart failed':
+        display.restart = lambda: None
+
+    def launch(spawn):
+        return spawn(sys.executable, '-I', '-c', 'import os, signal; os.write(1, b"."); signal.pause()')
+
+    def interrupt(count, watchdog):
+        assert count == 1 and display.state == 'stopped' and display.child.poll() is None
+        if fault == 'stop':
+            pc.write(b'S')
+        elif fault == 'suspended':
+            watchdog.send_signal(signal.SIGSTOP)
+        else:
+            watchdog.kill()
+
+    with link() as (host, pc):
+        pc.write(b'L')
+
+        def run():
+            return supervise(display, host, launch, startup=2, idle=0.2, on_progress=interrupt, monitor=process_monitor)
+
+        if fault == 'restart failed':
+            with pytest.raises(RuntimeError, match='display recovery unconfirmed'):
+                run()
+            with pytest.raises(RuntimeError, match='initial display state unconfirmed'):
+                run()
+        else:
+            expected = {'stop': 'stop', 'suspended': 'watchdog stalled', 'killed': 'watchdog lost'}
+            assert run() == expected[fault]
+            assert display.state == 'running' and display.attempts == 1
+        assert display.child.returncode == -signal.SIGTERM and not display.lock.locked()
 
 
 @pytest.mark.parametrize('fault', ['retry', 'lost reply', 'never starts', 'no status', 'restart failed',
@@ -227,12 +501,244 @@ def test_watchdog_rejects_overlap_and_ignores_old_pipe():
         first.write(b'LS')
         display.restart = restart
         pc.write(b'LS')
-        def launch():
-            return display.launch(sys.executable, '-I', '-c', 'import signal; signal.pause()')
+
+        def launch(spawn):
+            return spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
 
         assert supervise(display, host, launch, startup=1, idle=1) == 'stop'
         assert old.read(2) == b'LS'
         assert display.attempts == 2 and display.state == 'running'
+
+
+def five_packets(encoder):
+    cmd = n3.command(frames=5) if encoder == 'nvenc' else x264_command(5)
+    data = subprocess.check_output(cmd, timeout=20)
+    units = n3.video.split_aus(bytearray(data), flush=True)
+    assert [n3.video.analyze_au(unit)[1] for unit in units] == [1, 0, 0, 0, 0]
+    return [n3.video.frame_au(unit) for unit in units]
+
+
+def guarded_run(lease, running, control, fault, receiver=None):
+    """Only the simulated service state and the outer lock survive supervisor death."""
+    display = Display()
+    stop, restart = display.stop, display.restart
+
+    def crash(watchdog=None):
+        child = display.child
+        if child and fault == 'suspended':
+            child.send_signal(signal.SIGSTOP)
+            os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
+        control.send(('armed', os.getpid(), child and child.pid, watchdog and watchdog.pid))
+        assert control.poll(5) and control.recv() == 'crash'
+        os.kill(os.getpid(), signal.SIGKILL)
+
+    def stop_service():
+        stop()
+        running.value = False
+        if fault == 'startup':
+            crash()
+
+    def restore_service():
+        restart()
+        running.value = fault != 'restart failed'
+        control.send(('restart', os.getpid()))
+
+    def status():
+        assert not lease.acquire(False), 'display released before status check'
+        if fault == 'status lost' and display.attempts:
+            raise OSError('simulated missing confirmation')
+        return 'running' if running.value else 'stopped'
+
+    display.status = status
+    display.stop, display.restart = stop_service, restore_service
+
+    def session():
+        returned = 0
+
+        def progress(count, watchdog):
+            nonlocal returned
+            returned += count
+            if returned == 5:
+                crash(watchdog)
+
+        with link() as (host, pc):
+            def launch(spawn):
+                if receiver:
+                    with socket.socket() as listener:
+                        listener.bind(('127.0.0.1', 0))
+                        listener.listen(1)
+                        env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
+                        env.pop('N3_AUTO_RECOVERY', None)
+                        child = spawn(receiver, stdin=listener, env=env)
+                        control.send(('listen', listener.getsockname()))
+                        return child
+                return spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
+
+            if fault == 'creation':
+                create = display.launch
+
+                def interrupted(*cmd):
+                    create(*cmd)
+                    crash()  # No process handle has reached the supervisor yet.
+
+                display.launch = interrupted
+            pc.write(b'L')
+            if fault == 'already stopped':
+                with pytest.raises(RuntimeError, match='initial display state unconfirmed'):
+                    supervise(display, host, None, startup=1, idle=1)
+                return
+            if fault == 'clean':
+                pc.write(b'S')
+            reason = supervise(display, host, launch, startup=5, idle=5, monitor=process_monitor,
+                               on_progress=progress)
+            assert reason == 'stop'
+
+    try:
+        control.send(guard_session(display, lease, session))
+    except RuntimeError as exc:
+        control.send(str(exc))
+    finally:
+        control.close()
+
+
+@contextmanager
+def recovery_process(ctx, lease, running, fault, receiver=None):
+    local, remote = ctx.Pipe()
+    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver))
+    guard.start()
+    remote.close()
+
+    def receive():
+        assert local.poll(5), 'no response from recovery process'
+        return local.recv()
+
+    with local:
+        try:
+            yield guard.pid, local, receive
+        finally:
+            local.close()
+            guard.join(7)
+            if guard.is_alive():
+                guard.kill()
+                guard.join(2)
+            assert guard.exitcode == 0
+            guard.close()
+
+
+@pytest.mark.parametrize('fault', ['startup', 'creation', 'clean', 'already stopped'])
+def test_guard_during_startup(fault):
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', fault != 'already stopped')
+    with recovery_process(ctx, lease, running, fault) as (owner, control, receive):
+        if fault == 'already stopped':
+            assert receive() == (0, {}) and not running.value
+            return
+        if fault != 'clean':
+            phase, supervisor, receiver, _ = receive()
+            assert phase == 'armed' and supervisor != owner and not running.value
+            control.send('crash')
+        phase, restored_by = receive()
+        assert phase == 'restart' and (restored_by == owner) == (fault != 'clean')
+        status, exits = receive()
+        assert status == (0 if fault == 'clean' else -signal.SIGKILL)
+        assert exits == ({receiver: -signal.SIGTERM} if fault == 'creation' else {})
+        assert running.value
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'restart failed', 'status lost'])
+def test_guard_supervisor_loss(stream_receiver, encoder, fault):
+    video = b''.join(five_packets(encoder))
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, fault, stream_receiver) as (owner, control, receive), \
+            socket.socket() as client, ExitStack() as cleanup:
+        client.settimeout(3)
+        client.bind(('127.0.0.1', 0))
+        control.send(client.getsockname()[1])
+        phase, address = receive()
+        assert phase == 'listen'
+        client.connect(address)
+        assert n3.feedback(client) == b'N3H\x01'
+        client.sendall(video)
+        phase, supervisor, receiver, watchdog = receive()
+        assert phase == 'armed' and len({owner, supervisor, receiver, watchdog}) == 4
+        fds = []
+        for pid in (supervisor, receiver, watchdog):
+            fd = os.pidfd_open(pid)
+            cleanup.callback(os.close, fd)
+            fds.append(fd)
+        assert not running.value and not select.select(fds, [], [], 0)[0]
+        with recovery_process(ctx, lease, running, 'clean') as (_, _, competing):
+            assert competing() == 'display busy'
+        control.send('crash')
+        assert receive() == ('restart', owner)
+        assert len(select.select(fds, [], [], 0)[0]) == 3
+        unconfirmed = fault in ('restart failed', 'status lost')
+        if unconfirmed:
+            assert receive() == receive() == ('restart', owner)
+            assert receive() == 'display recovery unconfirmed'
+            assert bool(running.value) == (fault == 'status lost')
+        else:
+            status, exits = receive()
+            assert status == -signal.SIGKILL and running.value
+            assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
+            assert watchdog in exits
+        with pytest.raises(ConnectionRefusedError):
+            socket.create_connection(address, timeout=1).close()
+
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        if unconfirmed:
+            assert retry() == 'display busy'
+        else:
+            assert retry()[0] == 'restart' and retry() == (0, {})
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('fault', ['stop', 'link lost', 'incomplete'])
+def test_watchdog_h264_release(stream_receiver, encoder, fault, capfd):
+    video = b''.join(five_packets(encoder))
+    display = Display()
+    with ExitStack() as pipes, ThreadPoolExecutor(1) as pool:
+        late = None
+        for attempt, event in enumerate((fault, 'stop'), 1):
+            display.started.clear()
+            progress = threading.Semaphore(0)
+            with link() as (host, pc), socket.socket() as listener, socket.socket() as client:
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(1)
+                client.bind(('127.0.0.1', 0))
+                client.settimeout(3)
+                env = dict(os.environ, N3_FIRST=str(client.getsockname()[1]),
+                           N3_WATCHDOG_PROGRESS='incomplete' if event == 'incomplete' else 'release')
+                env.pop('N3_AUTO_RECOVERY', None)
+
+                def launch(spawn):
+                    nonlocal late
+                    child = spawn(stream_receiver, stdin=listener, env=env)
+                    # Retain only the first pipe. The second release must also survive a closed reader.
+                    if attempt == 1:
+                        late = pipes.enter_context(os.fdopen(os.dup(child.stdout.fileno()), 'rb'))
+                    return child
+
+                pc.write(b'L')
+                task = pool.submit(supervise, display, host, launch, startup=2, idle=1, monitor=process_monitor,
+                                   on_progress=lambda count, proc: progress.release(count))
+                assert display.started.wait(2)
+                client.connect(listener.getsockname())
+                assert n3.feedback(client) == b'N3H\x01'
+                client.sendall(video)
+                assert progress.acquire(timeout=2)
+                if event == 'stop':
+                    pc.write(b'S')
+                else:
+                    pc.close()  # Lose the host without a TCP FIN.
+                assert task.result(timeout=4) == ('stop' if event == 'stop' else 'link lost')
+                assert not progress.acquire(blocking=False)
+                assert display.child.returncode == (4 if event == 'incomplete' else 0)
+                assert display.attempts == attempt and display.state == 'running'
+        assert late.read() == (b'DB' if fault == 'incomplete' else b'DBC')
+    assert capfd.readouterr().err.count('release unconfirmed: frame 2 still held') == int(fault == 'incomplete')
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
@@ -241,16 +747,14 @@ def test_watchdog_rejects_overlap_and_ignores_old_pipe():
     ('frozen receiver', 'frames stalled'), ('lost host', 'link lost'),
     ('held display', 'frames stalled'), ('reconnect', 'stop'),
     ('no reconnect', 'frames stalled'), ('steady', 'stop'),
+    ('delayed', 'stop'), ('missing', 'callback timeout'), ('blocked', 'frames stalled'),
 ])
 def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
-    cmd = n3.command(frames=5) if encoder == 'nvenc' else x264_command(5)
-    data = subprocess.check_output(cmd, timeout=20)
-    units = n3.video.split_aus(bytearray(data), flush=True)
-    assert [n3.video.analyze_au(unit)[1] for unit in units] == [1, 0, 0, 0, 0]
-    packets = [n3.video.frame_au(unit) for unit in units]
+    packets = five_packets(encoder)
     display = Display()
     returned = threading.Semaphore(0)
     idle = 4 if fault in ('reconnect', 'no reconnect') else 0.8
+    ownership = fault in ('delayed', 'missing', 'blocked')
 
     def expect_frames(count):
         for _ in range(count):
@@ -265,21 +769,33 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         listener.listen(1)
         address = listener.getsockname()
         env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
-                   N3_WATCHDOG_PROGRESS='1')
+                   N3_WATCHDOG_PROGRESS=fault if ownership else '1')
         env.pop('N3_AUTO_RECOVERY', None)
 
-        def launch():
-            return display.launch(stream_receiver, stdin=listener, env=env)
+        def launch(spawn):
+            return spawn(stream_receiver, stdin=listener, env=env)
 
         with ThreadPoolExecutor(1) as pool:
             pc.write(b'L')
-            task = pool.submit(supervise, display, host, launch, startup=1.5, idle=idle,
-                               on_progress=returned.release)
+            options = dict(on_progress=returned.release)
+            if ownership:
+                options.update(monitor=process_monitor, on_progress=lambda count, proc: returned.release(count))
+            task = pool.submit(supervise, display, host, launch, startup=1.5, idle=idle, **options)
             assert display.started.wait(2)
             listener.close()
             first.connect(address)
             assert n3.feedback(first) == b'N3H\x01'
-            if fault == 'before IDR':
+            if ownership:
+                first.sendall(b''.join(packets))
+                expect_frames(4 if fault == 'missing' else 5)
+                # A second IDR starts another five pictures, crossing the eight-buffer boundary.
+                first.sendall(b''.join(packets))
+                if fault == 'delayed':
+                    expect_frames(5)
+                    pc.write(b'S')
+                else:
+                    expect_frames(3)
+            elif fault == 'before IDR':
                 # Traffic and keyframe requests must not keep a blank screen alive.
                 first.sendall(packets[1])
                 time.sleep(0.6)
@@ -323,14 +839,44 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         assert not returned.acquire(blocking=False)
         if fault in ('held display', 'reconnect'):
             assert 'dec=10 push=9 pop=6' in capfd.readouterr().err
+        if fault in ('missing', 'blocked'):
+            log = capfd.readouterr().err
+            assert 'decoder waiting for frame 0' in log
+            assert ('return worker blocked' in log) == (fault == 'blocked')
         assert display.child.returncode == (-signal.SIGKILL if fault == 'frozen receiver' else -signal.SIGTERM)
         assert display.state == 'running' and display.attempts == 1
         with pytest.raises(ConnectionRefusedError):
             socket.create_connection(address, timeout=1).close()
 
 
-@pytest.mark.skipif(os.getenv('N3_TEST_WATCHDOG_SESSION') != '1',
-                    reason='requires private PipeWire, NVENC and NetworkManager namespaces')
+@contextmanager
+def network_lab():
+    lab = n3.ROOT / 'tests/n3_network_namespace.sh'
+    control, peer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    with control, peer, subprocess.Popen(['bash', lab, 'watchdog'], stdin=peer) as proc:
+        peer.close()
+        try:
+            yield control
+        finally:
+            control.close()
+            assert proc.wait(timeout=15) == 0
+
+
+def lab_request(control, command):
+    try:
+        control.sendall(command)
+        reply = control.recv(8)
+    except OSError as exc:
+        raise ValueError('NetworkManager test channel failed') from exc
+    assert reply, 'NetworkManager test channel closed'
+    return reply
+
+
+watchdog_session = pytest.mark.skipif(os.getenv('N3_TEST_WATCHDOG_SESSION') != '1',
+                                      reason='requires private PipeWire, NVENC and NetworkManager namespaces')
+
+
+@watchdog_session
 @pytest.mark.parametrize('encoder', ['pipewire'])
 @pytest.mark.parametrize('freeze', [False, True], ids=['recover', 'freeze'])
 def test_watchdog_session(stream_receiver, monkeypatch, freeze):
@@ -349,9 +895,9 @@ def test_watchdog_session(stream_receiver, monkeypatch, freeze):
 
     def watch(listener, env, send):
         with link() as (host, pc), tempfile.TemporaryFile() as log, ThreadPoolExecutor(1) as pool:
-            def launch():
-                return display.launch(stream_receiver, stdin=listener, env=dict(env, N3_WATCHDOG_PROGRESS='1'),
-                                      stderr=log)
+            def launch(spawn):
+                return spawn(stream_receiver, stdin=listener, env=dict(env, N3_WATCHDOG_PROGRESS='1'),
+                             stderr=log)
 
             pc.write(b'L')
             task = pool.submit(supervise, display, host, launch, startup=10, idle=4, on_progress=progress)
@@ -374,20 +920,15 @@ def test_watchdog_session(stream_receiver, monkeypatch, freeze):
 
     @contextmanager
     def network():
-        lab = n3.ROOT / 'tests/n3_network_namespace.sh'
-        control, peer = socket.socketpair(type=socket.SOCK_SEQPACKET)
-        with control, peer, subprocess.Popen(['bash', lab, 'watchdog'], stdin=peer) as proc:
-            peer.close()
+        with network_lab() as control:
             control.settimeout(10)
 
             def configured():
-                control.sendall(b'check')
-                return control.recv(8) == b'active'
+                return lab_request(control, b'check') == b'active'
 
             def maintain():
                 nonlocal frozen
-                control.sendall(b'frame')
-                reply = control.recv(8)
+                reply = lab_request(control, b'frame')
                 if reply != b'-':
                     timeouts.append(int(reply))
                 if freeze and not frozen and returned >= (31 if long_run else 2) * n3.FPS:
@@ -397,12 +938,8 @@ def test_watchdog_session(stream_receiver, monkeypatch, freeze):
             try:
                 yield 'n3lab0', configured, maintain
             finally:
-                try:
-                    assert portal.proc.poll() is not None and configured()
-                    assert display.state == 'running' and display.attempts == 1
-                finally:
-                    control.close()
-                    assert proc.wait(timeout=15) == 0
+                assert portal.proc.poll() is not None and configured()
+                assert display.state == 'running' and display.attempts == 1
 
     def session(connect, run_reader):
         assert n3.run_offline_session(portal, frames, connect, network=network, receiver=run_reader)
@@ -420,3 +957,120 @@ def test_watchdog_session(stream_receiver, monkeypatch, freeze):
     expected = ([120] if freeze else [120, 150, 180]) if long_run else []
     assert len(timeouts) == len(expected) and all(abs(a - b) <= 2 for a, b in zip(timeouts, expected))
     print(f'{returned} frame returns, checkpoint timeouts {timeouts} s, frozen={frozen}')
+
+
+def isolated_sender(command, control, pc, client, address, renewal):
+    frames = 45 * n3.FPS
+    command.extend(['--rate-sample', str(frames + 1)])
+    portal = n3.capture.PortalCapture(n3.FPS, 'unused', command=command)
+    control.settimeout(10)
+
+    @contextmanager
+    def network():
+        def maintain():
+            reply = lab_request(control, b'frame')
+            if reply != b'-':
+                renewal.value = int(reply)
+
+        yield 'n3lab0', lambda: lab_request(control, b'check') == b'active', maintain
+
+    def connect(timeout):
+        client.settimeout(timeout)
+        client.connect(address)
+        return client
+
+    def receiver(stream):
+        pc.sendall(b'L')
+        return stream()
+
+    n3.run_offline_session(portal, frames, connect, network=network, receiver=receiver)
+    raise AssertionError('The sender survived the crash test')
+
+
+@watchdog_session
+@pytest.mark.parametrize('encoder', ['pipewire'])
+@pytest.mark.parametrize('frozen', [False, True], ids=['responsive', 'suspended'])
+@pytest.mark.parametrize('both', [False, True], ids=['sender', 'both'])
+def test_watchdog_session_sender_crash(stream_receiver, monkeypatch, frozen, both):
+    from test_linux_n3_pipewire import generated_monitor
+
+    after_renewal = os.getenv('N3_TEST_ENDURANCE') == '1'
+    display = Display()
+    ctx = multiprocessing.get_context('spawn')
+    renewal = ctx.Value('i', 0, lock=False)
+    returned = 0
+    killed = None
+
+    def children(pid):
+        return Path(f'/proc/{pid}/task/{pid}/children').read_text().split()
+
+    def progress(count, watchdog):
+        nonlocal returned, killed
+        returned += count
+        if killed is not None or returned < n3.FPS or (after_renewal and not renewal.value):
+            return
+        # Track only this sender's capture helper, timeout and FFmpeg across reparenting.
+        direct = children(sender.pid)
+        encoder, = [child for pid in direct for child in children(pid)]
+        assert len(direct) == 2 and Path(f'/proc/{encoder}/comm').read_text().strip() == 'ffmpeg'
+        for pid in [*direct, encoder]:
+            fd = os.pidfd_open(int(pid))
+            cleanup.callback(os.close, fd)
+            helpers.append(fd)
+        assert not select.select(helpers, [], [], 0)[0]
+        assert display.state == 'stopped' and display.child.poll() is None
+        if frozen:
+            display.child.send_signal(signal.SIGSTOP)
+            status = os.waitid(os.P_PID, display.child.pid, os.WSTOPPED | os.WEXITED | os.WNOWAIT)
+            assert status.si_code == os.CLD_STOPPED
+        killed = time.monotonic()
+        if both:
+            watchdog.kill()
+        sender.kill()
+        if both:
+            assert watchdog.wait(timeout=1) == -signal.SIGKILL
+
+    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal, network_lab() as control, ExitStack() as cleanup:
+        helpers = []
+        host, pc = socket.socketpair()
+        with host, pc, socket.socket() as listener, socket.socket() as client:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen(1)
+            address = listener.getsockname()
+            client.bind(('127.0.0.1', 0))
+            env = dict(os.environ, N3_FIRST=str(client.getsockname()[1]), N3_SECOND='0', N3_WATCHDOG_PROGRESS='1')
+            env.pop('N3_AUTO_RECOVERY', None)
+
+            def launch(spawn):
+                receiver = spawn(stream_receiver, stdin=listener, env=env)
+                listener.close()
+                return receiver
+
+            sender = ctx.Process(target=isolated_sender, args=(portal.cmd, control, pc, client, address, renewal))
+            sender.start()
+            try:
+                # Only the sender can keep the video, watchdog and network links alive.
+                client.close()
+                pc.close()
+                control.close()
+                reason = supervise(display, host, launch, startup=12, idle=4,
+                                   on_progress=progress, monitor=process_monitor)
+                assert killed is not None and reason == ('watchdog lost' if both else 'link lost')
+                assert display.state == 'running' and display.attempts == 1
+                assert display.child.returncode == (-signal.SIGKILL if frozen else -signal.SIGTERM)
+                elapsed = time.monotonic() - killed
+                assert elapsed < 4
+                sender.join(3)
+                assert sender.exitcode == -signal.SIGKILL
+                for fd in helpers:
+                    assert select.select([fd], [], [], 3)[0], 'capture or encoder survived sender death'
+                with pytest.raises(ConnectionRefusedError):
+                    socket.create_connection(address, timeout=1).close()
+            finally:
+                if sender.is_alive():
+                    sender.kill()
+                    sender.join(3)
+                sender.close()
+    assert abs(renewal.value - 120) <= 2 if after_renewal else renewal.value == 0
+    print(f'{returned} returns, frozen={frozen}, {reason}, renewed timeout {renewal.value} s, '
+          f'simulated recovery {elapsed:.3f} s')

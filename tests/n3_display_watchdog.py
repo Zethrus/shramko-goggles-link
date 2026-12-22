@@ -2,32 +2,116 @@
 """Offline supervisor for a simulated display, separate from both test processes."""
 import os
 import select
+import signal
+import socket
 import subprocess
+import sys
+import threading
 import time
+from concurrent.futures import Future
 
 
-def _monitor(host, child, deadline, idle, on_progress):
+SERVICE_TIMEOUT = 0.2
+
+
+def _background(operation):
+    reply = Future()
+
+    def run():
+        try:
+            reply.set_result(operation())
+        except BaseException as exc:
+            reply.set_exception(exc)
+
+    threading.Thread(target=run, daemon=True).start()
+    return reply
+
+
+def _request(display, operation, deadline=None):
+    # A timed-out stop can still take effect. Never overlap it or reuse its reply.
+    if display.pending is not None and not display.pending.done():
+        raise TimeoutError('previous display request still pending')
+    limit = time.monotonic() + SERVICE_TIMEOUT
+    if deadline is not None:
+        limit = min(limit, deadline)
+    if time.monotonic() >= limit:
+        raise TimeoutError('display request deadline expired')
+    reply = display.pending = _background(operation)
+    result = reply.result(timeout=max(0, limit - time.monotonic()))
+    if time.monotonic() >= limit:
+        raise TimeoutError('late display reply')
+    return result
+
+
+def _monitor(host, frames, deadline, idle, on_progress):
     # Each session has private pipes. Only receiver progress renews the deadline.
     expired = 'startup timeout'
+    pending = {}
+    tracked = None
     while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            return expired
-        ready, _, _ = select.select([host, child.stdout], [], [], remaining)
-        if not ready or time.monotonic() >= deadline:
-            return expired
+        oldest = min(pending.values(), default=float('inf'))
+        limit = min(deadline, oldest)
+        ready, _, _ = select.select([host, frames], [], [], max(0, limit - time.monotonic()))
+        now = time.monotonic()
+        if not ready or now >= limit:
+            return 'callback timeout' if oldest <= deadline else expired
         if host in ready:
-            return 'stop' if os.read(host.fileno(), 1) == b'S' else 'link lost'
-        progress = os.read(child.stdout.fileno(), 4096)
+            return 'stop' if os.read(host, 1) == b'S' else 'link lost'
+        progress = os.read(frames, 4096)
         # The receiver may have exited with its last frame returns still buffered.
         if not progress:
             return 'receiver exited'
-        if progress.strip(b'.'):
+        # The pinned model sends dots. The ownership model pairs slots 0..7 with A..H.
+        if tracked is None:
+            tracked = not progress.startswith(b'.')
+        count = len(progress)
+        if tracked:
+            count = 0
+            for event in progress:
+                slot = event - ord('0')
+                returned = event - ord('A')
+                if 0 <= slot < 8 and slot not in pending:
+                    pending[slot] = now + idle
+                elif returned in pending:
+                    del pending[returned]
+                    count += 1
+                else:
+                    return 'invalid progress'
+        elif progress.strip(b'.'):
             return 'invalid progress'
+        if not count:
+            continue
         expired = 'frames stalled'
-        deadline = time.monotonic() + idle
+        deadline = now + idle
         if on_progress:
-            on_progress(len(progress))
+            on_progress(count)
+
+
+def process_monitor(host, frames, deadline, idle, on_progress):
+    """Keep receiver ownership in the parent if the watchdog dies or hangs."""
+    events, writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
+    cmd = [sys.executable, '-I', __file__, str(frames), str(deadline), str(idle)]
+    with events, writer, subprocess.Popen(cmd, stdin=host, stdout=writer, pass_fds=(frames,)) as watchdog:
+        writer.close()
+        try:
+            while True:
+                # Give the watchdog time to report its own timeout first.
+                events.settimeout(max(0, deadline - time.monotonic()) + 0.5)
+                try:
+                    event = events.recv(4096)
+                except TimeoutError:
+                    return 'watchdog stalled'
+                if not event:
+                    return 'watchdog lost'
+                if event.strip(b'.'):
+                    return event.decode('ascii') if watchdog.wait(timeout=1) == 0 else 'watchdog lost'
+                deadline = time.monotonic() + idle
+                if on_progress:
+                    on_progress(len(event), watchdog)
+        finally:
+            if watchdog.poll() is None:
+                watchdog.kill()
+                watchdog.wait(timeout=1)
 
 
 def _recover(display, child):
@@ -43,46 +127,177 @@ def _recover(display, child):
     # An acknowledgement may be lost even when the simulated request succeeded.
     for attempt in range(4):
         try:
-            if display.status() == 'running':
+            if _request(display, display.status) == 'running':
                 return
         except OSError:
             pass
         if attempt == 3:
             break
         try:
-            display.restart()
+            _request(display, display.restart)
         except OSError:
             pass
         time.sleep(0.05)
     raise RuntimeError('display recovery unconfirmed')
 
 
-def supervise(display, host, launch, *, startup, idle, on_progress=None):
+def _children():
+    with open('/proc/thread-self/children', encoding='ascii') as children:
+        return [int(pid) for pid in children.read().split()]
+
+
+def _reap_adopted():
+    """Only in a dedicated Linux subreaper. Its only children are from this session."""
+    exits = {}
+    deadline = time.monotonic() + 1.5
+    while pids := _children():
+        for pid in pids:
+            fd = os.pidfd_open(pid)
+            try:
+                for sig, grace in ((signal.SIGTERM, 0.25), (signal.SIGKILL, 1)):
+                    try:
+                        signal.pidfd_send_signal(fd, sig)
+                    except ProcessLookupError:
+                        pass  # Already exited, still needs reaping.
+                    wait = max(0, min(grace, deadline - time.monotonic()))
+                    if select.select([fd], [], [], wait)[0]:
+                        exits[pid] = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+                        break
+                else:
+                    raise RuntimeError('receiver exit unconfirmed')
+            finally:
+                os.close(fd)
+    return exits
+
+
+def guard_session(display, lease, run):
+    """Run in a fresh, single-threaded test process, never in the pytest runner."""
+    import ctypes
+
+    if threading.active_count() != 1 or _children():
+        raise RuntimeError('recovery needs a dedicated process')
+    if not lease.acquire(False):
+        raise RuntimeError('display busy')
+    # PR_SET_CHILD_SUBREAPER also covers death between process creation and registration.
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
+        raise RuntimeError('cannot adopt receiver processes')
+    changed, marker = os.pipe()
+    pid = os.fork()
+    if not pid:
+        os.close(changed)
+        stop = display.stop
+
+        def mark_stop():
+            os.write(marker, b'S')
+            stop()
+
+        display.stop = mark_stop
+        try:
+            run()
+        except BaseException:
+            os._exit(1)
+        os._exit(0)
+    os.close(marker)
+    with os.fdopen(changed, 'rb') as handoff:
+        status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        exits = _reap_adopted()
+        # Never restart a display that was already stopped before this session.
+        if handoff.read(1) == b'S':
+            with display.lock:
+                _recover(display, None)
+    # An unconfirmed exit or restart keeps the shared lock closed to new sessions.
+    lease.release()
+    return status, exits
+
+
+def _launch(display, host, launch, created, deadline):
+    def spawn(*args, **kwargs):
+        # Claim the one launch slot atomically against cancellation by the supervisor.
+        if created.done() or not created.set_running_or_notify_cancel():
+            raise RuntimeError('receiver launch revoked')
+        try:
+            child = display.launch(*args, **kwargs)
+        except BaseException:
+            created.set_result(None)
+            raise
+        created.set_result(child)
+        return child
+
+    launcher = _background(lambda: launch(spawn))
+    while not launcher.done():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return 'startup timeout'
+        ready, _, _ = select.select([host], [], [], min(remaining, 0.01))
+        if ready:
+            return 'stop' if os.read(host.fileno(), 1) == b'S' else 'link lost'
+    child = launcher.result()
+    if not created.done() or child is None or child is not created.result():
+        raise RuntimeError('receiver launch unconfirmed')
+    return None
+
+
+def _finish(display, created):
+    try:
+        if created is not None:
+            _recover(display, None if created.cancelled() else created.result())
+    finally:
+        # Returning a timeout cannot cancel a service operation already in progress.
+        pending = display.pending
+        if pending is not None and not pending.done():
+            pending.add_done_callback(lambda _: display.lock.release())
+        else:
+            display.lock.release()
+
+
+def supervise(display, host, launch, *, startup, idle, on_progress=None, monitor=_monitor):
     """Own one display handoff until service recovery is checked. All display calls are fakes."""
     if not display.lock.acquire(blocking=False):
         raise RuntimeError('display busy')
+    created = None
     try:
+        deadline = time.monotonic() + startup
         try:
-            initial = display.status()
+            initial = _request(display, display.status, deadline)
         except OSError as exc:
             raise RuntimeError('initial display state unconfirmed') from exc
         if initial != 'running':
             raise RuntimeError('initial display state unconfirmed')
-        child = None
-        deadline = time.monotonic() + startup
+        created = Future()
         try:
-            display.stop()
-            if display.status() != 'stopped':
-                return 'stop unconfirmed'
-            # Wait for launch permission so link loss before launch is also covered.
-            ready, _, _ = select.select([host], [], [], max(0, deadline - time.monotonic()))
-            if not ready or time.monotonic() >= deadline:
-                return 'startup timeout'
-            if os.read(host.fileno(), 1) != b'L':
-                return 'link lost'
-            child = launch()
-            return _monitor(host, child, deadline, idle, on_progress)
-        finally:
-            _recover(display, child)
+            _request(display, display.stop, deadline)
+            stopped = _request(display, display.status, deadline)
+        except TimeoutError:
+            return 'stop unconfirmed'
+        if stopped != 'stopped':
+            return 'stop unconfirmed'
+        # Wait for launch permission so link loss before launch is also covered.
+        ready, _, _ = select.select([host], [], [], max(0, deadline - time.monotonic()))
+        if not ready or time.monotonic() >= deadline:
+            return 'startup timeout'
+        if os.read(host.fileno(), 1) != b'L':
+            return 'link lost'
+        # A launch byte may still be queued when the sender dies during stop.
+        disconnected = select.poll()
+        disconnected.register(host, select.POLLHUP | select.POLLRDHUP | select.POLLERR)
+        if disconnected.poll(0):
+            return 'link lost'
+        reason = _launch(display, host, launch, created, deadline)
+        if reason:
+            return reason
+        return monitor(host.fileno(), created.result().stdout.fileno(), deadline, idle, on_progress)
     finally:
-        display.lock.release()
+        if created is not None and not created.cancel():
+            try:
+                created.result(timeout=SERVICE_TIMEOUT)
+            except TimeoutError as exc:
+                # Process creation itself is unresolved. Hold the display until we can reap it.
+                created.add_done_callback(lambda result: _finish(display, result))
+                raise RuntimeError('receiver creation pending, display recovery unconfirmed') from exc
+        _finish(display, created)
+
+
+if __name__ == '__main__':
+    reason = _monitor(0, int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]),
+                      lambda count: os.write(1, b'.' * count))
+    os.write(1, reason.encode('ascii'))

@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Single-threaded PC model. Keep the receiver's mailbox, held slots and return worker.
+#define main n3_device_main
+#include "n3_video0_rx.c"
+#undef main
+#include <assert.h>
+#include "n3_receiver_completion.h"
+
+enum { FRAMES = 8, ALL_FREE = (1 << FRAMES) - 1, LIMIT_TICKS = 5 };
+typedef struct {
+    rx_ctx_t rx;
+    uint32_t frames[FRAMES][FRM_DESC_SZ / sizeof(uint32_t)];
+    unsigned free_mask;
+    int now, deadline[FRAMES];
+    enum { RUNNING, DRAINING, STOPPED, TIMED_OUT } state;
+} display_t;
+
+static int complete(void *inst, int8_t plane, void *desc, void *user)
+{
+    display_t *d = user;
+    if (d && d->state != TIMED_OUT && d->state != STOPPED)
+        complete_frame(&d->rx, inst, plane, desc);
+    return 0;
+}
+
+static int submit(void *inst, int8_t plane, void *desc)
+{
+    display_t *d = inst;
+    int i = find_frm_idx(&d->rx, desc);
+    assert(i >= 0 && plane == 4 && d->state == RUNNING);
+    d->deadline[i] = d->now + LIMIT_TICKS;
+    return 0;
+}
+
+static int recycle(void *dev, void *req[2])
+{
+    display_t *d = dev;
+    int i = find_frm_idx(&d->rx, req[0]);
+    assert(i >= 0 && !req[1] && !(d->free_mask & (1u << i)));
+    d->free_mask |= 1u << i;
+    return 0;
+}
+
+static void start(display_t *d)
+{
+    rx_ctx_t *c = &d->rx;
+    c->disp_inst = c->vdec = d;
+    c->plane = 4;
+    c->sym.disp_push = submit;
+    c->sym.vdec_decstrm = recycle;
+    c->max_queued = 3;
+    c->nframes = FRAMES;
+    pthread_mutex_init(&c->held_mtx, NULL);
+    pthread_mutex_init(&c->present_mtx, NULL);
+    pthread_mutex_init(&c->ret_mtx, NULL);
+    pthread_cond_init(&c->ret_cv, NULL);
+    v0_mbox_init(&c->mbox);
+    d->free_mask = ALL_FREE;
+    for (int i = 0; i < FRAMES; i++) {
+        c->frm_desc[i] = d->frames[i];
+        PUT_U32(d->frames[i], 0x50, 2048 * 1080);
+        PUT_U32(d->frames[i], 0x6c, 2048 * 540);
+    }
+}
+
+static int offer(display_t *d, int i)
+{
+    if (d->state != RUNNING || !(d->free_mask & (1u << i))) return 0;
+    d->free_mask &= ~(1u << i);
+    cb_frame_full(&d->rx, d->frames[i]);
+    return 1;
+}
+
+static void service(display_t *d, int now, int stop)
+{
+    rx_ctx_t *c = &d->rx;
+    assert(now >= d->now);
+    d->now = now;
+    if (stop && d->state == RUNNING) d->state = DRAINING;
+    for (int i = 0; i < MAX_HELD_SLOTS; i++) {
+        held_slot_t *slot = &c->held[i];
+        if (slot->in_use && now >= d->deadline[slot->frm_idx]) d->state = TIMED_OUT;
+    }
+    // The parked frame never reached the display. Keep unconfirmed slots quarantined.
+    if (d->state != RUNNING && v0_mbox_has(&c->mbox))
+        enqueue_return(c, v0_mbox_take(&c->mbox));
+    g_stop = 1; // Run the real worker synchronously until its queue is empty.
+    return_worker(c);
+    g_stop = 0;
+    if (d->state == DRAINING && d->free_mask == ALL_FREE) d->state = STOPPED;
+    assert(!c->st_reclaimed && !c->ret_count);
+}
+
+static void pop(display_t *d, int i)
+{
+    complete(d, 4, d->frames[i], d);
+}
+
+static int inline_or_reject(void *inst, int8_t plane, void *desc)
+{
+    display_t *d = inst;
+    if (desc == d->frames[0]) return -1;
+    submit(inst, plane, desc);
+    return complete(inst, plane, desc, d);
+}
+
+static void check_inline(void)
+{
+    display_t d = {0};
+    start(&d);
+    d.rx.sym.disp_push = inline_or_reject;
+    for (int tick = 1; tick <= MAX_HELD_SLOTS; tick++) {
+        for (int i = 0; i < FRAMES; i++) assert(offer(&d, i));
+        pop(&d, 0); // A rejected push already queued its own return.
+        assert(!d.free_mask && d.rx.ret_count == FRAMES);
+        service(&d, tick, tick == MAX_HELD_SLOTS);
+        assert(d.free_mask == ALL_FREE);
+    }
+    assert(d.state == STOPPED && d.rx.st_errors == MAX_HELD_SLOTS);
+    assert(d.rx.st_popped == (FRAMES - 1) * MAX_HELD_SLOTS);
+}
+
+static void check_reordering(void)
+{
+    display_t d = {0};
+    start(&d);
+    assert(offer(&d, 0) && offer(&d, 1));
+    complete(NULL, 4, d.frames[0], &d);
+    complete(&d, 3, d.frames[0], &d);
+    pop(&d, 2);
+    pop(&d, 1);
+    pop(&d, 1);
+    assert(d.rx.ret_count == 1 && d.rx.ret_q[0] == 1);
+    service(&d, LIMIT_TICKS - 1, 0);
+    assert(!offer(&d, 0) && offer(&d, 1));
+    pop(&d, 0);
+    service(&d, LIMIT_TICKS, 0);
+    assert(offer(&d, 0) && !offer(&d, 1));
+    service(&d, LIMIT_TICKS, 1);
+    assert(d.state == DRAINING && !offer(&d, 2));
+    pop(&d, 1);
+    pop(&d, 0);
+    service(&d, LIMIT_TICKS + 1, 0);
+    assert(d.state == STOPPED && d.rx.st_popped == 4 && d.free_mask == ALL_FREE);
+}
+
+static void check_exhaustion(void)
+{
+    display_t d = {0};
+    start(&d);
+    // Delay the worker with three held, four superseded and one parked.
+    for (int i = 0; i < FRAMES; i++) assert(offer(&d, i));
+    assert(!d.free_mask && d.rx.ret_count == 4 && d.rx.st_pushed == 3);
+    for (int i = 0; i < FRAMES; i++) assert(!offer(&d, i));
+    pop(&d, 7); // Parked, never submitted.
+    pop(&d, 2);
+    service(&d, 1, 0);
+    const unsigned available = ALL_FREE & ~((1u << 7) | 3u); // Display holds 0, 1 and 7.
+    assert(d.rx.st_pushed == 4 && d.free_mask == available);
+    assert(offer(&d, 3));
+    service(&d, 2, 1);
+    assert(d.state == DRAINING && d.free_mask == available);
+    pop(&d, 7);
+    service(&d, LIMIT_TICKS, 0);
+    assert(d.state == TIMED_OUT && d.free_mask == (ALL_FREE & ~3u) && d.rx.st_pushed == 4);
+}
+
+static void check_missing_and_restart(void)
+{
+    display_t old = {0}, fresh = {0};
+    start(&old);
+    assert(offer(&old, 0));
+    for (int tick = 1; tick <= LIMIT_TICKS; tick++) {
+        assert(offer(&old, 1));
+        pop(&old, 1);
+        service(&old, tick, 0);
+    }
+    assert(old.state == TIMED_OUT && !offer(&old, 1) && old.free_mask == ALL_FREE - 1);
+    start(&fresh);
+    assert(offer(&fresh, 0));
+    pop(&old, 0);
+    complete(&fresh, 4, old.frames[0], &fresh);
+    assert(!old.rx.ret_count && !fresh.rx.ret_count && !offer(&fresh, 0));
+    pop(&fresh, 0);
+    service(&fresh, 1, 1);
+    assert(fresh.state == STOPPED && fresh.free_mask == ALL_FREE);
+}
+
+int main(void)
+{
+    check_inline();
+    check_reordering();
+    check_exhaustion();
+    check_missing_and_restart();
+    return 0;
+}

@@ -64,6 +64,7 @@ It does not read the installed firmware version.
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 answered 12 of 12 pings in each of [two five-minute Liftoff tests](#check-n3-connectivity-during-a-simulator-flight). The revised helper verified restoration after DHCP retries. | Video receiver availability and display recovery after a stream |
 | [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether the N3 decoder and display work on `0600` |
+| [0600 Assistant cache](N3_RECEIVER.md#verified-0600-assistant-cache) | The reconstructed system image matched the recorded hash. Its libraries export all 17 DJI functions and match all 56 versioned Android imports. | Runtime loading, buffer and callback compatibility, visible video and recovery |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
 `0600` as partial because a PC driver issue interrupted an earlier test. The
@@ -457,9 +458,17 @@ N3_TEST_WATCHDOG_SESSION=1 N3_TEST_ENDURANCE=1 .venv/bin/python -m pytest -q -s 
 The first run sends 105 seconds of generated 1080p60 video over localhost.
 The second freezes the receiver after the first checkpoint renewal. Both
 inject capture pauses, an encoder exit, a disconnect and a decoder refusal.
-The [watchdog test](N3_RECEIVER.md#watchdog-across-a-complete-session)
-checks simulated display recovery, capture shutdown and network rollback.
-Omit `N3_TEST_ENDURANCE=1` for two short runs that finish before renewal.
+The next two runs [kill the sender process](N3_RECEIVER.md#sender-process-failure)
+after renewal with a responsive or suspended receiver. The last two
+[kill both the watchdog and sender](N3_RECEIVER.md#simultaneous-watchdog-and-sender-failure).
+The surviving parent must restore the simulated display, the capture and encoder
+processes must exit and the isolated network must return to its original state.
+
+Use `-k watchdog_session_sender_crash` for the four crash cases or
+`-k 'watchdog_session_sender_crash and both'` for the final pair.
+Omit `N3_TEST_ENDURANCE=1` for short runs that finish before renewal.
+The crash tests use Linux `/proc` and `os.pidfd_open` to track the video
+processes. They send signals only to their own test processes.
 
 #### Simulate a flight beyond the network timeout
 

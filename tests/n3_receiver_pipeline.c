@@ -37,7 +37,10 @@ _Static_assert(offsetof(duss_vdec_open_cfg_t, strm_empty_cb) == 8 &&
                offsetof(duss_vdec_open_cfg_t, frame_full_cb) == 24 &&
                offsetof(duss_vdec_open_cfg_t, user) == 40, "unexpected decoder callbacks");
 _Static_assert(offsetof(duss_vdec_start_cfg_t, pool) == 16 && offsetof(duss_vdec_start_cfg_t, no_reorder) == 40 &&
-               offsetof(duss_vdec_pool_t, frames) == 0 && offsetof(duss_vdec_pool_t, strms) == 8,
+               sizeof(((duss_vdec_start_cfg_t *)0)->no_reorder) == 1 &&
+               offsetof(duss_vdec_start_cfg_t, stride_align) == 32 &&
+               offsetof(duss_vdec_pool_t, frames) == 0 && offsetof(duss_vdec_pool_t, strms) == 8 &&
+               offsetof(duss_vdec_pool_t, nframes) == 16 && offsetof(duss_vdec_pool_t, nstrm) == 20,
                "unexpected decoder buffer layout");
 _Static_assert(offsetof(duss_disp_blend_t, hoffset) == 16 && offsetof(duss_disp_blend_t, voffset) == 20,
                "unexpected display offsets");
@@ -59,11 +62,13 @@ static void *test_calloc(size_t count, size_t size)
 static int dev_open(const char *name, void *config, void **out)
 {
     if (!strcmp(name, "/dev/vdec0")) {
-        duss_vdec_open_cfg_t *cfg = config;
-        assert(allocated == 16 && cfg->codec == 0 && cfg->one == 1);
-        assert(cfg->strm_empty_cb == cb_strm_empty && cfg->frame_start_cb == cb_frame_start);
-        assert(cfg->frame_full_cb == cb_frame_full && cfg->error_cb == cb_vdec_error);
-        for (int i = 0; i < 4; i++) assert(cfg->user[i] == ctx);
+        // Build the expected bytes independently of the receiver's packed types.
+        uint32_t expected[20] = {0, 1};
+        void *callbacks[] = {cb_strm_empty, cb_frame_start, cb_frame_full, cb_vdec_error, ctx, ctx, ctx, ctx};
+        memcpy(expected + 2, callbacks, sizeof callbacks);
+        assert(allocated == 16 && !memcmp(config, expected, sizeof expected));
+        for (int i = 0; i < 8; i++)
+            assert(ctx->strm_va[i] == blocks[i] && ctx->frm_va[i] == blocks[i + 8]);
     } else {
         assert(!strcmp(name, "/dev/ion0") || !strcmp(name, "/dev/dji_display"));
     }
@@ -76,21 +81,27 @@ static int dev_start(void *dev, void *config)
 {
     if (!strcmp(dev, "/dev/ion0")) return fail();
     assert(!strcmp(dev, "/dev/vdec0"));
-    duss_vdec_start_cfg_t *cfg = config;
-    duss_vdec_pool_t *pool = cfg->pool;
-    assert(cfg->stride_align == 256 && cfg->no_reorder == 1);
+    duss_vdec_pool_t *pool = &ctx->pool;
+    uint32_t expected[12] = {[8] = 256};
+    memcpy(expected + 4, &pool, sizeof pool);
+    ((uint8_t *)expected)[40] = 1;  // no_reorder
+    assert(!memcmp(config, expected, sizeof expected));
+    assert(pool->frames == ctx->frm_desc && pool->strms == ctx->strm_desc);
     assert(pool->nstrm == 8 && pool->nframes == 8);
     for (int i = 0; i < 8; i++) {
         void *s = pool->strms[i], *f = pool->frames[i];
-        assert(ctx->strm_va[i] == blocks[i] && ctx->frm_va[i] == blocks[i + 8]);
         assert(*(void **)((uint8_t *)s + 0x20) == &blocks[i]);
         assert(*(void **)((uint8_t *)f + 0x20) == &blocks[i + 8]);
         assert(GET_U32(s, 0x30) == 1920 && GET_U32(s, 0x34) == 1080);
-        assert(GET_U32(f, 0x28) == DUSS_FMT_NV12 && GET_U32(f, 0xb0) == 2);
+        assert(GET_U32(f, 0x28) == 2 && GET_U32(f, 0xb0) == 2);
         assert(GET_U32(f, 0x38) == 1920 && GET_U32(f, 0x3c) == 1080);
         assert(GET_U32(f, 0x40) == 2048 && GET_U32(f, 0x5c) == 2048);
         assert(GET_U32(f, 0x4c) == 1080 && GET_U32(f, 0x68) == 540);
-        assert(GET_U32(f, 0x60) == 2048 * 1080);
+        // Match test_vdec's plane extent calculation, independent of the C declarations.
+        size_t uv = (size_t)GET_U32(f, 0x40) * GET_U32(f, 0x4c);
+        assert(!GET_U32(f, 0x44) && GET_U32(f, 0x60) == uv);
+        size_t end = uv + (size_t)GET_U32(f, 0x5c) * GET_U32(f, 0x68);
+        assert(end == 3317760 && end <= 3346432);
     }
     return fail();
 }
@@ -110,7 +121,8 @@ static int acquire(void *dev, uint32_t mode, int8_t *plane)
 
 static int blend(void *dev, int8_t plane, duss_disp_blend_t *b)
 {
-    assert(dev == ctx->disp_inst && plane == 4 && b->enable && !b->hoffset && !b->voffset);
+    const uint8_t expected[24] = {1, 1, [4] = 255};
+    assert(dev == ctx->disp_inst && plane == 4 && !memcmp(b, expected, sizeof expected));
     return fail();
 }
 
@@ -216,6 +228,9 @@ static void run(int fault)
     ctx = &c;
     fail_at = fault;
     step = allocated = submitted = g_stop = 0;
+#ifdef N3_TEST_STREAM
+    prepare_stream();
+#endif
     int rc = init_pipeline(&c);
     // Priming begins only after thread creation succeeds, even if the first prime fails.
     int worker_started = submitted > 0;
@@ -226,10 +241,11 @@ static void run(int fault)
         check_buffers();
 #ifdef N3_TEST_STREAM
         check_stream();
-#endif
+#else
         // An empty frame goes straight back to the decoder without display submission.
         PUT_U32(c.frm_desc[0], 0x50, 0);
         cb_frame_full(&c, c.frm_desc[0]);
+#endif
     }
 
     if (worker_started) {
@@ -239,10 +255,13 @@ static void run(int fault)
         pthread_mutex_unlock(&c.ret_mtx);
         assert(pthread_join(c.ret_thr, NULL) == 0);
     }
-    if (!fault) assert(submitted == 9 && c.ret_count == 0);
 #ifdef N3_TEST_STREAM
+    assert(submitted == 8 && c.ret_count == 0);
+    close_stream();
     pthread_mutex_destroy(&c.present_mtx);
     pthread_mutex_destroy(&c.held_mtx);
+#else
+    if (!fault) assert(submitted == 9 && c.ret_count == 0);
 #endif
     pthread_cond_destroy(&c.strm_cv);
     pthread_mutex_destroy(&c.strm_mtx);

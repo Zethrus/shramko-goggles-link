@@ -1,10 +1,13 @@
 # Can the bundled N3 receiver run on firmware 01.00.0600?
 
-**Keep the H.264 sender. Leave live video disabled on 0600.** The [firmware inventories](#library-comparison-on-2026-12-22)
-report identical decoder library hashes on 0600 and 0900. The hardware abstraction
-library (HAL) has different file hashes, yet the [function indexes](#function-comparison-for-0600-and-0900)
-match for all 12 HAL functions required at startup. Whether the Android loader
-can resolve them and the display can recover on 0600 remains unverified.
+**Keep the H.264 sender. Leave live video disabled on 0600.** The
+[Assistant 2 cache](#verified-0600-assistant-cache) supplied the 0600 system
+image. Its libraries export all 17 DJI functions requested by the receiver
+and match all 56 versioned Android imports. The codec wrapper declares
+`lib_vc_decoder.so` as a dependency. The [0600 decoder and display review](#0600-decoder-and-display-interfaces)
+supports the current layout. A delayed display callback after buffer reuse
+can release a newer picture in simulation. The headset's callback ordering,
+runtime loading, visible playback and display recovery remain unverified.
 
 This offline review covers the [OpenN3Display v0.4.2 receiver](../goggles-mods/dist-n3-video0/README.md)
 in Linux branch revision `ee9cc617` on 2026-12-21. The owner reported `01.00.0600`.
@@ -24,7 +27,7 @@ the Android binary.
 |---|---|---|
 | Can Omarchy capture Liftoff while maintaining the N3 connection? | The [physical adapter retest](README.md#check-n3-connectivity-during-a-simulator-flight) decoded 18,000 1080p frames locally, received 12 of 12 ICMP replies and verified host network restoration. | Keep PipeWire, NVENC H.264 and temporary addressing. ICMP samples do not measure video throughput. |
 | Did that flight exercise the goggles receiver? | [Flight mode](n3_network.py) uses the [Python localhost receiver](n3_linux.py) and FFprobe. The [C receiver test](../tests/n3_receiver_stream.h) uses a generated source, FFmpeg decoding and simulated display callbacks. | No flight has joined Liftoff, the pinned receiver and the physical display on this firmware. |
-| Is the firmware ready? | The [firmware table](../orchestrator/n3_firmware.py) records an incomplete test. The [launcher test](../tests/test_n3_video0.py) checks three spellings of 0600 and refuses each before device access. | Retain the restriction. Check the [HAL interface](#next-decision) and seek independent playback and recovery results for this build. |
+| Is the firmware ready? | The [offline checks](#verified-0600-assistant-cache) found the required exports. The [launcher test](../tests/test_n3_video0.py) checks three spellings of 0600 and refuses each before device access. | Retain the restriction. Check the [HAL interface](#next-decision) and seek independent playback and recovery results for this build. |
 | Can cleanup be trusted on the headset? | Host rollback succeeded after DHCP retries. Tests simulate restoration of the DJI service. | Require separate confirmation of a visible, responsive DJI screen after stop, startup failure, interrupted USB and restart. A service status or restored network profile alone cannot confirm this. |
 
 ### Capture and reconnect timing
@@ -110,12 +113,19 @@ the direct `n3_video0_rx` receiver displayed 1,141 of 1,141 frames at a reported
 60.26 fps. This was a Windows setup. We have no corresponding display measurement
 for Omarchy or 0600.
 
+[Sandor-dev's December 22 reply in issue 7](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7942085600)
+reports playing a game over USB at 1080p60 with OpenN3Display on Windows and N3
+firmware `01.00.0900`. The references to 0600 and v0.4.2 appear in the quoted
+question. The reply gives no receiver revision, measured frame count, decoder
+metadata or result for stock display recovery. The Windows USB troubleshooting
+does not establish a need to change Linux networking or headset firmware.
+
 | Dependency | Receiver targeting 0900 | Evidence for 0600 | What still needs verification |
 |---|---|---|---|
-| Android runtime | AArch64 ELF, `/system/bin/linker64`, `libc.so` and `libdl.so`. | [All three file hashes match](#android-loader-and-direct-dependencies) across builds. | The loader can resolve the receiver's imports and load both DJI libraries. |
-| DJI hardware abstraction library | `libduml_hal.so` provides initialization, memory allocation, mapping and display functions. | [Archive inventory](../docs/research/n3/n3-stock-followup-evidence.json) records 944,976 bytes, SHA-256 prefix `0e3e489bbb69`. | Exported functions, argument layouts and callback behavior. |
+| Android runtime | AArch64 ELF, `/system/bin/linker64`, `libc.so` and `libdl.so`. | [All 56 imports match](#android-loader-and-direct-dependencies) by name, type and version. | Runtime loading of the receiver and both DJI libraries. |
+| DJI hardware abstraction library | `libduml_hal.so` provides initialization, memory allocation, mapping and display functions. | [All 14 HAL names are direct exports](#verified-0600-assistant-cache). | Argument layouts and callback behavior. |
 | DJI decoder library | `libduml_vcodec.so` attaches the decoder and submits buffers. | [Library inventory](../docs/research/n3/n3-stage4-gate-evidence.json) records 302,080 bytes, SHA-256 prefix `1ea128023f42`. | Decoder initialization, H.264 output and buffer return. |
-| Shared memory | The receiver opens `/dev/ion0` and maps stream and NV12 frame pools. | The retained indexes contain no device or buffer layout confirmation. | Availability, allocation limits, alignment and descriptor compatibility. |
+| Shared memory | The receiver opens `/dev/ion0` and maps stream and NV12 frame pools. | The [stock test and codec](#0600-decoder-and-display-interfaces) agree with the descriptor sizes, plane offsets and alignment request. | Available memory, internal allocations and minimum pool sizes under load. |
 | Presentation | It requests VIDEO0 plane 4 on display controller 0 through `/dev/dji_display`, then registers a frame return callback. | The [player study](../docs/research/n3/N3_0600_DECODING_PLAYER.md) records a 1920×1080 LCD configuration. | Plane availability, blending, frame ownership and return timing. Resolution alone settles none of these. |
 | H.264 decoding | The receiver opens `/dev/vdec0` with reordering disabled. | The player study records AVC and HEVC declarations. The separate [0600 community report](README.md#how-to-interpret-the-community-reports) describes a different player. | A moving picture through this specific H.264 receiver. |
 | Stop and recovery | The [host controller](../orchestrator/n3_video0.py) coordinates the stock display and receiver. The receiver also handles loss of its client. | The archived stock player may share a backend with the DJI interface. No end-to-end recovery result exists here. | Return to the normal DJI display after stop, USB loss and restart. |
@@ -188,6 +198,158 @@ archive hashes and derives the requested names from the bundled C source.
 N3_FUNCTION_INDEX_DIR=/path/to/index .venv/bin/python -m pytest -q -s tests/test_linux_n3_hal.py
 ```
 
+### Decoder, memory and display beyond the wrapper
+
+The [system inventories](https://gist.github.com/LAP87/6ecf885774d443a606fb3ea6c30c56f7/31f5d8ec59fd41d06b266d9a6128910bf60ea674)
+and [function indexes](https://github.com/LAP87/OpenDJI/tree/971e737642731bb64bf52b5ad774a8abe1b562b9/findings/reversing/index)
+give different information. A file hash covers the complete file. The
+matched rows below require the same name, size and normalized decompiler
+hash, counting duplicates. The indexes identify files by basename.
+
+| System path | CSV lines 0600 / 0900 | File SHA-256 | Matched rows / total per build |
+|---|---|---|---|
+| `bin/test_vdec` | 373 / 373 | Same | 160 / 160 |
+| `lib64/libion.so` | 1126 / 1129 | Same | 34 / 34 |
+| `lib/modules/vc_decoder.ko` | 928 / 930 | Different | 118 / 118 |
+| `lib64/lib_vc_decoder.so` | 1004 / 1007 | Different | 446 / 1,212 |
+| `bin/test_disp` | 293 / 293 | Different | 1,382 / 1,382 |
+| `lib64/libdisp_eng.so` | 1056 / 1059 | Different | 41 of 93 on 0600 and 95 on 0900 |
+
+**Decoder and memory.** All 54 kernel modules differ by file hash. For 52,
+including `vc_decoder.ko`, all indexed rows match. The stock `test_vdec`
+index contains ten receiver names, including ION attachment, allocation,
+mapping and all three codec lookups. This cannot confirm available memory,
+frame descriptor layout or kernel behavior on the N3.
+
+The receiver opens `libduml_vcodec.so` directly. That wrapper has short
+entries for names with larger records in `lib_vc_decoder.so`. The larger
+records for `DecDecode`, `DecPictureConsumed` and `DecSetPictureBuffers`
+match across releases. Those for `DecInit` and `DWLMallocLinear` differ.
+The short entries could be import stubs. A name match alone cannot
+establish binding or a change in behavior.
+
+**Display.** The stock display test has matching indexed functions. The
+display engine library differs, and `etc/display_frame_rate_map.json`
+(lines 467 / 468) grew from 2,158 to 5,122 bytes. Neither file is directly
+opened by the receiver source. Which display settings apply to VIDEO0
+plane 4 and the frame-return callback remains unknown.
+
+To reproduce the file comparisons, also save `n3-0600.csv` and `n3-0900.csv`
+from the pinned inventory revision without changing their line endings.
+
+```bash
+N3_INVENTORY_DIR=/path/to/inventories N3_FUNCTION_INDEX_DIR=/path/to/index \
+  .venv/bin/python -m pytest -q tests/test_linux_n3_hal.py -k 'inventories or function_indexes'
+```
+
+### Does the wrapper use lib_vc_decoder.so?
+
+**Yes, the 0600 wrapper lists it in `DT_NEEDED`.** The
+[cache check](#verified-0600-assistant-cache) found 161 distinct imported
+function names in the wrapper. Of those, 29 unversioned names match visible
+exports in the decoder, including `DecInit`, `DWLMallocLinear`, `DecDecode`
+and `DecPictureConsumed`. The index screen below missed `DecDMVConsumed`
+because its decoder implementation occupies only eight indexed bytes.
+This establishes a direct dependency. The actual calls on an H.264 stream
+and Android's runtime symbol resolution remain unobserved.
+
+The earlier [offline comparison](../tests/test_linux_n3_hal.py)
+checks all 587 binary names in each [pinned function index](https://github.com/LAP87/OpenDJI/tree/971e737642731bb64bf52b5ad774a8abe1b562b9/findings/reversing/index).
+It selects names with only 1- or 16-byte entries in `libduml_vcodec.so` and
+at least one entry larger than 16 bytes in `lib_vc_decoder.so`. This is a
+screen for possible imports. It excludes small implementations and cannot
+identify the library chosen by Android.
+
+Both firmware builds yielded the same 28 candidates. Only the decoder library
+had larger entries for all 28. The only other matches were in two stock
+test executables, `bin/vsi_h264_testdec` and `bin/vsi_jpeg_testdec`.
+Three names had no other large entries anywhere in either index.
+They were `DecEndOfStreamWithMode`, `DecFlush` and `VCDecDumlRegisterLogCallback`.
+
+| Candidate | Wrapper sizes in bytes | Decoder sizes in bytes | Larger decoder record across releases |
+|---|---|---|---|
+| `DecInit` | 1, 16 | 1,460 | Different normalized hash |
+| `DWLMallocLinear` | 1 | 16, 668 | Different normalized hash |
+| `DecSetPictureBuffers` | 1, 16 | 276 | Matches |
+| `DecPictureConsumed` | 1, 16 | 308 | Matches |
+| `DecDecode` | 1, 16 | 228 | Matches |
+
+**Controls.** The [0600 player manifest](../docs/research/n3/n3-0600-decoding-player-evidence.json#L843-L912)
+identifies three undefined FFmpeg functions in `libOmxFFNetDemuxer.so`.
+All three passed the same screen against `libffmpeg4.so`. Conversely, the
+manifest lists `libduml_hal.so` as a dependency of three player libraries
+and the screen found zero candidates in each pair. Missing matches therefore
+cannot rule out a dependency. The indexed hashes also cannot distinguish
+a rebuild from a change in decoder behavior.
+
+The wrapper's whole-file hash also matches the 0900 and 1000 inventories.
+The decoder differs on those releases, so the 29-name result applies to 0600.
+
+### Initialization and memory allocation on 0600
+
+There are two allocation questions. The [receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L551-L670)
+calls HAL memory allocation and mapping directly for its video buffers.
+It opens the decoder only after those calls succeed. The receiver never
+requests `DWLMallocLinear` or `DecInit` by name. Any work they do inside
+the decoder would be additional to the requests observed by the PC test.
+
+The [index check](../tests/test_linux_n3_hal.py) compares records larger
+than 16 bytes to avoid conflating short entries with longer implementations.
+It orders records by position within each binary and verifies the complete
+name sequence before comparing sizes and normalized hashes. The following
+results hold separately in `lib_vc_decoder.so` and `vsi_h264_testdec`.
+No firmware code was executed.
+
+| Function | Bytes in each build | Normalized hash from 0600 to 0900 |
+|---|---:|---|
+| `DecInit` | 1,460 | Different |
+| `DWLInit` | 1,644 | Different |
+| `DWLMallocLinear` | 668 | Different |
+| `DWLFreeLinear` | 72 | Same |
+| `DWLRelease` | 820 | Different |
+| `DecRelease` | 252 | Same |
+| `H264DecInit` | 1,640 | Different |
+| `H264DecGetBufferInfo` | 364 | Different |
+| `H264DecAddBuffer` | 1,720 | Different |
+| `H264DecNextPicture` | 472 | Same |
+
+Of the decoder library's 598 larger records, 348 retained both size and
+hash, 249 changed hash alone and one changed both. All positions shifted
+by either 80 or 160 bytes. Both groups contain matching and differing
+hashes. In contrast, all 132 larger records in the JPEG test executable
+matched, including its own `DWLMallocLinear`. These comparisons cannot
+identify a change in argument layout, an increase in memory requirements
+or a specific cause of playback failure.
+
+**Decision.** Keep the current buffer count, stride and decoder settings.
+The [startup test](#offline-startup-and-recovery-checks) verifies the
+receiver's inputs. The missing evidence is what the 0600 decoder accepts
+and allocates internally. A successful mock allocation cannot answer that.
+
+### H.264 frame numbering across recovery
+
+Of the 1,212 indexed entries in `lib_vc_decoder.so`, only one changed size.
+The larger `h264bsdCheckGapsInFrameNum` record grew from 1,340 to 1,416 bytes.
+Its name suggests a check we can perform on the PC. It does not explain the
+change or establish that the N3 calls this function.
+
+The [sender tests](../tests/test_linux_n3_video.py) use FFmpeg's
+`trace_headers` to read every slice after transmission over localhost.
+On the RTX 3060, all 360 generated pictures and all 1,800 pictures from a
+private PipeWire source with simulated Liftoff resets decoded successfully.
+Both streams used eight-bit `frame_num` and disallowed gaps. Every IDR began
+at zero and each following picture advanced by one. The PipeWire run
+produced an early IDR at picture 301 and started its second connection at
+picture 901 with another IDR. Removing one picture from an in-memory copy
+of each second connection triggered the expected discontinuity check.
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k recovery_frame_numbers
+```
+
+This covers the generated inputs on this PC. It leaves hardware decoding,
+receiver-side frame rejection and display recovery on 0600 unverified.
+
 ### Android loader and direct dependencies
 
 The [bundled receiver](../goggles-mods/dist-n3-video0/README.md) targets Android
@@ -206,45 +368,129 @@ lists the 52 functions and the variable `stderr`. Its
 [libdl map](https://github.com/aosp-mirror/platform_bionic/blob/android-9.0.0_r1/libdl/libdl.map.txt#L19-L26)
 lists `dlopen`, `dlsym` and `dlerror`. Both OpenDJI libc indexes omit the exact
 names `_exit`, `fopen` and `ftell` even though all three appear in the Android
-map. The actual firmware export tables would settle those lookups.
+map. The 0600 firmware exports matched all 53 `libc.so` imports and all
+three `libdl.so` imports, including the three omitted names. The test
+compares symbol type and version as well as name.
 
 On both releases, the stock `test_disp` index contains all 14 HAL names and
 `test_vdec` contains all three codec names used by the receiver. Their short
 entries could be import stubs. Neither program was run.
 
+### Which updates can supply the missing library metadata?
+
+[DJI's release notes](https://dl.djicdn.com/downloads/DJI_Goggles_N3/20251030/DJI_Goggles_N3_Release_Notes_EN.pdf)
+date 0600 to October 30, 2025. On December 22, 2026 the
+[N3 downloads page](https://www.dji.com/goggles-n3/downloads) listed apps and
+documents. We found no standalone system package there or in the local
+Assistant 2 data under Wine. In the owner's Windows VM, Assistant 2 listed
+0600 as current and offered Refresh. The owner confirmed a successful
+refresh and a responsive DJI screen. That operation did not run our receiver.
+
+The [eight N3 inventories](https://gist.github.com/LAP87/6ecf885774d443a606fb3ea6c30c56f7/31f5d8ec59fd41d06b266d9a6128910bf60ea674)
+give three ways to source the same codec wrapper. The table shows SHA-256
+prefixes for files under `/system/lib64`. The comparison used all 64 digits.
+
+| Inventory | `libduml_hal.so` | `libduml_vcodec.so` | `lib_vc_decoder.so` |
+|---|---|---|---|
+| 0112, 0200, 0300, 0400, 0500 | `cf4c2d0ee76c` | `bd1d50a5bd97` | `d495ac9524a6` |
+| 0600 | `0e3e489bbb69` | `1ea128023f42` | `7145669a9366` |
+| 0900, 1000 | `3df35f7d26cf` | `1ea128023f42` | `4fe91f14cc26` |
+
+Prioritize 0600 for its unique HAL and decoder. A hash-matched wrapper from
+0900 or 1000 can answer the same static dependency question. Both newer
+releases also supply the same comparison HAL and decoder. All 16 selected
+1000 records in the [stock follow-up](../docs/research/n3/n3-stock-followup-evidence.json)
+matched by path, size and SHA-256. This comparison cannot establish what
+Android actually loads, or make one firmware release interchangeable with another.
+
+To repeat the comparison, save all eight CSVs from the pinned revision above,
+including the full 126,988-byte `n3-1000.csv`. The Gist API preview truncates it.
+
+```bash
+N3_INVENTORY_DIR=/path/to/inventories .venv/bin/python -m pytest -q tests/test_linux_n3_hal.py::test_n3_library_sources
+```
+
 ### Check an archived DJI library offline
 
 The [ELF test](../tests/test_linux_n3_hal.py) uses GNU `readelf` on Linux.
-The first command needs only this checkout. The second accepts one existing
-HAL or codec library at a time and checks its SHA-256 against the
-[inventory](#library-comparison-on-2026-12-22) before inspection.
-Neither command loads a library or contacts the headset.
+The first command needs only this checkout. The second accepts an archived
+HAL or codec wrapper. The third compares a wrapper and decoder. Each supplied
+file must match its [inventory hash](#library-comparison-on-2026-12-22) before
+inspection. No command loads a library or contacts the headset.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_linux_n3_hal.py::test_n3_receiver_elf
 N3_ELF_FILE=/path/to/libduml_hal.so .venv/bin/python -m pytest -q -s tests/test_linux_n3_hal.py::test_n3_library_elf
+N3_ELF_FILE=/path/to/libduml_vcodec.so N3_DECODER_FILE=/path/to/lib_vc_decoder.so \
+  .venv/bin/python -m pytest -q -s tests/test_linux_n3_hal.py::test_n3_library_elf
 ```
+
+The wrapper alone reports the exact `lib_vc_decoder.so` dependency check and
+its undefined function names. Adding the decoder identifies unversioned
+imports matching visible decoder exports. Inspect versioned imports separately.
+A passing test means the check completed.
+Read the direct dependency result and matching names before drawing conclusions.
 
 For each HAL and the shared codec, record the file hash, `.text` SHA-256,
 ordered `DT_NEEDED` list and matching dynamic function exports. The check
 counts directly defined, visible functions, including default symbol versions.
 An absent direct export warrants checking the library's dependencies. A
 successful static check still leaves loader search paths, calling conventions
-and hardware behavior untested. No pinned DJI library files were available
-for this review.
+and hardware behavior untested.
+
+### Verified 0600 Assistant cache
+
+On 2026-12-22 we checked a copy of a Windows Assistant 2 Consumer Drones Series
+2.1.43 file from `DJIEngine\DJIData\firm_cache`. The 212,161,280-byte file
+was the system module (2805) for build 24631. The initial search by full
+archive or ZIP size missed it. The copy's SHA-256 matched on Windows and Linux.
+Keep the original and the copy outside Git. No refresh is needed to inspect
+an existing copy.
+
+| Item | Verified SHA-256 |
+|---|---|
+| Entire cache file | `3ebd6b272b0ae7164f394ea1fc8779501ccac01c27530b07d54c0e5848ee3ca2` |
+| Payload starting at byte offset 608, including 31 padding bytes | `f0b52cce2ae766ac82db4686f0665b13a891f814fa8bb52009a29843f8a0764d` |
+| First 212,160,641 bytes of that payload (ZIP) | `45a69d5ab2a9ff2310e4525452a36e8403e182c902a7a611dba421c2d910622c` |
+| Reconstructed 654,311,424-byte system image | `15403d20ef91ffba0800252a92d375a6f31ae252bbdd1ebe14076d9b7f149c40` |
+
+The payload, ZIP and image match the [prior 0600 record](../docs/research/n3/n3-firmware-0600-evidence.json).
+All five library files checked against their full SHA-256 values. GNU
+`readelf` found all 14 HAL and three codec names requested by the
+[receiver](#what-the-receiver-actually-checks), including the three detach
+functions omitted from its startup checks.
+
+| Library | Direct dependencies | Executable section (`.text`) SHA-256 |
+|---|---:|---|
+| `libduml_hal.so` | 11 | `17abd21f498d142ffdc7ee0a655756bf5826ac93dd2c07aef70beae5ba6488d6` |
+| `libduml_vcodec.so` | 14 | `8bfe76d114fa77b9374f5e274d945005f2f4d7893708c2dacfe8d1bdb05b5ec1` |
+| `lib_vc_decoder.so` | 5 | `ca940601b9ea8fc62746257e36b5d553a61c1619e5bb7d0db686c6757dcaed43` |
+
+To reproduce with the [offline archive test](../tests/test_linux_n3_archive.py),
+use the same prerequisites as for the complete update below. The filename
+is arbitrary. The test checks the entire file hash before using the offset.
+
+```bash
+N3_FIRMWARE_ARCHIVE="$HOME/Downloads/N3-0600.cache" \
+  .venv/bin/python -m pytest -q -s tests/test_linux_n3_archive.py::test_n3_archive
+```
+
+The test prints the dependency lists and matching names. It neither loads
+firmware code nor accesses the headset. Matching the archived image does
+not authenticate DJI signatures or measure the installed system.
 
 ### Check a complete update without installing it
 
 The [0600 archive study](../docs/research/n3/N3_FIRMWARE_0600.md#method-and-verification-limits)
 and [0900 follow-up](../docs/research/n3/N3_STOCK_FOLLOWUP.md) describe plaintext
 Android update packages. The [offline archive test](../tests/test_linux_n3_archive.py)
-accepts either of those exact files. Start with 0600. Only the second HAL
-comparison requires 0900, since the two codec hashes match.
+accepts the three exact files below. Only the offline test accepts these inputs.
 
 | Update | Build | Expected archive bytes |
 |---|---:|---:|
 | `V01.00.0600_zv300_dji_system.bin` | 24631 | 212,264,960 |
 | `V01.00.0900_zv300_dji_system.bin` | 29024 | 222,156,800 |
+| `V01.00.1000_zv300_dji_system.bin` | 32056 | 222,412,800 |
 
 Use Python 3.11 or later with pytest, `brotli`, `debugfs` and GNU `readelf`.
 Keep the input outside the checkout. No device, elevated privileges, network
@@ -257,15 +503,16 @@ N3_FIRMWARE_ARCHIVE=/path/to/V01.00.0600_zv300_dji_system.bin \
 
 The test checks archive size and SHA-256 before parsing. It verifies the embedded
 ZIP digest, reconstructs only the system image in a private temporary directory
-and checks its hash before reading the two libraries with `debugfs`. Each library
+and checks its hash before reading the HAL, wrapper and decoder with `debugfs`. Each library
 must match its recorded firmware hash before ELF inspection. Nothing is mounted
 or executed from the archive. The temporary directory is removed on normal
 completion and test failure. Matching the research hashes establishes consistency
 with those records, without authenticating DJI signatures or this headset.
 
-On 2026-12-22 both historical download links returned HTTP 403. A synthetic
-update exercised both record formats, including rejection of altered archive,
-ZIP, image and library hashes. The original packages remain untested here.
+On 2026-12-22 the historical 0600 and 0900 download links returned HTTP 403. A synthetic
+update for each of the three records exercised both formats. Checks rejected
+altered archive, ZIP, image and library hashes and a newer decoder paired with 0600. The original
+full archives remain untested here. The 0600 system module passed separately.
 
 ## What the receiver actually checks
 
@@ -300,6 +547,93 @@ Eight 1 MiB input buffers and eight 3,346,432-byte output buffers total about 33
 before driver overhead. These are requirements calculated from the pinned source.
 The [PC frame-reader test](README.md#test-the-bundled-receivers-frame-reader) replaces
 the decoder and skips memory and display initialization.
+
+### 0600 decoder and display interfaces
+
+**Keep the current allocation settings for offline tests.** Static analysis of
+build 24631 found no requirement to increase the buffer count. The
+[archive test](../tests/test_linux_n3_archive.py) checks the stock
+`test_vdec` and `test_disp` file hashes and their relevant imports. Neither
+stock executable was run. The field comparisons below come from inspection of
+the AArch64 code, independent of the receiver's C declarations.
+
+| Interface | Evidence on 0600 | Receiver comparison |
+|---|---|---|
+| Decoder open | `vdec_open` copies 80 bytes. The stock decoder test places stream-empty, frame-start, frame-full and error callbacks at byte offsets 8, 16, 24 and 32, followed by four context pointers at 40–64. | Same offsets and context arrangement. |
+| Decoder start | The 48-byte start block contains a pool pointer at 16, scale dimensions at 24 and 28, alignment at 32 and a one-byte no-reorder request at 40. The wrapper accepts 256-byte alignment and format 2. | No scaling, 256-byte alignment, NV12 and no reordering match these checks. |
+| Pool | Frame and stream pointer arrays at 0 and 8, then 32-bit counts at 16 and 20. `test_vdec` uses 20 of each. `vdec_bmgr_init` rejects counts above 20. | Eight of each fits the upper bounds. The minimum for continuous decoding remains unknown. |
+| Stream | 456 bytes. Memory handle at 32, dimensions at 48/52, length at 64 and timestamp at 448. | Matches the receiver. The stock submission places a stream in the second pointer slot and an output frame in the first for priming. |
+| Frame | 816 bytes. Memory handle at 32, format at 40, dimensions at 56/60, strides at 64/92, heights at 76/104, UV offset at 96 and plane count at 176. | Matches. The wrapper can write the plane lengths at 80 and 108 and update the UV offset. |
+| Display | The stock example uses acquisition mode 6, a 24-byte blend block and a callback receiving instance, plane, frame pointer and user context in that order. | Matches the source. Plane 4 availability and actual frame timing remain open. |
+
+For 1920×1080 with a 2,048-byte stride the initial Y and UV extents are
+2,211,840 and 1,105,920 bytes. Their sum leaves 28,672 bytes in each
+3,346,432-byte allocation. This calculation covers the visible rows.
+The decoder can report different dimensions or padding. The PC loopback
+now supplies plane lengths for its decoded pictures in place of sentinels.
+
+**Frame ownership remains unresolved.** The HAL dispatches a batch of frame
+pointers from the display driver. Its plane-release path can also deliver
+callbacks. Neither path establishes a guarantee of submission order.
+The [receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L390-L435)
+returns older frames when a newer frame completes. It identifies completions
+by descriptor address, with no submission number in the callback.
+
+The [host test](../tests/n3_receiver_session.c) submits A and B, then completes
+B first. The receiver returns both descriptors. A delayed completion for A
+before reuse is ignored. After A is submitted again, that same completion
+returns the new A even though the display has yet to acknowledge it.
+The test reproduces this limitation of the pinned receiver. It does not
+establish that the physical driver delivers late completions.
+
+**Release and shutdown.** The stock decoder test has explicit stop, memory
+release and close calls. The display example includes plane release on a
+failed registration path. The wrapper's `vdec_stop` requests end of stream,
+waits, withdraws both pools and tears down queues. The wait can time out
+without a failing stop result. The bundled receiver exits the process on
+initialization failure and at session end. It does not follow those explicit
+cleanup paths. The host simulation's frees and thread join belong to the
+test harness. Neither process exit nor a zero stop result proves that the
+DJI display recovered.
+
+Static evidence from the local REA/Ghidra review, using ELF virtual addresses
+before Ghidra's 0x100000 rebase:
+
+- `test_vdec` open, allocation, start and callbacks at 0x48b0, 0x5310, 0x59e0,
+  0x49f0 and 0x4cd0. Evidence `ev_ff6d737d54598053ff1b252207d1f8cef4e6819738d8ad6742649f1dc30b6ae5`.
+- `libduml_vcodec.so` open, start, pool setup, stop and close at 0x3f140,
+  0x41060, 0x43730, 0x41c40 and 0x40de0. Evidence
+  `ev_702d998b7c5c0a490181fa3cef8f7dd240e46285227ada3fcc4b94d5cc41ce65`.
+- `test_disp` registration, callback, push and blend at 0x2a70c, 0x2a850,
+  0x2abdc and 0x2b25c. Evidence
+  `ev_8c138986159a94e47282dc05e2b91b067c8096b07ae7869e7a1aa3c3661ef7e5`.
+- Additional instruction checks in `libduml_hal.so` at 0xc1c50–0xc1d9c
+  and 0xc3b58–0xc3bf8 cover frame callbacks. The codec's frame extent
+  writes are at 0x405ec–0x40634 and 0x40480.
+
+### Waiting for each display completion on the PC
+
+The [ownership simulation](../tests/n3_receiver_ownership.c) uses the
+receiver's mailbox, eight frame descriptors, three display slots and return
+worker. It replaces the pop handler in the model only. Completing B leaves
+A unavailable until A's own callback. An inline callback, a rejected push
+and a duplicate before reuse each leave at most one return per frame.
+
+With the worker paused, three submitted frames, four superseded frames
+waiting for return and one parked frame occupy all eight buffers. The
+model refuses further offers. On shutdown it returns the parked frame
+without displaying it and accepts outstanding completions. If any submitted
+frame reaches five simulated ticks, the session fails and keeps unconfirmed
+buffers out of circulation, even if other frames keep completing. A fresh
+context with separate buffers can run while the old context remains alive.
+
+The ticks give a deterministic test boundary. A real timeout still needs
+measurement. The worker runs synchronously here. The [threaded loopback](#threaded-frame-ownership)
+exercises the same [completion handler](../tests/n3_receiver_completion.h)
+with a separate watchdog process. A duplicate **after** a
+valid completion and reuse still looks like a completion for the newer
+picture. Neither callback uniqueness nor safe destruction of the old
+context has been established on 0600.
 
 ### Would updating the receiver help on 0600?
 
@@ -372,6 +706,60 @@ and reports unconfirmed recovery if it cannot verify `running`. A lock on the
 simulated display excludes another session during recovery. The next session
 must pass the initial status check again and cannot read old control messages.
 
+### Host loss during a display service request
+
+The [PC supervisor](../tests/n3_display_watchdog.py) allows 200 ms per
+simulated status, stop or restart request. The initial status check, stop
+and stop confirmation share the startup budget, which can shorten that
+wait. Recovery has its own bounded retries even after startup expires.
+Before launch, the supervisor checks for a disconnected host even if a
+launch byte was already waiting in the pipe or Unix socket.
+
+A timeout ends the wait. The service operation can still finish later.
+Only one request may be outstanding per display. If recovery runs out of
+retries, the supervisor reports an unconfirmed outcome and retains the
+display lock until the outstanding request finishes. A permanently stuck
+operation leaves the simulated display unavailable. Once the lock clears,
+the next session must obtain a fresh `running` reply. A late reply from
+the previous session cannot authorize launch.
+
+The [startup tests](../tests/test_linux_n3_watchdog.py) stall each of the
+five calls in turn, from the initial status through restart confirmation.
+Each test closes the host connection, checks that the supervisor returns
+within one second, and verifies that a competing session cannot start.
+Another case delays stop for 80 ms with a 50 ms startup budget. Recovery
+waits for the late stop, then restarts the service once and verifies its
+state. These are test timings for a simulated service.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'stalled_service or stop_outlasts_startup or host_dies_with_launch'
+```
+
+### Host loss during receiver launch
+
+The [PC supervisor](../tests/n3_display_watchdog.py) gives the launcher
+one opportunity to create a receiver. It records the process handle as
+soon as creation returns and continues watching the host and the original
+startup deadline while the launcher finishes.
+
+| Point of interruption | Simulated recovery |
+|---|---|
+| Before creation starts | Revoke the launch. The old launcher cannot start a receiver when it resumes during the next session. |
+| Creation is in progress | Allow 200 ms for a handle. If still pending, report recovery unconfirmed and keep the display locked. If a receiver appears later, stop it and wait for exit before restoring the display. |
+| After creation returns | Stop the registered receiver even if the launcher stalls, raises an exception or returns a different handle. |
+
+The [launcher tests](../tests/test_linux_n3_watchdog.py) interrupt both
+sides of process creation with host loss, an explicit stop and startup
+expiry. They suspend the first receiver to force escalation to `SIGKILL`
+and resume the old launcher while its replacement is running. Separate
+tests delay the creation call itself and cover both success and failure.
+A permanently blocked creation call leaves the display unavailable.
+These tests use Linux child processes and a simulated display service.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'stalled_launcher or creation_pending or launcher_fails'
+```
+
 ### Watchdog with decoded H.264 on localhost
 
 The [C loopback harness](../tests/n3_receiver_stream.h) can report each
@@ -380,7 +768,7 @@ decoded frame returned by the simulated display. It writes one byte after
 queued pictures and buffers reclaimed without a display callback do not
 renew the watchdog. This mode is confined to the PC tests.
 
-Run the eight scenarios with x264, or repeat them using the Linux NVENC
+Run the eight pinned scenarios, three ownership cases and three shutdown cases with x264 or the Linux NVENC
 encoder. They use generated 1080p pictures, FFmpeg software decoding, and
 TCP sockets bound to localhost. No monitor sharing or goggles are needed.
 
@@ -389,7 +777,7 @@ TCP sockets bound to localhost. No monitor sharing or goggles are needed.
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'watchdog_h264 and nvenc'
 ```
 
-All eight cases passed with each encoder on Omarchy, including NVENC on
+All eight pinned cases passed with each encoder on Omarchy, including NVENC on
 the RTX 3060. Every case checked that the receiver exited before the single
 simulated display restart and that the listener closed.
 
@@ -409,19 +797,72 @@ except for the two reconnect cases. These are test timings. This harness
 uses two scripted connections through `serve_client`. The real receiver's
 three-second reconnect timer is [tested separately](#receiver-deadlines-on-localhost).
 
-**Limits.** The tests assume that simulated service calls and process creation
-return promptly. The watchdog has no Android integration and cannot recover from its own death.
+**Limits.** The watchdog has no Android integration. The
+[separate process tests](#simultaneous-watchdog-and-sender-failure) cover
+watchdog death while the parent survives.
 Before hardware use, verify an independent lifetime across USB loss, bounded
 service calls, hardware display callbacks, and coordination with both existing
 recovery paths. A service reply cannot establish that the display is visible
 and responsive. Live video on 0600 remains blocked.
 
+### Threaded frame ownership
+
+The [three extra cases](../tests/test_linux_n3_watchdog.py) use the pinned
+receiver's return thread and a PC-only completion handler. The receiver
+reports each submission and each matching completion over a private pipe.
+The watchdog process starts a separate 0.8-second test deadline when it
+sees each submission. Only the matching return clears that deadline.
+The parent waits for receiver exit before restarting the simulated display.
+
+| Fault | Result with generated 1080p video on x264 and NVENC |
+|---|---|
+| First callback delayed until the return thread handles buffer 4 | All ten pictures completed. Buffer 0 became available in time for picture nine. |
+| First callback missing | Seven other pictures completed. Picture nine waited for buffer 0. The watchdog reported a callback timeout. |
+| Return thread blocked before recycling buffer 0 | Eight callbacks arrived. Picture nine waited for buffer 0. The watchdog reported an idle timeout. |
+
+All three cases confirmed one simulated restart. A separate test keeps
+returning buffer 1 every 50 ms while buffer 0 is overdue. The watchdog
+still expires buffer 0. Duplicate submissions, unmatched returns and
+mixing the two reporting formats end the session as invalid progress.
+
+### Shutdown with outstanding frames
+
+The [shutdown tests](../tests/test_linux_n3_watchdog.py) use FFmpeg to
+decode five generated pictures per session, encoded by x264 or NVENC.
+When the watchdog
+requests shutdown, one picture has completed, three are held by the
+simulated display and one is waiting in the mailbox. The
+[PC receiver](../tests/n3_receiver_stream.h) removes the waiting picture
+before delivering callbacks during simulated plane release. The return
+thread stays alive until all confirmed buffers are back. On clean shutdown
+the harness joins the worker before destroying semaphores or decoder state.
+
+| Trigger | Observed result |
+|---|---|
+| Stop request | Buffers 3, 1 and 2 returned out of order. The duplicate callback for 3 and a callback for the waiting picture were ignored. |
+| Host control pipe closed with the video socket still open | The watchdog detected link loss. The receiver drained the same buffers and exited cleanly. |
+| Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
+
+Each case starts a fresh receiver process immediately after the simulated
+service reports running. The first session's late completions remain
+readable on its own pipe throughout the second session. The second receiver
+finishes release even after its progress reader closes. Each process has
+its own memory pool. These tests cannot establish when a real driver stops
+using physical memory, or whether the DJI display has recovered after USB
+loss. The deadline is for PC testing only.
+
+To repeat just these cases on the Omarchy PC with the NVIDIA encoder enabled, run
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k watchdog_h264_release
+```
+
 ### Watchdog across a complete session
 
 The [integrated test](README.md#test-the-watchdog-across-a-complete-session)
 uses a generated PipeWire monitor, FFmpeg with NVENC, the C receiver with
-software decoding and a simulated display. The sender and watchdog run in
-the same Python process on separate threads. A private Unix socket carries
+software decoding and a simulated display. In the first two cases the sender
+and watchdog share a Python process. A private Unix socket carries
 address checks and renewal requests to an isolated NetworkManager. Video
 stays on localhost. Only frame returns advance the watchdog's idle deadline.
 
@@ -438,15 +879,112 @@ seconds between returns.
 In each run the simulated service restarted once after receiver exit.
 The test verified capture had stopped while the temporary route was still
 active. It then verified the original profiles, device state, addresses,
-routes and absence of checkpoints. These runs cannot establish recovery
-after the entire Python process dies or confirm a visible picture on the N3.
+routes and absence of checkpoints.
+
+### Sender process failure
+
+The [crash cases](../tests/test_linux_n3_watchdog.py) run the Python sender
+in a separate process. Only that process holds the sending ends of the video,
+watchdog and network connections. After a simulated display return, the test
+sends SIGKILL to the sender. The watchdog must detect link loss before the
+four-second idle deadline. The parent must reap the C receiver and verify a
+single simulated service restart. The test also checks that the listener closes and that
+the capture helper, GNU timeout and FFmpeg all exit.
+
+On Omarchy with an RTX 3060, the short runs interrupted the sender after
+60 returns. The longer runs waited for NetworkManager to report a renewed
+120-second checkpoint timeout. Times below run from sending SIGKILL through
+the simulated service check, including its 50 ms polling delay.
+
+| Receiver when sender died | Before renewal | After renewal (1,796 returns) |
+|---|---:|---:|
+| Responsive, exited on SIGTERM | 69 ms | 77 ms |
+| Suspended, required SIGKILL after 250 ms | 320 ms | 318 ms |
+
+The isolated network controller survived all four crashes. It saw the
+socket close, rolled back and verified the original state and an empty
+checkpoint list. In the [separate test that kills the D-Bus client](README.md#test-the-installed-networkmanager-in-isolation),
+the adapter returned to its original state after 0.03 seconds. An immediate
+retry was refused until the checkpoint expired at 90.04 seconds. A fresh
+activation and rollback then succeeded.
+
+### Simultaneous watchdog and sender failure
+
+In the [crash tests](README.md#test-the-watchdog-across-a-complete-session)
+the parent owns the simulated display lock and the C receiver. A separate
+Python watchdog watches the sender connection and receiver frame returns.
+It forwards progress and its final status over a private Unix socket.
+If it exits without a status, the parent detects the socket closing.
+If it hangs, the parent allows half a second beyond the watchdog deadline
+before terminating it. The parent waits for the receiver to exit before
+requesting display restoration.
+
+The test sent SIGKILL to the watchdog and then immediately to the sender.
+It checked both exit signals and required the parent to detect watchdog loss.
+In all four cases the simulated service restarted once, the video helpers
+exited, the listener closed and the private network returned to its original
+state. These individual timings include the simulated service check.
+
+| Receiver when both processes died | Before renewal (60 returns) | After renewal (1,796 returns) |
+|---|---:|---:|
+| Responsive | 67 ms | 69 ms |
+| Suspended | 309 ms | 309 ms |
+
+The [process tests](../tests/test_linux_n3_watchdog.py) also cover a clean stop,
+watchdog death with the sender link open, a suspended watchdog and a failed
+service restart. Unconfirmed restoration fails the test session and blocks the
+next handoff while the simulated service remains stopped.
+
+These tests require a surviving parent. The following tests kill that parent
+and keep a separate Linux process alive to handle recovery.
+
+### Recovery after supervisor death
+
+The [PC recovery process](../tests/n3_display_watchdog.py) takes a shared
+lock before it starts the supervisor. It uses Linux's child subreaper
+feature to adopt any receiver and watchdog left behind if the supervisor
+dies. This also covers a receiver created just before the launcher could
+record its process handle. A pipe records whether the supervisor attempted
+to stop the simulated display. A display already stopped before the test
+is left alone.
+
+After supervisor exit, the recovery process uses Linux process descriptors
+to signal its adopted children. It allows 250 ms for normal termination,
+escalates to `SIGKILL` if needed and waits for exit before asking the
+simulated display service to restart. An unconfirmed exit or service
+restart leaves the shared lock held. Only sessions using that same lock
+are excluded.
+
+The [supervisor-loss tests](../tests/test_linux_n3_watchdog.py) cover
+startup, interrupted process creation, normal shutdown and a previously
+stopped service. The video cases send five generated 1080p frames over
+localhost using x264 or NVENC. After five display callbacks they kill the
+supervisor with the video socket still open.
+
+| Condition | Check |
+|---|---|
+| Responsive receiver | The receiver exits on `SIGTERM` and the watchdog exits before restart. |
+| Suspended receiver | The recovery process reaps the receiver after `SIGKILL`. |
+| Restart fails | After three attempts the next session is refused. |
+| Restart succeeds but no status reply arrives | Recovery remains unconfirmed and the next session is refused. |
+
+Each video case checks that a competing session is refused, the old
+listener closes and a retry succeeds only after confirmed recovery.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'test_guard_'
+```
+
+The recovery process must survive. These checks use a simulated display
+and a shared lock on one Linux PC. They do not establish recovery on the
+N3 after physical USB loss or a visible return to the normal DJI screen.
 
 ## Offline startup and recovery checks
 
 On 64-bit Linux with a C compiler, run these checks from the checkout without connecting the N3.
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'bundled_receiver_session or bundled_receiver_pipeline'
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'receiver_frame_ownership or bundled_receiver_session or bundled_receiver_pipeline'
 .venv/bin/python -m pytest -q tests/test_n3_video0.py tests/test_n3_adb.py tests/test_n3_screen_restore.py
 ```
 
@@ -480,7 +1018,15 @@ of all five structures and key field offsets on the 64-bit PC. Swapping two poin
 can preserve the structure size and fool a simulated library compiled from the same
 declarations. In five temporary copies, each with a pair of fields swapped in a
 different structure, the old assertions compiled and the new ones failed. This verifies the
-layout expected by the receiver. The 0600 library layouts are still unknown.
+layout expected by the receiver. The [0600 comparison](#0600-decoder-and-display-interfaces)
+checks key fields independently against firmware code.
+
+The mock now checks every byte of the 80-byte open and 48-byte start
+requests against independently constructed values, including the callbacks,
+pool pointer, alignment, no-reorder option and zero-filled fields. It verifies
+all 16 mappings before decoder open. Five temporary source variants changed
+an open padding byte, a start padding byte, scale width, an extra flag or
+the trailing word. All passed the earlier mock and failed this check.
 
 The test runs `init_pipeline` with simulated display, memory and decoder functions. It checks the H.264
 configuration, callbacks, NV12 layout and all eight initial output submissions. It writes
@@ -583,12 +1129,19 @@ The branch supplies provenance for the current evidence, not an independent vide
 ## Next decision
 
 The [metadata request in issue 7](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7929644700)
-still had no reply on 2026-12-22. The inventory above answers the checksum question.
-The [function comparison](#function-comparison-for-0600-and-0900) found all 17
-names. Next, inspect the [0600 update](#check-a-complete-update-without-installing-it)
-or [individual libraries](#check-an-archived-dji-library-offline) and compare
-the results with the 0900 HAL. Verify that the loader
-can resolve all 17 names and compare the buffer and callback definitions.
+received a [0900 playback report](#runtime-evidence) on December 22.
+The [0600 cache](#verified-0600-assistant-cache) independently answered the
+checksum, export and direct decoder dependency questions. The
+[threaded frame tests](#threaded-frame-ownership) and
+[shutdown tests](#shutdown-with-outstanding-frames) cover lost callbacks,
+a blocked worker and immediate restart on the PC. The [startup checks](#host-loss-during-a-display-service-request)
+bound display service waits. The [launcher tests](#host-loss-during-receiver-launch)
+cover host loss before, during and after process creation. The
+[independent recovery process](#recovery-after-supervisor-death) covers
+supervisor loss with generated H.264 on localhost. Next, interrupt a full
+generated PipeWire and NVENC session after NetworkManager checkpoint
+renewal. Verify sender shutdown, display recovery and network rollback
+together before allowing a retry.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB

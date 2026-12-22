@@ -3,16 +3,38 @@ import csv
 import gzip
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
 DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
+LIBRARY_HASHES = {
+    '0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4': ('0600', 'hal'),
+    '3df35f7d26cfa6db2a18d8db5291bfecd341833c7eb001819ede14aa33b6ef41': ('0900/1000', 'hal'),
+    '1ea128023f42ea8d738a6f19ff16b8a45f62258c22a236e68b9374be1c5a0cd6': ('0600/0900/1000', 'vc'),
+}
+DECODER = 'lib_vc_decoder.so'
+DECODER_HASHES = {
+    '7145669a93665f681e71498cb173cd139ca5e654ab4d35c56c9486a1e443e4e3': '0600',
+    '4fe91f14cc261a39df7ed4ce97b9d3c2c56038baf40924041a60e125038091ab': '0900/1000',
+}
+INVENTORIES = {
+    '0112': 'e7fad5064927666ebe562d59ed1671fda67a970c24ce324d1356a8810d6caa6b',
+    '0200': 'e7fad5064927666ebe562d59ed1671fda67a970c24ce324d1356a8810d6caa6b',
+    '0300': '47988d13f48cad8ace889beeebf2700df76df44824f664af7e9633988952b139',
+    '0400': '8048b19bcc60e555eac0570d564165babce83d73d16204afff029e6c3f46fab6',
+    '0500': 'f0b78ef92124b845471ab6b9a1c59056b26efe22b2216fb84b64704bc228139e',
+    '0600': '65ddb3086c4b7d6ad10119dff17656ae3cac384ff2aa997ca32e5386cc42e287',
+    '0900': '0ad3ff66274aa6d04b59a355f9f5ff5736f4776cb27b3c8c7e3bbf35aa54e9d1',
+    '1000': '5915f33f2c0756ad5a4671faba40dc727f75609b0f4959d67fc314e0beb840e5',
+}
 
 
 def _loader():
@@ -43,6 +65,34 @@ def _exports(report):
     return set(re.findall(r'\bFUNC +(?:GLOBAL|WEAK) +(?:DEFAULT|PROTECTED) +\d+ +(\w+)(?=@@|\s|$)', report))
 
 
+def _decoder_link(wrapper, needed, decoder=None):
+    imports = set(re.findall(r'\bFUNC +(?:GLOBAL|WEAK) +DEFAULT +UND +(\S+)', wrapper))
+    # Versioned names remain in the import list and cannot match a bare export name.
+    matches = imports & _exports(decoder) if decoder is not None else None
+    return DECODER in needed, imports, matches
+
+
+@pytest.mark.skipif(sys.platform != 'linux' or not shutil.which('readelf') or not shutil.which('cc'),
+                    reason='needs Linux, readelf and cc')
+def test_n3_decoder_link(tmp_path):
+    def build(name, source, *libs):
+        path = tmp_path / name
+        subprocess.run(['cc', '-shared', '-fPIC', '-nostdlib', '-o', path, '-x', 'c', '-', '-L', tmp_path, *libs],
+                       input=source, text=True, check=True)
+        return _elf(path)
+
+    decoder, _, _ = build(DECODER, 'int DecInit(void) { return 0; }')
+    source = 'extern int DecInit(void); int start(void) { return DecInit(); }'
+    wrapper, needed, _ = build('linked.so', source, '-l_vc_decoder')
+    assert _decoder_link(wrapper, needed) == (True, {'DecInit'}, None)
+    assert _decoder_link(wrapper, needed, decoder) == (True, {'DecInit'}, {'DecInit'})
+    shutil.copyfile(tmp_path / DECODER, tmp_path / 'libother.so')
+    wrapper, needed, _ = build('other.so', source, '-lother')
+    assert needed == ['libother.so']
+    assert _decoder_link(wrapper, needed, decoder) == (False, {'DecInit'}, {'DecInit'})
+    assert _decoder_link('FUNC GLOBAL DEFAULT UND DecInit@OLD', [DECODER], decoder) == (True, {'DecInit@OLD'}, set())
+
+
 def test_n3_export_filter():
     assert _exports("""FUNC GLOBAL DEFAULT 12 plain
         FUNC WEAK PROTECTED 12 versioned@@CURRENT
@@ -70,25 +120,77 @@ def test_n3_receiver_elf():
     assert {name for _, name, version in imports if version == '3'} == {'dlopen', 'dlerror', 'dlsym'}
 
 
+def check_runtime_exports(extract):
+    """Compare the receiver's versioned LIBC imports with the two Android providers."""
+    receiver, _, _ = _elf(DIST / 'n3_video0_rx')
+    imports = re.findall(r'(FUNC|OBJECT) +GLOBAL +DEFAULT +UND +(\w+)@LIBC \((\d+)\)', receiver)
+    for name, version, count, digest in [
+        ('libc.so', '2', 53, 'a9b8ea8502c77577a449404d5d1849554a6eb5d7082615ef28972076f1f39e45'),
+        ('libdl.so', '3', 3, '51077902e744c1de57e6baf5d672b8da15a08e2451ff324356aebe5c934e06cd'),
+    ]:
+        path = extract(name)
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+        report, _, _ = _elf(path)
+        exports = set(re.findall(
+            r'(FUNC|OBJECT) +(?:GLOBAL|WEAK) +(?:DEFAULT|PROTECTED) +\d+ +(\w+)@@?LIBC(?=\s|$)', report))
+        expected = {(kind, symbol) for kind, symbol, v in imports if v == version}
+        assert len(expected) == count
+        assert expected <= exports, (name, sorted(expected - exports))
+        print(name, 'LIBC imports matched', count)
+
+
+def check_stock_interfaces(extract):
+    """Pin the two 0600 ABI examples and compare imports without running either."""
+    lookups, _ = _loader()
+    for name, role, digest, cleanup in [
+        ('test_vdec', 'vc', 'd1648730902e4c82ef2c90fdf5cc71b0a139fbe655e79d5e98034ada72b826cf',
+         {'device_stop', 'device_close', 'mem_free', 'deinitialize'}),
+        ('test_disp', 'hal', 'ee5a1471965fc527a43a2dd6500bb9eb497ee6a670160154a118ee170873035c',
+         {'display_release_plane', 'display_close', 'mem_unmap', 'mem_free', 'deinitialize'}),
+    ]:
+        path = extract(name, 'bin')
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+        report, _, _ = _elf(path)
+        imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +(duss_hal_\w+)', report))
+        expected = {symbol for _, lib, symbol in lookups if lib == role}
+        expected.update('duss_hal_' + suffix for suffix in cleanup)
+        assert expected <= imports, (name, sorted(expected - imports))
+
+
 def test_n3_library_elf():
     filename = os.getenv('N3_ELF_FILE')
+    decoder = os.getenv('N3_DECODER_FILE')
     if not filename:
+        assert not decoder, 'set N3_ELF_FILE to the codec wrapper when supplying N3_DECODER_FILE'
         pytest.skip('set N3_ELF_FILE to an archived HAL or codec library')
-    check_library(Path(filename))
+    check_library(Path(filename), decoder=Path(decoder) if decoder else None)
 
 
-def check_library(path, version=None):
-    pins = {
-        '0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4': ('0600', 'hal'),
-        '3df35f7d26cfa6db2a18d8db5291bfecd341833c7eb001819ede14aa33b6ef41': ('0900', 'hal'),
-        '1ea128023f42ea8d738a6f19ff16b8a45f62258c22a236e68b9374be1c5a0cd6': ('0600/0900', 'vc'),
-    }
+def check_library(path, version=None, decoder=None):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    assert digest in pins, 'unknown N3 library hash'
-    firmware, handle = pins[digest]
+    assert digest in LIBRARY_HASHES, 'unknown N3 library hash'
+    firmware, handle = LIBRARY_HASHES[digest]
     assert version is None or version in firmware.split('/'), 'wrong firmware for this library'
     report, needed, text_hash = _elf(path)
     print(firmware, handle, digest, 'DT_NEEDED', needed, '.text SHA-256', text_hash)
+    provider = None
+    if decoder is not None:
+        assert handle == 'vc', 'expected libduml_vcodec.so as the wrapper'
+        decoder_hash = hashlib.sha256(decoder.read_bytes()).hexdigest()
+        build = DECODER_HASHES.get(decoder_hash)
+        assert build and (version is None or version in build.split('/')), 'unknown or mismatched decoder hash'
+        provider, provider_needed, provider_text = _elf(decoder)
+        print(build, DECODER, decoder_hash, 'DT_NEEDED', provider_needed, '.text SHA-256', provider_text)
+    if handle == 'vc':
+        direct, imports, matches = _decoder_link(report, needed, provider)
+        print(DECODER, 'direct dependency', direct, 'wrapper function imports', sorted(imports))
+        assert direct, 'pinned wrapper must list the decoder in DT_NEEDED'
+        if matches is not None:
+            print('matching unversioned function names', sorted(matches))
+            if build == '0600':
+                assert len(matches) == 29
+                assert {'DecInit', 'DecDecode', 'DecDMVConsumed', 'DecPictureConsumed',
+                        'DecSetPictureBuffers', 'DWLMallocLinear'} <= matches
     lookups, required = _loader()
     exports = _exports(report)
     requested = {name for _, lib, name in lookups if lib == handle}
@@ -97,6 +199,106 @@ def check_library(path, version=None):
     print('missing startup names', sorted(name for slot, lib, name in lookups
                                           if lib == handle and slot in required and name not in exports))
     assert requested <= exports, sorted(requested - exports)
+
+
+def _inventory(version):
+    directory = os.getenv('N3_INVENTORY_DIR')
+    if not directory:
+        pytest.skip('set N3_INVENTORY_DIR to the pinned system inventories')
+    data = (Path(directory) / f'n3-{version}.csv').read_bytes()
+    assert hashlib.sha256(data).hexdigest() == INVENTORIES[version], version
+    return {r['path']: (int(r['size']), r['sha256']) for r in csv.DictReader(io.StringIO(data.decode()))}
+
+
+def test_n3_library_sources():
+    directory = os.getenv('N3_INVENTORY_DIR')
+    if not directory or not (Path(directory) / 'n3-1000.csv').exists():
+        pytest.skip('set N3_INVENTORY_DIR to all eight N3 inventories')
+    files = {v: _inventory(v) for v in INVENTORIES}
+    names = {'hal': 'libduml_hal.so', 'vc': 'libduml_vcodec.so'}
+    targets = {digest: (versions, names[role]) for digest, (versions, role) in LIBRARY_HASHES.items()}
+    targets.update({digest: (versions, DECODER) for digest, versions in DECODER_HASHES.items()})
+    for digest, (versions, library) in targets.items():
+        records = {v: rows['lib64/' + library] for v, rows in files.items()}
+        assert {v for v, (_, h) in records.items() if h == digest} == set(versions.split('/')), library
+        assert records['0900'] == records['1000']
+    followup = DIST.parents[1] / 'docs/research/n3/n3-stock-followup-evidence.json'
+    selected = json.loads(followup.read_text(encoding='utf-8'))['versions']['1000']['selected_files']
+    assert len(selected) == 16
+    for row in selected:
+        assert files['1000'][row['path'].removeprefix('/system/')] == (row['bytes'], row['sha256'])
+
+
+def test_n3_video_inventories():
+    old, new = _inventory('0600'), _inventory('0900')
+    for version, files in [('0600', old), ('0900', new)]:
+        assert version in DECODER_HASHES[files['lib64/' + DECODER][1]].split('/')
+        assert {'bin/vsi_h264_testdec', 'bin/vsi_jpeg_testdec'} <= files.keys()
+    modules = {p for p in old if p.endswith('.ko')}
+    assert len(modules) == 54 and modules == {p for p in new if p.endswith('.ko')}
+    assert all(old[p][1] != new[p][1] for p in modules)
+    assert sum(old[p][0] == new[p][0] for p in modules) == 52
+    for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so'):
+        assert old[path] == new[path]
+    for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
+                                ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),
+                                ('etc/display_frame_rate_map.json', 2158, 5122)]:
+        assert (old[path][0], new[path][0]) == (before, after) and old[path][1] != new[path][1]
+
+
+def _check_candidates(rows, data):
+    def overlap(source, target):
+        short = {n for n, _, _ in rows[source]} - {n for n, s, _ in rows[source] if s not in (1, 16)}
+        return short & {n for n, s, _ in rows[target] if s > 16}
+
+    # Controls from the archived 0600 player manifest. A declared dependency can have zero overlaps.
+    demuxer = 'libOmxFFNetDemuxer.so'
+    assert {'avformat_open_input', 'avformat_find_stream_info', 'av_read_frame'} <= overlap(demuxer, 'libffmpeg4.so')
+    for player in (demuxer, 'libOmxPlayer.so', 'libDjiMediaPlayerServer.so'):
+        assert not overlap(player, 'libduml_hal.so')
+
+    candidates = overlap('libduml_vcodec.so', DECODER)
+    assert len(candidates) == 28
+    assert sum(s == 16 and n in candidates for n, s, _ in rows['libduml_vcodec.so']) == 18
+    # Check competing names in every binary, including stock test executables.
+    providers = {n: set() for n in candidates}
+    binaries = set()
+    with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
+        reader = csv.reader(stream)
+        next(reader)
+        for binary, _, _, size, _, name in reader:
+            binaries.add(binary)
+            if name in providers and int(size) > 16:
+                providers[name].add(binary)
+    assert len(binaries) == 587
+    assert set.union(*providers.values()) == {DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec'}
+    assert {n for n, sources in providers.items() if sources == {DECODER}} == {
+        'DecEndOfStreamWithMode', 'DecFlush', 'VCDecDumlRegisterLogCallback'}
+    print('Candidate decoder names', sorted(candidates))
+
+
+def _check_decoder_init(old, new):
+    # Pair by indexed order only after verifying the names, including duplicates.
+    for binary, count, unchanged in [(DECODER, 598, 348), ('vsi_h264_testdec', 514, 270),
+                                     ('vsi_jpeg_testdec', 132, 132)]:
+        before, after = sorted(old[binary]), sorted(new[binary])
+        assert len(before) == count and [r[1] for r in before] == [r[1] for r in after]
+        pairs = list(zip(before, after))
+        assert sum(a[2:] == b[2:] for a, b in pairs) == unchanged
+        if binary == DECODER:
+            assert Counter((b[0] - a[0], a[2:] == b[2:]) for a, b in pairs) == {
+                (80, True): 154, (80, False): 116, (160, True): 194, (160, False): 134}
+        for name, size, same in [('DWLInit', 1644, False), ('DWLMallocLinear', 668, False),
+                                 ('DWLFreeLinear', 72, True), ('DWLRelease', 820, False),
+                                 ('DecInit', 1460, False), ('DecRelease', 252, True),
+                                 ('H264DecInit', 1640, False), ('H264DecGetBufferInfo', 364, False),
+                                 ('H264DecAddBuffer', 1720, False), ('H264DecNextPicture', 472, True)]:
+            if binary == 'vsi_jpeg_testdec' and not name.startswith('DWL'):
+                continue
+            (a, b), = [(a, b) for a, b in pairs if a[1] == name]
+            assert a[2] == b[2] == size, (binary, name)
+            assert (a[3] == b[3]) == (same or binary == 'vsi_jpeg_testdec'), (binary, name)
+            print(binary, name, size, 'position change', b[0] - a[0], 'same hash', a[3] == b[3])
 
 
 def test_n3_hal_function_indexes():
@@ -109,18 +311,30 @@ def test_n3_hal_function_indexes():
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
-                                             'libdl.so', 'linker64', 'test_disp', 'test_vdec')}
+                                             'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
+                                             DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
+        large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
         with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
             reader = csv.reader(stream)
             assert next(reader) == ['binary', 'addr', 'addr_hex', 'size', 'hash', 'name']
-            for library, _, _, size, signature, name in reader:
+            for library, address, _, size, signature, name in reader:
+                if library in large and int(size) > 16:
+                    large[library].append((int(address), name, int(size), signature))
+                if library.endswith('.ko') and library not in rows:
+                    rows[library] = Counter()
                 if library in rows:
                     rows[library][name, int(size), signature] += 1
-        return rows
+        _check_candidates(rows, data)
+        return rows, large
 
-    old = read_index('fw-0600.csv.gz', 'd6e8bb951e0d3e0c96581a465e14295cffbc15f590c1167876e415ead60dd376')
-    new = read_index('zv300-0900.csv.gz', '3c2927d26e92239da7e1f935799adeb3c11375d01df6325b8444ddb83f44af61')
-    for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57)]:
+    old, earlier = read_index('fw-0600.csv.gz', 'd6e8bb951e0d3e0c96581a465e14295cffbc15f590c1167876e415ead60dd376')
+    new, later = read_index('zv300-0900.csv.gz', '3c2927d26e92239da7e1f935799adeb3c11375d01df6325b8444ddb83f44af61')
+    _check_decoder_init(earlier, later)
+    modules = {k for k in old if k.endswith('.ko')}
+    assert len(modules) == 54 and modules == {k for k in new if k.endswith('.ko')}
+    assert {k for k in modules if old[k] != new[k]} == {'hdmi_lt9611.ko', 'kheaders.ko'}
+    for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
+                           ('vc_decoder.ko', 118), ('test_vdec', 160), ('test_disp', 1382)]:
         assert sum(old[library].values()) == count and old[library] == new[library]
     symbols, required = _loader()
     for index in (old, new):
@@ -128,6 +342,8 @@ def test_n3_hal_function_indexes():
         decoder = {name for name, _, _ in index['test_vdec']}
         assert {name for _, lib, name in symbols if lib == 'hal'} <= display
         assert {name for _, lib, name in symbols if lib == 'vc'} <= decoder
+        assert len({name for _, _, name in symbols} & decoder) == 10
+        assert {'duss_hal_attach_ion_mem', 'duss_hal_mem_alloc', 'duss_hal_mem_map'} <= decoder
     for handle, library, count, needed, total in [('hal', 'libduml_hal.so', 2119, 12, 14),
                                                  ('vc', 'libduml_vcodec.so', 643, 2, 3)]:
         # Keep duplicate names and compare within the library the receiver actually requests.
@@ -145,3 +361,22 @@ def test_n3_hal_function_indexes():
                                     ('libOmxFFNetDemuxer.so', 373, 370), ('libOmxPlayer.so', 1122, 388)]:
         assert sum(old[library].values()) == sum(new[library].values()) == count
         assert sum((old[library] & new[library]).values()) == matches
+
+    for library, before, after, matches in [('libdisp_eng.so', 93, 95, 41), ('lib_vc_decoder.so', 1212, 1212, 446)]:
+        assert sum(old[library].values()) == before and sum(new[library].values()) == after
+        assert sum((old[library] & new[library]).values()) == matches
+
+    def sizes(index):
+        return Counter((name, size) for name, size, _ in index['lib_vc_decoder.so'].elements())
+
+    before, after = sizes(old), sizes(new)
+    assert before - after == {('h264bsdCheckGapsInFrameNum', 1340): 1}
+    assert after - before == {('h264bsdCheckGapsInFrameNum', 1416): 1}
+    # Short records in the wrapper suggest possible imports. Only ELF metadata can verify them.
+    for name, same in [('DecDecode', True), ('DecPictureConsumed', True), ('DecSetPictureBuffers', True),
+                       ('DecInit', False), ('DWLMallocLinear', False)]:
+        short = {s for n, s, _ in old['libduml_vcodec.so'] if n == name}
+        assert short and short <= {1, 16}
+        records = [Counter((s, h) for n, s, h in index['lib_vc_decoder.so'].elements() if n == name and s > 16)
+                   for index in (old, new)]
+        assert all(records) and (records[0] == records[1]) == same

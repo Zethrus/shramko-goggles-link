@@ -139,6 +139,43 @@ static void check_slow_display(void)
     assert(returned == (1u << ctx.nframes) - 1);
 }
 
+static int accept_frame(void *inst, int8_t plane, void *desc)
+{
+    assert(inst && plane == 4 && desc);
+    return 0;
+}
+
+// Characterize the pinned receiver's FIFO assumption. The 0600 callback has no submission ID.
+static void check_delayed_pop(int after_reuse)
+{
+    rx_ctx_t ctx = {
+        .held_mtx = PTHREAD_MUTEX_INITIALIZER, .present_mtx = PTHREAD_MUTEX_INITIALIZER,
+        .ret_mtx = PTHREAD_MUTEX_INITIALIZER, .ret_cv = PTHREAD_COND_INITIALIZER,
+        .nframes = 2, .max_queued = 3, .sym.disp_push = accept_frame, .disp_inst = &ctx, .plane = 4,
+    };
+    uint32_t frames[2][FRM_DESC_SZ / sizeof(uint32_t)] = {0};
+    v0_mbox_init(&ctx.mbox);
+    for (int i = 0; i < 2; i++) {
+        ctx.frm_desc[i] = frames[i];
+        PUT_U32(frames[i], 0x50, 2048 * 1080);
+        PUT_U32(frames[i], 0x6c, 2048 * 540);
+        cb_frame_full(&ctx, frames[i]);
+    }
+    // B completes before A. The receiver also returns A without seeing its callback.
+    assert(ctx.st_pushed == 2 && !ctx.ret_count);
+    on_disp_pop(&ctx, 4, frames[1], &ctx);
+    assert(ctx.st_reclaimed == 1 && ctx.ret_count == 2 && ctx.ret_q[0] == 1 && ctx.ret_q[1] == 0);
+    ctx.ret_head = ctx.ret_tail; // Simulate the worker returning both descriptors.
+    ctx.ret_count = ctx.drain_pending = 0;
+    if (!after_reuse) on_disp_pop(&ctx, 4, frames[0], &ctx);
+    assert(!ctx.ret_count);
+    cb_frame_full(&ctx, frames[0]);
+    assert(ctx.st_pushed == 3 && !ctx.ret_count);
+    if (after_reuse) on_disp_pop(&ctx, 4, frames[0], &ctx);
+    // Known limitation: a late callback after reuse releases the newer A prematurely.
+    assert(ctx.ret_count == after_reuse && ctx.st_popped == 1u + after_reuse);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2) {
@@ -149,5 +186,7 @@ int main(int argc, char **argv)
     check_loader();
     check_deadlines();
     check_slow_display();
+    check_delayed_pop(0);
+    check_delayed_pop(1);
     return 0;
 }

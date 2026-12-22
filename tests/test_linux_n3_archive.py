@@ -1,4 +1,4 @@
-"""Read only the two known, plaintext N3 system updates. No mount or target execution."""
+"""Read only pinned plaintext N3 system updates. No mount or target execution."""
 import hashlib
 import io
 import json
@@ -11,21 +11,28 @@ from pathlib import Path
 
 import pytest
 
-from test_linux_n3_hal import check_library
+from test_linux_n3_hal import DECODER, check_library, check_runtime_exports, check_stock_interfaces
 
 RECORDS = Path(__file__).resolve().parents[1] / 'docs/research/n3'
 BLOCK = 4096
+# Assistant 2 stores the 0600 system module separately from the full update.
+CACHE_0600 = {'bytes': 212161280, 'payload_offset': 608,
+              'sha256': '3ebd6b272b0ae7164f394ea1fc8779501ccac01c27530b07d54c0e5848ee3ca2'}
 
 
 def _records():
     old = json.loads((RECORDS / 'n3-firmware-0600-evidence.json').read_text(encoding='utf-8'))
-    new = json.loads((RECORDS / 'n3-stock-followup-evidence.json').read_text(encoding='utf-8'))['versions']['0900']
-    for version, source, modules, image in [
-        ('0600', old['source'], old['outer_modules'], old['reconstructed_images'][0]),
-        ('0900', new['provenance'], new['modules'], new['reconstruction']),
-    ]:
+    versions = json.loads((RECORDS / 'n3-stock-followup-evidence.json').read_text(encoding='utf-8'))['versions']
+    for version in ('0600', '0900', '1000'):
+        if version == '0600':
+            source, modules, image = old['source'], old['outer_modules'], old['reconstructed_images'][0]
+        else:
+            record = versions[version]
+            source, modules, image = record['provenance'], record['modules'], record['reconstruction']
         module, = (m for m in modules if m['chunks'][0]['id'] == '2805')
         yield version, source, module, image
+        if version == '0600':
+            yield version, CACHE_0600, module, image
 
 
 def _write_image(output, transfer, data, size):
@@ -62,16 +69,23 @@ def _system_image(package, target):
         record = next((r for r in records if r[1]['sha256'] == digest), None)
         if record is None:
             raise ValueError('unknown N3 archive SHA-256')
-        version, _, module, image = record
+        version, source, module, image = record
         archive.seek(0)
-        with tarfile.open(fileobj=archive, mode='r:') as tar:
-            member = tar.getmember(module['member'])
-            assert member.isfile()
-            body = tar.extractfile(member).read()
+        if 'payload_offset' in source:
+            body = archive.read()
+            start = source['payload_offset']
+            if hashlib.sha256(memoryview(body)[start:]).hexdigest() != module['payload_sha256']:
+                raise ValueError('unexpected N3 cache payload SHA-256')
+        else:
+            with tarfile.open(fileobj=archive, mode='r:') as tar:
+                member = tar.getmember(module['member'])
+                assert member.isfile()
+                body = tar.extractfile(member).read()
+            start = body.index(b'PK\x03\x04')
     chunk = module['chunks'][0]
-    start = body.index(b'PK\x03\x04')
     payload = body[start:start + (chunk.get('bytes') or chunk['size'])]
-    assert hashlib.sha256(payload).hexdigest() == chunk['sha256']
+    if hashlib.sha256(payload).hexdigest() != chunk['sha256']:
+        raise ValueError('unexpected N3 ZIP SHA-256')
     del body
     with zipfile.ZipFile(io.BytesIO(payload)) as ota:
         transfer = ota.read('system.transfer.list').decode('ascii')
@@ -90,14 +104,21 @@ def _system_image(package, target):
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
-        pytest.skip('set N3_FIRMWARE_ARCHIVE to a recorded 0600 or 0900 update')
+        pytest.skip('set N3_FIRMWARE_ARCHIVE to the 0600 cache or a recorded 0600, 0900 or 1000 update')
     with tempfile.TemporaryDirectory() as folder:
         system = Path(folder) / 'system.img'
         version = _system_image(Path(filename), system)
-        for library in ('libduml_hal.so', 'libduml_vcodec.so'):
-            path = Path(folder) / library
-            path.write_bytes(subprocess.check_output(['debugfs', '-R', f'cat /lib64/{library}', system]))
-            check_library(path, version)
+
+        def extract(name, directory='lib64'):
+            path = Path(folder) / name
+            path.write_bytes(subprocess.check_output(['debugfs', '-R', f'cat /{directory}/{name}', system]))
+            return path
+
+        check_library(extract('libduml_hal.so'), version)
+        check_library(extract('libduml_vcodec.so'), version, decoder=extract(DECODER))
+        if version == '0600':
+            check_runtime_exports(extract)
+            check_stock_interfaces(extract)
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):
@@ -109,6 +130,25 @@ def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='SHA-256'):
         _system_image(fake, tmp_path / 'system.img')
     assert not (tmp_path / 'system.img').exists()
+
+
+def test_n3_cache_checks_payload_before_zip(tmp_path, monkeypatch):
+    data = b'header' + b'PK\x03\x04fake' + bytes(3)
+    package = tmp_path / '0600.cache'
+    package.write_bytes(data)
+    source = dict(CACHE_0600, bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), payload_offset=6)
+    module = {'payload_sha256': '0' * 64, 'chunks': [{'bytes': 8, 'sha256': '0' * 64}]}
+    monkeypatch.setattr(__name__ + '._records', lambda: [('0600', source, module, {})])
+    target = tmp_path / 'system.img'
+    with pytest.raises(ValueError, match='cache payload SHA-256'):
+        _system_image(package, target)
+    module['payload_sha256'] = hashlib.sha256(data[6:]).hexdigest()
+    with pytest.raises(ValueError, match='ZIP SHA-256'):
+        _system_image(package, target)
+    module['chunks'][0]['sha256'] = hashlib.sha256(data[6:-3]).hexdigest()
+    with pytest.raises(zipfile.BadZipFile):
+        _system_image(package, target)
+    assert not target.exists()
 
 
 def test_n3_transfer(tmp_path):

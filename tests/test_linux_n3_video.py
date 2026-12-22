@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import re
 import select
 import shutil
 import socket
@@ -240,6 +241,56 @@ def test_recovery_cli(monkeypatch, capsys):
     assert 'keyframe request 3' in output and 'PASS  Early IDR and reconnect' in output
 
 
+def check_frame_numbers(data, count):
+    # This sender emits reference pictures in decode order. Multiple slices share one number.
+    trace = subprocess.run(['ffmpeg', '-nostdin', '-v', 'info', '-f', 'h264', '-i', 'pipe:0',
+                            '-c:v', 'copy', '-bsf:v', 'trace_headers', '-f', 'null', '-'],
+                           input=data, stderr=subprocess.PIPE, timeout=15, check=True).stderr
+    assert set(re.findall(rb'log2_max_frame_num_minus4\s+\d+ = (\d+)', trace)) == {b'4'}
+    assert set(re.findall(rb'gaps_in_frame_num_(?:value_)?allowed_flag\s+\d+ = (\d+)', trace)) == {b'0'}
+    packets = trace.split(b'Packet:')[1:]
+    units = n3.video.split_aus(bytearray(data), flush=True)
+    assert len(packets) == len(units) == count
+    keys = []
+    for i, (packet, au) in enumerate(zip(packets, units)):
+        if n3.video.analyze_au(au)[1]:
+            keys.append(i)
+        assert keys and keys[0] == 0
+        numbers = {int(v) for v in re.findall(rb'\bframe_num\s+\d+ = (\d+)', packet)}
+        assert numbers == {(i - keys[-1]) % 256}, f'frame_num discontinuity at picture {i}'
+    print(f'{count} pictures, 8-bit frame_num, no gaps allowed, IDRs at {keys}')
+
+
+@pytest.mark.parametrize('pipewire', [
+    pytest.param(False, id='generated', marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_NVENC') != '1', reason='requires NVIDIA encoder')),
+    pytest.param(True, id='resets', marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_PIPEWIRE') != '1', reason='requires private PipeWire and NVENC')),
+])
+def test_recovery_frame_numbers(monkeypatch, pipewire):
+    if pipewire:
+        from test_linux_n3_pipewire import generated_monitor
+
+        frames = 30 * n3.FPS
+        with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
+            portal.cmd.extend(['--rate-sample', str(frames)])
+            try:
+                assert portal.start() == n3.SIZE
+                sent, sessions, _ = n3.recovery_stream(portal, frames)
+            finally:
+                portal.stop()
+        assert portal.rate_counts[1] == frames and any(stage == 'source' for stage, *_ in portal.capture_gaps)
+    else:
+        sent, sessions, _ = n3.recovery_stream(None, n3.FRAMES)
+    n3.check_recovery(sent, sessions)
+    for data, count in sessions:
+        check_frame_numbers(data, count)
+    units = n3.video.split_aus(bytearray(sessions[-1][0]), flush=True)
+    del units[1]
+    with pytest.raises(AssertionError, match='frame_num discontinuity at picture 1'):
+        check_frame_numbers(b''.join(units), len(units))
+
+
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe splicing')
 @pytest.mark.parametrize('cut', [1, 257, 767, 768])
 def test_desktop_restart_preserves_nv12_boundaries(cut):
@@ -369,6 +420,11 @@ def build_receiver_test(tmp_path, name, flags=()):
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-I', source, n3.ROOT / 'tests' / f'{name}.c',
                     '-pthread', '-ldl', *flags, '-o', exe], check=True, timeout=30)
     return exe
+
+
+def test_receiver_frame_ownership(tmp_path):
+    exe = build_receiver_test(tmp_path, 'n3_receiver_ownership')
+    subprocess.run([exe], check=True, timeout=5)
 
 
 def test_bundled_receiver_session(tmp_path):

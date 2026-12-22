@@ -22,6 +22,7 @@ exec unshare --user --map-root-user --net --mount --pid --fork --kill-child --mo
         --ro-bind "$PWD/tests/n3_loopback.py" /src/n3_loopback.py \
         --ro-bind "$PWD/tests/n3_receiver_pipeline.c" /src/n3_receiver_pipeline.c \
         --ro-bind "$PWD/tests/n3_receiver_stream.h" /src/n3_receiver_stream.h \
+        --ro-bind "$PWD/tests/n3_receiver_completion.h" /src/n3_receiver_completion.h \
         --ro-bind "$PWD/goggles-mods/dist-n3-video0/src" /src/receiver \
         --ro-bind "$PWD/tests/n3_network_namespace.py" /src/check.py --chdir /src \
         /usr/bin/bash -eu -c "$2" lab "$1"
