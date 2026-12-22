@@ -498,6 +498,8 @@ def test_n3_library_sources():
         assert files['0600'][path] != files['0900'][path] == files['1000'][path], path
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
+    for path in ('bin/setup_usb.sh', 'etc/init/init.e3t.usb.rc', 'bin/vold'):
+        assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
                    'test_djidss_close_user_app', 'player_test_script', 'zv900_timing_switch_test'):
         path = f'bin/{script}.sh'

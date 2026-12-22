@@ -256,6 +256,38 @@ def _check_display_logs(extract):
     assert any(entry['module'] == 'log_exporter' for entry in config['application'])
 
 
+def _check_usb_profiles(extract):
+    """Compare the stock N3 USB function lists without executing any firmware."""
+    rules = extract('init.e3t.usb.rc', 'etc/init').read_text(encoding='utf-8')
+    setup = extract('setup_usb.sh', 'bin').read_text(encoding='utf-8')
+    profile = 'rndis,mass_storage,bulk,acm'
+    assert f'setprop sys.usb.config {profile}\n' in setup
+    assert 'empty_storage' not in rules + setup
+    assert b'rndis,empty_storage,bulk\0' in extract('dji_sys', 'bin').read_bytes()
+
+    # The profile name alone does not tell us which functions get linked.
+    blocks = dict(block.split('\n', 1) for block in rules.split('\non ')[1:])
+    expected = ['rndis.0', 'mass_storage.0', 'ffs.bulk', 'ffs.bulk4', 'ffs.bulk5', 'ffs.bulk6', 'ffs.bulk1']
+    root = '/sys/kernel/config/usb_gadget/g1'
+    assert re.findall(rf'mkdir {root}/configs/(c\.\d+)\s', rules) == ['c.1']
+    for event in ('init_usb1', f'property:sys.usb.config={profile}'):
+        links = [row.split()[1:] for row in blocks[event].splitlines() if row.strip().startswith('symlink ')]
+        # Initial setup has an extra eighth link. The stock profile has seven.
+        assert len(links) == (8 if event == 'init_usb1' else 7)
+        assert links[:7] == [[f'{root}/functions/{name}', f'{root}/configs/c.1/f{i}']
+                             for i, name in enumerate(expected, 1)], event
+    for event, body in blocks.items():
+        if 'rndis' in event or '/functions/rndis.0 ' in body:
+            assert '/functions/mass_storage.0 ' in body, event
+
+    # Pin the comparison strings in the inspected VolumeManager::handleUsbEvent.
+    vold = extract('vold', 'bin').read_bytes()
+    assert hashlib.sha256(vold).hexdigest() == '877855bd87989e00b7aba274f33a8e7ce4ef684d68faf683ffdcbc7f6988a1f1'
+    assert vold.startswith(b'/devices/virtual/android_usb/android0\0', 0x1b4d9)
+    assert vold.startswith(b'CONFIGURED\0', 0x1a681)
+    assert vold.startswith(b'DISCONNECTED\0', 0x17bf6)
+
+
 def _check_display_boot(extract):
     """Trace the 0600 normal boot request without running init or the scripts."""
     init = extract('init.e3t.rc', 'etc/init').read_text(encoding='utf-8')
@@ -347,6 +379,7 @@ def test_n3_archive():
             _check_display_headers(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
+            _check_usb_profiles(extract)
             _check_display_boot(extract)
             _check_image_paths(system, system.with_name('vendor.img'))
 

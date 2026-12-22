@@ -1445,6 +1445,37 @@ were not measured. This checks the built-in player and controls. It leaves
 PC video input, display buffer release and recovery after interruption of
 the experimental receiver unverified.
 
+### Can 0600 present USB networking without storage?
+
+**No network-only option was found in the stock N3 startup rules.** The
+[archive check](../tests/test_linux_n3_archive.py) reads the verified 0600
+system image. The [inventory comparison](../tests/test_linux_n3_hal.py)
+matches the sizes and SHA-256 digests of the following three files across
+0600, 0900 and 1000.
+
+| File | Evidence on 0600 |
+|---|---|
+| `etc/init/init.e3t.usb.rc` | The rules create one configuration, `c.1`. Every RNDIS block links mass storage too. The initial setup has eight function links. The ordinary profile at lines 121–132 has seven. |
+| `bin/setup_usb.sh` | The ordinary profile at line 140 matches the init rule. Its seven functions are RNDIS, mass storage and five bulk functions. RNDIS used two interfaces in the hardware check, accounting for eight interfaces in total. |
+| `bin/vold` | In `VolumeManager::handleUsbEvent` (ELF address `0x8b090`), the Android USB device event for `CONFIGURED` calls `attachPC` and `DISCONNECTED` calls `detachPC`. The handlers at `0x8a690` and `0x8af10` pass the change to the volume layer. |
+
+The shared `dji_sys` binary contains the label `rndis,empty_storage,bulk`.
+It appears in USB property tables and in AC103 code. Neither N3 setup file
+defines a matching profile. The label alone cannot establish that the N3
+can select it or that it would hide the storage interface.
+
+The [two wired trials](#stock-playback-on-the-owners-n3) fit the volume
+manager's event handling. Unmounting the filesystem on Linux left USB
+configured. Unplugging restored Album. The event handler does not establish
+which condition the UI checks. We did not execute any firmware or change
+the USB configuration during this review.
+
+The earlier trials recorded interface counts only. The [host diagnostic](README.md#read-only-n3-hardware-diagnostics)
+now reads the advertised configuration count and active value separately.
+One advertised configuration would rule out an alternative configuration
+selectable by the host during that connection. The goggles could still
+advertise different profiles on a later connection.
+
 ### Can another stock process restart the screen?
 
 The [archive checks](../tests/test_linux_n3_archive.py) account for all

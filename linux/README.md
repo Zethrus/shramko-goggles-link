@@ -149,6 +149,12 @@ belonging to the N3. It omits the headset serial number. It never opens the USB 
 packets to the goggles, starts capture or changes network settings. USB write permission is
 informational and isn't required for this check.
 
+When Linux exposes both fields, the check reports how many USB configurations
+the goggles advertise and the value of the active configuration. The value
+is an identifier. Eight interfaces can belong to one configuration. The
+[0600 startup rules](N3_RECEIVER.md#can-0600-present-usb-networking-without-storage)
+pair networking with storage. The diagnostic never switches configurations.
+
 If the N3 exposes USB storage, the check compares its disk and partition
 numbers with `/proc/self/mountinfo`. It reports direct mounts visible to
 the current process without opening files on the card or printing mount

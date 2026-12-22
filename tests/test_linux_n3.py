@@ -317,11 +317,21 @@ def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address
     assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == code
     out = capsys.readouterr().out
     assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
+    assert 'USB configuration information unavailable' in out
     assert ('Unmount any mounted N3 storage' in out) == storage
     assert ('mount status unknown' in out) == storage
     assert ('--network-test' in out) == bool(code)
     assert ('ping tests will skip' in out) == (code == 0)
     assert (address or 'none') in out
+
+
+@pytest.mark.parametrize('count, active', [(1, 1), (2, 5)])
+def test_n3_usb_configuration_value_is_not_an_index(n3_usb, monkeypatch, capsys, count, active):
+    (n3_usb / 'bNumConfigurations').write_text(f'{count}\n')
+    (n3_usb / 'bConfigurationValue').write_text(f'{active}\n')
+    monkeypatch.setattr(n3.subprocess, 'run', lambda *a, **kw: n3.subprocess.CompletedProcess([], 0, stdout='[]'))
+    assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == 1
+    assert f'{count} advertised, active value {active}' in capsys.readouterr().out
 
 
 def test_n3_storage_checks_direct_disk_and_partition_mounts(n3_usb, tmp_path):
