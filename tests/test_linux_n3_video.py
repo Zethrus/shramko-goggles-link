@@ -1,4 +1,5 @@
 """Offline codec and link checks. Only the opt-in synthetic NVENC tests need a GPU."""
+import http.server
 import io
 import json
 import os
@@ -894,6 +895,61 @@ def x264_command(frames):
 def reference_nv12(encoded):
     return subprocess.check_output(['ffmpeg', '-v', 'error', '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
                                     '-f', 'rawvideo', 'pipe:1'], input=encoded, timeout=15)
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def test_stock_player_http_candidate(encoder):
+    """Host FFmpeg only. Require decoded video while the HTTP response is still open."""
+    if sys.platform != 'linux' or not shutil.which('ffmpeg'):
+        pytest.skip('requires Linux and FFmpeg')
+    if encoder == 'nvenc' and os.getenv('N3_TEST_NVENC') != '1':
+        pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
+    frames = 24
+    video = subprocess.check_output(x264_command(frames) if encoder == 'x264' else n3.command(frames=frames), timeout=25)
+    ff = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
+    # The 0600 network component signals a missing audio stream. Add silence without capturing audio.
+    ts = subprocess.check_output([*ff, '-r', str(n3.FPS), '-f', 'h264', '-i', 'pipe:0',
+                                  '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={frames / n3.FPS}',
+                                  '-c:v', 'copy', '-c:a', 'aac', '-muxdelay', '0', '-f', 'mpegts', 'pipe:1'],
+                                 input=video, timeout=15)
+    assert len(ts) > 188 and len(ts) % 188 == 0
+    hashes = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
+              '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
+    reference = subprocess.check_output([*ff, '-f', 'h264', '-i', 'pipe:0', *hashes], input=video, timeout=15)
+    expected = [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
+    assert len(expected) == frames
+    received = []
+
+    class Stream(http.server.BaseHTTPRequestHandler):
+        timeout = 10
+        protocol_version = 'HTTP/1.1'
+
+        def chunk(self, block):
+            self.wfile.write(b'%x\r\n' % len(block) + block + b'\r\n')
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'video/mp2t')
+            self.send_header('Transfer-Encoding', 'chunked')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.chunk(ts[:-188])
+            # Require a decoded picture before sending the last transport packet.
+            received.append(next(line.split()[-1] for line in client.stdout if line.startswith(b'0,')))
+            self.chunk(ts[-188:])
+            self.chunk(b'')
+
+    with http.server.HTTPServer(('127.0.0.1', 0), Stream) as server:
+        server.timeout = 10
+        cmd = ['timeout', '-k', '2', '15', *ff, '-threads', '2', '-probesize', '32768', '-analyzeduration', '100000',
+               '-seekable', '0', '-i', f'http://127.0.0.1:{server.server_port}/video', *hashes,
+               '-map', '0:a:0', '-f', 'null', '-']
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, env={**os.environ, 'no_proxy': '127.0.0.1'}) as client:
+            server.handle_request()
+            assert received == expected[:1]
+            received.extend(line.split()[-1] for line in client.stdout if line.startswith(b'0,'))
+            assert client.wait() == 0
+    assert received == expected
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])

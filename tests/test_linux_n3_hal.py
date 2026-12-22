@@ -223,6 +223,50 @@ def _check_display_queue(extract, engine, needed):
         '12releasePlaneEa', '18closeDisplayEngineEv')} <= imports & _exports(engine)
 
 
+def _check_stock_player(extract):
+    """Pin the inspected 0600 player path without loading any device libraries."""
+    modes = json.loads(extract('dji_media_service.json', 'etc').read_bytes())['modes']
+    assert modes['local_playback']['supportable'] is True
+    for name in ('remote_playback', 'simulator', 'dmp'):
+        assert modes[name]['supportable'] is False
+    config = json.loads(extract('player_cfg.json', 'etc').read_bytes())
+    assert config['MaxInstances'] == 1 and config['IsVideoOnly'] is False
+    assert config['Source']['Name'] == 'OMX.dji.container_demuxer'
+    assert any(p['Decoder'] == 'audio_decoder.aac' and not p['Disabled'] for p in config['MediaPipes'])
+    components = json.loads(extract('omx_config.json', 'etc').read_bytes())['component']
+    names = {c['name'] for c in components}
+    assert 'libOmxFFNetDemuxer.so' in names and 'libOmxRtptsDemuxer.so' not in names
+    rtp = json.loads(extract('rtp_player_pipe_aac.json', 'etc').read_bytes())
+    source, = (n['name'] for n in rtp['Nodes'] if n['role'] == 'source')
+    assert source == 'OMX.dji.container_demuxer.rtpts'
+    assert source.encode() + b'\0' in extract('libOmxRtptsDemuxer.so').read_bytes()
+
+    ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
+    assert 'libapp_util.so' in needed
+    assert {'eventSDCardFilePlay', 'gls_player_play_file'} <= _imports(ui)
+    manager, needed, _ = _elf(extract('libapp_util.so'))
+    assert 'gls_player_play_file' in _exports(manager)
+    assert 'libmedia_player_remote.so' in needed
+    remote, needed, _ = _elf(extract('libmedia_player_remote.so'))
+    assert {'player_reset', 'player_set_data_source'} <= _imports(manager) & _exports(remote)
+    assert 'libOmxPlayer.so' in needed
+
+    component = b'OMX.dji.net_demuxer.http\0'
+    player = extract('libOmxPlayer.so')
+    demux = extract('libOmxFFNetDemuxer.so')
+    assert component in player.read_bytes() and component in demux.read_bytes()
+    client, needed, _ = _elf(demux)
+    assert 'libffmpeg4.so' in needed
+    ffmpeg = extract('libffmpeg4.so')
+    assert hashlib.sha256(ffmpeg.read_bytes()).hexdigest() == '9df98eb0031d3ea52ad590d72c976d55f243f701db37c16c4d8885a9fbf6570e'
+    provider, _, _ = _elf(ffmpeg)
+    assert {'avformat_open_input', 'avformat_find_stream_info', 'av_find_best_stream', 'av_read_frame',
+            'av_bsf_get_by_name', 'av_bsf_send_packet', 'av_bsf_receive_packet'} <= _imports(client) & _exports(provider)
+    # Exported objects alone do not establish registration in the iterator tables.
+    objects = set(re.findall(r'\bOBJECT +GLOBAL +DEFAULT +\d+ +(ff_\w+)', provider))
+    assert {'ff_http_protocol', 'ff_mpegts_demuxer', 'ff_h264_mp4toannexb_bsf', 'ff_aac_decoder'} <= objects
+
+
 def check_stock_interfaces(extract, version):
     """Compare stock examples and the task provider without running any of them."""
     osal = extract('libduml_osal.so')
@@ -254,6 +298,7 @@ def check_stock_interfaces(extract, version):
         assert expected <= imports, (name, sorted(expected - imports))
 
     if version == '0600':
+        _check_stock_player(extract)
         util = extract('libduml_util.so')
         data = util.read_bytes()
         assert hashlib.sha256(data).hexdigest() == '8d35ae5f4d8cac4514ace42186e55e7ae56fbd7f69f89ec5b414768acaf6e0e3'

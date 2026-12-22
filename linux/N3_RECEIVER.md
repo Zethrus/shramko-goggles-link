@@ -136,6 +136,58 @@ establishes a stock USB input for a live PC simulator. A [community comparison](
 reported different hashes for the UI and two other decoder components. It did not compare
 the two DJI libraries above, so those differences cannot establish a change in their interfaces.
 
+### Can DJI's stock 0600 player take the simulator stream?
+
+**There is a plausible stream format. How to select it from the goggles
+remains unresolved.** The [stock UI study](../docs/research/n3/N3_STOCK_FOLLOWUP.md)
+traces an SD-card selection to the player. The 0600 archive has local
+playback enabled and remote playback, simulator and DLNA (`dmp`) disabled.
+The [player ownership study](../docs/research/n3/N3_0600_DECODING_PLAYER.md)
+also found that a second client can share the UI's backend. With an existing
+player, `PlayerManager::doSetSource` can reset it before the new source
+is accepted. Trying a URL through a second client could disrupt the UI
+even if the stream never opens.
+
+The [archive checks](../tests/test_linux_n3_hal.py) cover the configuration,
+library dependencies and selected symbols. Static inspection of the pinned
+libraries gives the following additional evidence. Addresses are ELF-relative.
+
+| Component | Evidence on 0600 |
+|---|---|
+| `libOmxPlayer.so` | `isNetSrc` at `0x4b710` recognizes HTTP, RTSP, RTMP, UDP and TCP strings. At `0x4c91c` the source selection code uses this check to choose `OMX.dji.net_demuxer.http`. |
+| `libffmpeg4.so` | `avio_enum_protocols` at `0x91b70` uses the table at `0x1b12b0`. Its four entries have read callbacks for HTTP, RTP, TCP and UDP. RTMP is absent. |
+| `libffmpeg4.so` | `av_demuxer_iterate` at `0x66c68` starts with seven entries at `0x1ad4a8`. The relocations identify AAC, FLV, H.264, HEVC, HLS, MOV and MPEG-TS. RTSP is absent from this list. |
+| `libOmxFFNetDemuxer.so` | `openStream` at `0xc640` allows format detection, looks for video and audio, reports missing audio and selects an Annex B filter for AVC. `readPacket` at `0xe530` reads and filters packets. |
+
+The separate `rtp_player_pipe_aac.json` names an RTPTS source. Its library
+exists but is absent from the archived `omx_config.json` component list.
+The only literal occurrence of the pipeline filename in the reconstructed
+images was the system `/etc` directory entry. This leaves activation
+unconfirmed. Recognizing a URL and exporting a library symbol each fall
+short of showing a working input.
+
+The [localhost test](../tests/test_linux_n3_video.py) sends 24 generated
+1080p60 pictures as H.264 in MPEG-TS over chunked HTTP. It copies the
+encoded video and adds a timed silent AAC track. In the first trial
+`-shortest` advertised AAC but emitted zero audio packets. The test now
+sets the silence duration explicitly and requires audio decoding.
+
+With x264 and RTX 3060 NVENC, host FFmpeg decoded a picture before the
+last transport packet was sent. All 24 NV12 hashes matched the direct
+decode in each of three runs per encoder. This finite, pre-encoded sample
+uses host probe settings. It measures neither live latency nor recovery.
+No DJI code ran, and the test never contacts the headset.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py::test_stock_player_http_candidate
+```
+
+REA records for source recognition, selection, FFmpeg and network demuxing
+are `ev_6df7a0134a413da73e9c34b06f13fc3dc3cfddbdf2e16839da234d5cacbff5b0`,
+`ev_9700874cb07a1e9ee4c43c1566906d9dc5f7c20e796635ecd8751c3c12abd450`,
+`ev_88f4c81f11c52fa0d7383f955278e3021125af69fec9620cd67f0fe4ca93b90a`
+and `ev_e27768c99ddbeb828dc3b9d9ac3f8c63237c5bd048fa09f8b983e267f06b8c65`.
+
 ### What matching sizes tell us
 
 Three 0600 player libraries [list `libduml_hal.so` as a dependency](../docs/research/n3/n3-0600-decoding-player-evidence.json).
