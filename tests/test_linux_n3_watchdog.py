@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from linux import n3_linux as n3
-from n3_display_watchdog import guard_session, process_monitor, supervise
+from n3_display_watchdog import _FileWatch, guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
 from test_linux_n3_video import build_receiver_test, stream_receiver as stream_receiver, x264_command
 
@@ -633,13 +633,27 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if not control.poll(20) or control.recv() != 'restored':
             raise RuntimeError('network recovery unconfirmed')
 
+    def stage(tmp):
+        name, content = ('n3_video0_rx.b64', b'partial') if fault == 'startup' else ('v0.log', b'receiver log')
+        os.mkdir('shramko-n3', dir_fd=tmp)
+        scratch = os.open('shramko-n3', os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=tmp)
+        try:
+            with os.fdopen(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=scratch), 'wb') as f:
+                f.write(content)
+        finally:
+            os.close(scratch)
+        return name
+
+    staged = root is not None and fault in ('startup', 'single', 'single-leftover', 'active')
+    check_rollback = renewal is not None or fault == 'active'
     try:
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
             if root is None:
                 root = session_tree(Path(folder))
             control.send(guard_session(display, lease, session, root=root, require_release=release or single,
+                                       stage=stage if staged else None,
                                        supervisor_timeout=3 if single else None,
-                                       confirm_cleanup=confirm_cleanup if renewal is not None else None))
+                                       confirm_cleanup=confirm_cleanup if check_rollback else None))
     except RuntimeError as exc:
         control.send(str(exc))
     finally:
@@ -721,9 +735,8 @@ def test_guard_file_cleanup_after_crash(tmp_path, fault):
                           root=root) as (owner, control, receive):
         assert receive()[0] == 'armed' and not running.value
         scratch = tmp / 'shramko-n3'
-        scratch.mkdir()
         pending = scratch / 'n3_video0_rx.b64'
-        pending.write_bytes(b'partial')
+        assert pending.read_bytes() == b'partial'
         control.send('crash')
         assert receive() == ('restart', owner) and running.value
         assert receive() == 'awaiting rollback'
@@ -770,6 +783,72 @@ def test_guard_blocks_retry_after_unconfirmed_rollback():
         assert retry() == 'display busy'
 
 
+@pytest.mark.parametrize('failure', ['overflow', 'read error', 'flood'])
+def test_guard_file_monitor_fails_closed(monkeypatch, failure):
+    with ExitStack() as opened:
+        watch = _FileWatch(opened)
+        watch.names[1] = {'odji'}
+
+        def read(fd, size):
+            assert fd == watch.fd
+            if failure == 'read error':
+                raise OSError
+            if failure == 'overflow':
+                return watch._event.pack(-1, 0x4000, 0, 0)
+            return watch._event.pack(1, 0x100, 0, 8) + b'backup\0\0'
+
+        monkeypatch.setattr(os, 'read', read)
+        assert watch.conflict()
+
+
+@pytest.mark.parametrize('change', ['rewrite', 'swap', 'menu', 'helper', 'foreign', 'unrelated'])
+def test_guard_active_file_change(tmp_path, change):
+    root = session_tree(tmp_path)
+    tmp = root / 'data/local/tmp'
+    scratch = tmp / 'shramko-n3'
+    pending = scratch / 'n3_video0_rx.b64'
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'startup', renewal=ctx.RawValue('i', 0),
+                          root=root) as (owner, control, receive):
+        assert receive()[0] == 'armed' and not running.value
+        if change == 'rewrite':
+            pending.write_bytes(b'changed')
+            pending.write_bytes(b'partial')
+        elif change == 'swap':
+            scratch.rename(tmp / 'original')
+            (tmp / 'original').rename(scratch)
+        elif change == 'foreign':
+            (scratch / 'other').write_bytes(b'keep')
+        else:
+            transient = {'menu': root / 'vendor/mod_n3_menu.so', 'helper': tmp / 'stop_revert.sh',
+                         'unrelated': tmp / 'shramko-n3.backup'}[change]
+            transient.touch()
+            transient.unlink()
+        if change == 'unrelated':
+            control.send('crash')
+        assert receive(2) == ('restart', owner) and running.value
+        assert receive() == 'awaiting rollback'
+        # Simulate normal removal of the test's own transfer. Never remove a foreign entry.
+        if change != 'foreign':
+            assert pending.read_bytes() == b'partial'
+            pending.unlink()
+            scratch.rmdir()
+        control.send('restored')
+        result = receive()
+    if change == 'unrelated':
+        assert result == (-signal.SIGKILL, {})
+        assert lease.acquire(False)
+        lease.release()
+        return
+    if change == 'foreign':
+        assert result == 'file cleanup conflict: shramko-n3'
+        assert (scratch / 'other').read_bytes() == b'keep'
+    else:
+        assert result == 'file conflict during playback'
+    assert not lease.acquire(False)
+
+
 @pytest.mark.parametrize('fault', ['startup', 'creation', 'clean', 'already stopped'])
 def test_guard_during_startup(fault):
     ctx = multiprocessing.get_context('spawn')
@@ -791,12 +870,13 @@ def test_guard_during_startup(fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'restart failed', 'status lost'])
-def test_guard_supervisor_loss(stream_receiver, encoder, fault):
+@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'restart failed', 'status lost', 'active'])
+def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
-    with recovery_process(ctx, lease, running, fault, stream_receiver) as (owner, control, receive), \
+    root = session_tree(tmp_path)
+    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root) as (owner, control, receive), \
             socket.socket() as client, ExitStack() as cleanup:
         client.settimeout(3)
         client.bind(('127.0.0.1', 0))
@@ -816,11 +896,22 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
         assert not running.value and not select.select(fds, [], [], 0)[0]
         with recovery_process(ctx, lease, running, 'clean') as (_, _, competing):
             assert competing() == 'display busy'
-        control.send('crash')
+        if fault == 'active':
+            scratch = root / n3.video.DEVICE_SCRATCH.lstrip('/')
+            transient = scratch / 'foreign'
+            transient.touch()
+            transient.unlink()
+        else:
+            control.send('crash')
         assert receive() == ('restart', owner)
         assert len(select.select(fds, [], [], 0)[0]) == 3
-        unconfirmed = fault in ('restart failed', 'status lost')
-        if unconfirmed:
+        if fault == 'active':
+            assert receive() == 'awaiting rollback' and running.value
+            (scratch / 'v0.log').unlink()
+            scratch.rmdir()
+            control.send('restored')
+            assert receive() == 'file conflict during playback'
+        elif fault in ('restart failed', 'status lost'):
             assert receive() == receive() == ('restart', owner)
             assert receive() == 'display recovery unconfirmed'
             assert bool(running.value) == (fault == 'status lost')
@@ -833,7 +924,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
             socket.create_connection(address, timeout=1).close()
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if unconfirmed:
+        if fault in ('restart failed', 'status lost', 'active'):
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
@@ -861,8 +952,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             phase, address = receive()
             assert phase == 'listen'
             if fault in ('single', 'single-leftover'):
-                log.parent.mkdir()
-                log.write_bytes(b'receiver log')
+                assert log.read_bytes() == b'receiver log'
             client.connect(address)
             assert n3.feedback(client) == b'N3H\x01'
             client.sendall(video)

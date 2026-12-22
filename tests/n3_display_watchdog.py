@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Offline supervisor for a simulated display, separate from both test processes."""
+import ctypes
 import os
 import select
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -171,7 +173,7 @@ def _reap_adopted():
     return exits
 
 
-def _check_session_files(root, phase, opened):
+def _check_session_files(root, phase, opened, *, watch=None, stage=None):
     """Inspect a private fixture tree. Never follow links or remove a conflict."""
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
@@ -189,16 +191,82 @@ def _check_session_files(root, phase, opened):
         analog = {'shramko-analog', 'tinkerglass'}
         scratch = {'shramko-n3', 'odji', 'stop_revert.log', 'stop_revert.sh', 'stop_revert.sh.b64',
                    'stop_revert.sh.out', 'stop_root.sh', 'stop_root.sh.b64', 'stop_root.sh.out'}
-        for fd, names in ((tmp, scratch), (vendor, analog | {'mod_n3_menu.so'}), (data, analog)):
-            conflicts = names.intersection(os.listdir(fd))
-            if conflicts:
-                raise RuntimeError(f'{phase} conflict: {min(conflicts)}')
+        locations = ((tmp, scratch), (vendor, analog | {'mod_n3_menu.so'}), (data, analog))
+
+        def inspect(staged=False):
+            for fd, names in locations:
+                conflicts = names.intersection(os.listdir(fd))
+                if staged and fd == tmp:
+                    conflicts.discard('shramko-n3')
+                if conflicts:
+                    raise RuntimeError(f'{phase} conflict: {min(conflicts)}')
+
+        if watch is not None:
+            if stage is not None:
+                inspect()
+                expected = stage(tmp)
+                receiver = directory('shramko-n3', tmp)
+                watch.add(receiver, None)
+                if os.listdir(receiver) != [expected]:
+                    raise RuntimeError(f'{phase} conflict: shramko-n3')
+            for fd, names in locations:
+                watch.add(fd, names)
+            watch.add(base, {'data', 'vendor'})
+            watch.add(local, {'tmp'})
+        inspect(staged=stage is not None)
+        if watch is not None and watch.conflict():
+            raise RuntimeError(f'{phase} changed during inspection')
         return [(s.st_dev, s.st_ino) for s in map(os.fstat, (base, data, local, tmp, vendor))]
     except OSError as exc:
         raise RuntimeError(f'{phase} unconfirmed') from exc
 
 
-def guard_session(display, lease, run, *, root, confirm_cleanup=None, require_release=False, supervisor_timeout=None):
+class _FileWatch:
+    """Linux inotify on pinned fixture directories. A missing event stream is unsafe."""
+
+    _event = struct.Struct('=iIII')  # struct inotify_event, followed by a padded name
+    _libc = ctypes.CDLL(None)
+
+    def __init__(self, opened):
+        self.fd = self._libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if self.fd < 0:
+            raise RuntimeError('file monitor unavailable')
+        opened.callback(os.close, self.fd)
+        self.names = {}
+
+    def add(self, directory, names):
+        # MODIFY, ATTRIB, CLOSE_WRITE, both MOVE events, CREATE, DELETE and both SELF events.
+        mask = 0x002 | 0x004 | 0x008 | 0x0fc0
+        wd = self._libc.inotify_add_watch(self.fd, f'/proc/self/fd/{directory}'.encode(), mask)
+        if wd < 0 or wd in self.names:
+            raise RuntimeError('file monitor unavailable')
+        self.names[wd] = names
+
+    def conflict(self):
+        # Bound the drain so unrelated activity cannot starve the supervisor deadline.
+        for _ in range(8):
+            try:
+                events = os.read(self.fd, 65536)
+            except BlockingIOError:
+                return False
+            except OSError:
+                return True
+            if not events:
+                return True
+            pos = 0
+            while pos < len(events):
+                wd, _, _, size = self._event.unpack_from(events, pos)
+                pos += self._event.size
+                # No name on overflow, watch loss or changes to the directory itself.
+                names = self.names.get(wd)
+                if not size or names is None or os.fsdecode(events[pos:pos + size].rstrip(b'\0')) in names:
+                    return True
+                pos += size
+        return True
+
+
+def guard_session(display, lease, run, *, root, stage=None, confirm_cleanup=None, require_release=False,
+                  supervisor_timeout=None):
     """Run in a fresh, single-threaded test process, never in the pytest runner."""
     if threading.active_count() != 1 or _children():
         raise RuntimeError('recovery needs a dedicated process')
@@ -207,12 +275,13 @@ def guard_session(display, lease, run, *, root, confirm_cleanup=None, require_re
     # Pin the original directories until the second inspection to prevent inode reuse.
     with ExitStack() as opened:
         try:
-            before = _check_session_files(root, 'file preflight', opened)
+            monitor = _FileWatch(opened)
+            before = _check_session_files(root, 'file preflight', opened, watch=monitor, stage=stage)
         except RuntimeError:
             lease.release()  # Nothing has started.
             raise
         try:
-            result = _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout)
+            result = _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout, monitor)
         finally:
             if _check_session_files(root, 'file cleanup', opened) != before:
                 raise RuntimeError('file cleanup unconfirmed: directory changed')
@@ -220,15 +289,14 @@ def guard_session(display, lease, run, *, root, confirm_cleanup=None, require_re
     return result
 
 
-def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout):
-    import ctypes
-
+def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout, monitor):
     # PR_SET_CHILD_SUBREAPER also covers death between process creation and registration.
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
         raise RuntimeError('cannot adopt receiver processes')
     changed, marker = os.pipe()
     pid = os.fork()
     if not pid:
+        os.close(monitor.fd)
         os.close(changed)
         stop = display.stop
 
@@ -246,22 +314,28 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             os._exit(1)
         os._exit(0)
     os.close(marker)
-    expired = False
+    expired = conflict = False
     with os.fdopen(changed, 'rb') as handoff:
-        if supervisor_timeout is not None:
-            # A suspended supervisor cannot run its own idle timer or reap the receiver.
-            fd = os.pidfd_open(pid)
-            try:
-                if not select.select([fd], [], [], supervisor_timeout)[0]:
-                    expired = True
+        deadline = time.monotonic() + supervisor_timeout if supervisor_timeout is not None else None
+        fd = os.pidfd_open(pid)
+        try:
+            while True:
+                timeout = None if deadline is None else max(0, deadline - time.monotonic())
+                ready = select.select([fd, monitor.fd], [], [], timeout)[0]
+                conflict = monitor.conflict()
+                if fd in ready:
+                    break
+                expired = deadline is not None and time.monotonic() >= deadline
+                if conflict or expired:
                     try:
                         signal.pidfd_send_signal(fd, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
                     if not select.select([fd], [], [], 1)[0]:
                         raise RuntimeError('supervisor exit unconfirmed')
-            finally:
-                os.close(fd)
+                    break
+        finally:
+            os.close(fd)
         status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
         exits = _reap_adopted()
         # Never restart a display that was already stopped before this session.
@@ -270,8 +344,11 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             with display.lock:
                 _recover(display, None)
     # A restored display alone cannot authorize reuse of a still-active network session.
+    conflict = conflict or monitor.conflict()
     if confirm_cleanup is not None:
         confirm_cleanup()
+    if conflict:
+        raise RuntimeError('file conflict during playback')
     if expired or (require_release and (status != 0 or markers != b'SR')):
         raise RuntimeError('receiver release unconfirmed')
     return status, exits

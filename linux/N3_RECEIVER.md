@@ -885,10 +885,39 @@ N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_wat
   -k 'guard_requires_receiver_release and x264 and single'
 ```
 
-These checks cover known names at two points in time. They cannot detect a
-menu running entirely in memory or a change that appears and disappears
-between inspections. There is no device filesystem reader or live launch
-in this test.
+### File changes during simulated playback
+
+The [PC recovery process](../tests/n3_display_watchdog.py) uses Linux
+inotify between simulated staging and the start of cleanup. It watches
+the open directories for changes at reserved names and treats any write
+or rename directly inside the staged receiver directory as a conflict.
+The monitor and supervisor exit share one wait, so a frozen supervisor
+cannot prevent detection. Unrelated events do not extend the deadline.
+
+After five x264 pictures returned, a separate process created and removed
+a file inside the receiver directory. The guard stopped the supervisor,
+waited for the receiver and watchdog to exit, restarted the simulated
+display and waited for simulated network rollback. The shared lock
+remained held even after the directory was clean.
+
+| Other PC test cases | Result |
+|---|---|
+| Rewrite a file and restore the original bytes, rename a directory away and back, or briefly create a menu module or stop helper | Interrupted the session and blocked retry |
+| Leave a foreign file in the receiver directory | Preserved the file and reported the cleanup conflict |
+| Create and remove a similarly named backup beside the receiver directory | No conflict |
+| Lose events, fail a read or exhaust the bounded event drain | Treated the monitor as unreliable and refused reuse |
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py \
+  -k 'guard_active_file or guard_file_monitor or (guard_supervisor_loss and active and x264)'
+```
+
+The mock receiver log stays static. Inotify cannot identify the writer,
+so ordinary receiver log writes would also interrupt this model. Watches
+cover direct entries only. The final inspection still checks for leftovers
+after cleanup. A new guard with a different lock cannot reconstruct events
+that left no files. These tests cannot observe an in-memory menu or the
+headset filesystem.
 
 ### Display recovery during startup
 
