@@ -1148,8 +1148,37 @@ A filename check of the [verified vendor image](../docs/research/n3/n3-firmware-
 found no separate kernel or display module. The archive test verifies
 the [recorded digest](../docs/research/n3/n3-0600-decoding-player-evidence.json)
 of the encrypted `normal.img` boot container and leaves it unopened.
-On 2026-12-22 I found no matching N3 source on
-[DJI's open source page](https://www.dji.com/opensource).
+
+### Is there a matching public driver for 0600?
+
+The 2026-12-22 search found no matching implementation in
+[DJI's source catalog](https://www.dji.com/opensource) or indexed public
+repositories. Search terms included the kernel revision `3dd1c5c18648`,
+`drivers/video/eagle/display`, `disp_vop_release_plane` and
+`dji_fb_inout_queue`. The closest
+[OpenDJI display analysis](https://github.com/LAP87/OpenDJI/blob/9f1336329bc4e6b7a1765a67520030c008d27800/findings/root-and-security/dji-kernel-subsystems.md#L117-L139)
+covers [0900 build 29024](https://github.com/LAP87/OpenDJI/blob/9f1336329bc4e6b7a1765a67520030c008d27800/findings/root-and-security/dji-kernel-subsystems.md#L11-L15).
+Its inferred behavior cannot establish the return order on 0600 build 24631.
+
+The [0600 archive check](../tests/test_linux_n3_archive.py) confirms
+`CONFIG_ARCH_E3T` and the HDMI bridge source path
+`drivers/video/eagle/display/hdmi_lt9611.c`. The bridge's debug information
+names a private `dji_lcdc.h` and a `stop_next_frame_completion` field on
+`dji_lcdc_device`. Neither appears in the 7,427 files in the embedded
+header archive. Of the 54 system modules, only the HDMI bridge contains
+the names `dji_fb_frame_node` and `dji_fb_inout_queue`. Its debug types
+declare both without defining them. The archived `include/video/dji_dss.h`
+uses pointers to those types for the configured frame, DMA frame and
+plane queue. A device-wide field name gives no guarantee for any one buffer.
+
+**Where to look in a candidate source tree.** The outer
+`disp_vop_release_plane` takes a `dji_disp_parm` block that can hold a
+recycle group. Inside `dji_disp_vop_ops`, `pop_frame` takes a recycle
+group explicitly, while `plane_release` takes only the output and plane ID.
+The declarations leave open who fills the release batch and when. Check
+where both paths copy `user_ctx`, what stops the last DMA read, and which
+frames remain owned after a failed release. Matching only the VOP release
+hook would leave those questions open.
 
 ### Would updating the receiver help on 0600?
 

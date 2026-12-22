@@ -123,8 +123,11 @@ def _check_display_headers(extract):
     for module in (kernel_headers, hdmi, extract('vc_decoder.ko', 'lib/modules')):
         info = subprocess.check_output(['readelf', '-Wp', '.modinfo', module], text=True)
         assert f'vermagic={KERNEL_0600} SMP preempt_rt mod_unload aarch64' in info, module.name
-    # Both string hits in the HDMI bridge are debug metadata.
+    # Source paths and type names in the HDMI bridge come from debug metadata.
     debug = subprocess.check_output(['readelf', '-Wp', '.debug_str', hdmi], text=True)
+    assert 'drivers/video/eagle/display/hdmi_lt9611.c' in debug
+    assert {'dji_lcdc_device', 'stop_next_frame_completion',
+            'dji_fb_frame_node', 'dji_fb_inout_queue'} <= set(debug.split())
     assert {line.split()[-1] for line in debug.splitlines() if 'buildin_frame' in line} == {
         'buildin_frame', 'dji_disp_buildin_frame'}
     assert 'buildin_frame' not in subprocess.check_output(['readelf', '-Ws', hdmi], text=True)
@@ -143,12 +146,21 @@ def _check_display_headers(extract):
             'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
             'linux/dma-buf.h', 'linux/sync_file.h')
     wanted = {'./include/uapi/' + name for name in uapi} | {dss, eventpoll, dma, resv, release, config}
+    headers = {}
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
-        headers = {member.name: archive.extractfile(member).read().decode()
-                   for member in archive if member.isfile() and member.name in wanted}
+        for member in archive:
+            if not member.isfile():
+                continue
+            assert member.name.rsplit('/', 1)[-1] != 'dji_lcdc.h'
+            body = archive.extractfile(member).read()
+            assert b'stop_next_frame_completion' not in body, member.name
+            if b'dji_fb_frame_node' in body or b'dji_fb_inout_queue' in body:
+                assert member.name == dss, member.name
+            if member.name in wanted:
+                headers[member.name] = body.decode()
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
     options = set(headers[config].splitlines())
-    for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4',
+    for option in ('ARCH_E3T', 'DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4',
                    'DMA_SHARED_BUFFER', 'SYNC_FILE', 'ION', 'ION_EAGLE'):
         assert f'#define CONFIG_{option} 1' in options, option
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
@@ -172,6 +184,9 @@ def _check_display_headers(extract):
         assert f'struct proc_dir_entry *{entry};' in proc
     plane = headers[dss].split('struct dji_plane_status_info {', 1)[1].split('};', 1)[0]
     assert 'uint32_t frame_count;' in plane and 'struct dji_fb_frame_node *dma_frame_node;' in plane
+    assert 'struct dji_fb_frame_node *cfg_frame_node;' in plane
+    assert 'struct dji_fb_inout_queue *plane_inout_queue;' in plane
+    assert headers[dss].count('dji_fb_frame_node') == 2 and headers[dss].count('dji_fb_inout_queue') == 1
     assert 'struct dji_frame_buffer_info *curr_frame;' in plane and 'int total_frame_drop;' in plane
     assert 'struct dji_display_feature { int num_vops; unsigned int disp_supported_vops_bitmap;' in headers[display]
     assert '#define EPOLLRDHUP (__force __poll_t)0x00002000' in headers[eventpoll]
@@ -192,6 +207,10 @@ def _check_display_headers(extract):
             'struct dji_frame_buffer_info *frame_info);' in headers[dss])
     assert ('int (*pop_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, '
             'struct dji_display_recycle_group *recycle_info);' in headers[dss])
+    # The outer release handler has a parameter block. The VOP release hook has no batch argument.
+    assert ('int disp_vop_release_plane(struct dji_display_device *disp_dev, '
+            'struct dji_disp_parm *disp_parm);' in headers[dss])
+    assert 'int (*plane_release)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id);' in headers[dss]
     assert ('enum dji_vop_event_type { DJI_VOP_EVENT_NONE = 0, DJI_VOP_EVENT_PORT_ENABLE, '
             'DJI_VOP_EVENT_PORT_DISABLE, DJI_VOP_EVENT_START_PUSHFRAME, DJI_VOP_EVENT_ACQUIRE_PLANE, '
             'DJI_VOP_EVENT_MAX, };' in headers[display])
