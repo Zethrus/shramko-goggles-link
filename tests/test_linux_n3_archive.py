@@ -119,9 +119,15 @@ def _system_image(package, target):
 def _check_display_headers(extract):
     """Cross-check the 0600 kernel build and declarations without loading any modules."""
     kernel_headers = extract('kheaders.ko', 'lib/modules')
-    for module in (kernel_headers, extract('hdmi_lt9611.ko', 'lib/modules'), extract('vc_decoder.ko', 'lib/modules')):
+    hdmi = extract('hdmi_lt9611.ko', 'lib/modules')
+    for module in (kernel_headers, hdmi, extract('vc_decoder.ko', 'lib/modules')):
         info = subprocess.check_output(['readelf', '-Wp', '.modinfo', module], text=True)
         assert f'vermagic={KERNEL_0600} SMP preempt_rt mod_unload aarch64' in info, module.name
+    # Both string hits in the HDMI bridge are debug metadata.
+    debug = subprocess.check_output(['readelf', '-Wp', '.debug_str', hdmi], text=True)
+    assert {line.split()[-1] for line in debug.splitlines() if 'buildin_frame' in line} == {
+        'buildin_frame', 'dji_disp_buildin_frame'}
+    assert 'buildin_frame' not in subprocess.check_output(['readelf', '-Ws', hdmi], text=True)
     data = kernel_headers.read_bytes()
     assert hashlib.sha256(data).hexdigest() == 'e7ce123e87928c50f3484a966609f38a0b87922bc721902868ffdf99dd8aee4b'
     start = data.index(b'\xfd7zXZ\x00')
@@ -164,6 +170,12 @@ def _check_display_headers(extract):
     assert '#define EPOLLRDHUP (__force __poll_t)0x00002000' in headers[eventpoll]
     assert '#define EPOLL_CTL_ADD 1' in headers[eventpoll]
     assert '#define EPOLL_CTL_DEL 2' in headers[eventpoll]
+    for action in ('get', 'push', 'restore'):
+        assert f'int disp_vop_{action}_buildin_frame(' in headers[dss]
+    assert not any(name in headers[display].lower() for name in ('buildin_frame', 'builtin_frame', 'built_in_frame'))
+    assert 'DISP_VOP_ENABLE_PLANE' not in headers[display] and 'DISP_VOP_PLANE_ENABLE' not in headers[display]
+    assert ('int (*set_output_pattern)(struct dji_vop_info *vop_info, struct dji_display_pattern *pattern);'
+            in headers[dss])
     # A refresh, a snapshot of the current frame and a group of returned addresses are distinct.
     for name, code in [('GET_VSYNC', '15'), ('RELEASE_PLANE', '61'), ('PUSH_FRAME', '62'),
                        ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:

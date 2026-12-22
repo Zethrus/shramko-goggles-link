@@ -741,10 +741,10 @@ cannot confirm that every frame was returned.
 | Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
 
 The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
-27 exported display functions. The 0600 and 0900 indexes agree on
+46 exported display functions. The 0600 and 0900 indexes agree on
 their addresses, sizes and normalized signatures. Both inventories give
 the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
-those 27 functions. These comparisons cannot establish kernel behavior
+those 46 functions. These comparisons cannot establish kernel behavior
 or identical display timing across releases.
 
 The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
@@ -786,13 +786,15 @@ at 0x1e0 (0xc3fd8 and 0xc4118). The stock live sink passes the same object
 in both calls at 0x16b38 and 0x16ba0. Registering a second context for
 monitoring would replace the first one.
 
-**Six exported wrappers lack targets in the inspected initialization path.**
+**Six consecutive wrappers lack targets at the end of the display table.**
 `duss_hal_attach_disp` clears 0x2a0 bytes, calls `platform_disp_hal_class_get`
 and copies the table at 0xbccfc, 0xbcd04 and 0xbcdb0. The last populated
 slot is 0x268. The public epoll wait, plane peek, plane pop, dsync init,
 dsync deinit and dsync push wrappers read slots 0x270 through 0x298 and
 return −1009 for a null slot. This explains why imports in `test_disp`
 alone cannot establish support. The worker calls internal helpers directly.
+The [plane-enable wrapper](#can-a-built-in-pattern-release-the-last-frame)
+also has an empty slot earlier in the table.
 
 The [0600 header check](../tests/test_linux_n3_archive.py) distinguishes
 the refresh, peek, pop and release commands. The declared VOP events cover
@@ -847,7 +849,7 @@ monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
 The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
-exports alongside the 27 display exports. Of 587 binaries in each of the
+exports alongside the 46 display exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
 private worker behaves on 0900 or when either kernel finishes a DMA read.
@@ -1004,6 +1006,42 @@ for the live sink, regular sink and optional cleanup are
 `ev_451d1eaec669a272449d4130c5420a20e9a033e3531f24a3e67b34c8f02de6ec`,
 `ev_7095ff6104b2c1352fc2e119aeed7991624566221ffe7bf5f3c7879a71d9911c`
 and `ev_d94cd14af5db5fffcb35ca25e36d49ce88776d9f0255cc772756c4854edf896d`.
+
+### Can a built-in pattern release the last frame?
+
+**A successful pattern change gives the receiver no evidence that it can
+free the previous frame.** The 0600 kernel headers distinguish built-in
+frames from output patterns. The available libraries expose only the
+latter of these two paths.
+
+| Path | Evidence from the [0600 cache](#verified-0600-assistant-cache) |
+|---|---|
+| Built-in frame | The internal header `include/video/dji_dss.h` declares `disp_vop_get_buildin_frame`, `disp_vop_push_buildin_frame` and `disp_vop_restore_buildin_frame`. The public display header has no corresponding command. The two matching strings in `hdmi_lt9611.ko` occur in `.debug_str`, with no matching function symbols. |
+| Plane enable or disable | `test_disp` calls `duss_hal_display_enable_plane` at `0x314bc` and checks for failure. In the HAL, `0x64af8` reads slot `0x120`. The zeroed table's initializer writes slot `0x108` and resumes at `0x140`, leaving `0x120` empty. That path returns −1009 at `0x64b10` before any driver request. |
+| Output pattern | `TestDispActionSetPattern::run` calls the HAL at `0x4b9d0`. The populated slot `0x250` leads to `display_pattern_set`. Its helper at `0xcf1e0` sets the output ID and pattern. Type 2 takes fixed RGB values. The ioctl at `0xcf2b8` reports status without a plane selection or a frame-return callback. |
+| False color | Both stock video sinks call `duss_hal_display_plane_fcolor_set` from `setFalseColor` at `0xe290` and `0x140f0`. This effect uses Y, U and V masks. It supplies no replacement frame. |
+
+The [layout check](../tests/n3_display_layout.c) compares six distinct
+commands for background, output source, pattern, plane source, OSD color
+and false color. The pattern and the list of returned frames occupy the
+same union offset, `0x18`. Only the command determines how to interpret
+those bytes. The [archive check](../tests/test_linux_n3_archive.py)
+also checks the kernel declarations and HDMI debug information.
+
+Across 587 binaries in each of the 0600 and 0900
+[function indexes](../tests/test_linux_n3_hal.py), only `test_disp` has
+16-byte stubs for pattern and plane enable. The 0600 ELF confirms both
+imports. This does not establish a usable plane switch on either build.
+Keep the [explicit release and outstanding-frame checks](#shutdown-with-outstanding-frames)
+even if the visible image changes.
+
+REA records for the HAL controls, initialization, stock test, regular sink
+and live sink are
+`ev_806cdf2639556825fdf8b209d7cd9b010d5ebcaca5862fa5921998a55dca7de9`,
+`ev_202ae29ad6b3fdaa89663cd93c23b049306e5a14358689efc7c437ef5cdae052`,
+`ev_89adf884e3c9f6e350799792a4e092ebff6431002f04975b9d541928e166ecc2`,
+`ev_45274c7f638c693d9947fed195be6d68eb6663e46fd076e89585a9709cf3d7e4`
+and `ev_be95438833d243e72a3b3f4724cc38d05a9935a520a04dc1da2b5a66e3a9d06e`.
 
 ### Which kernel contains the 0600 display driver?
 
@@ -1876,8 +1914,9 @@ The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
 and [compositor queue](#does-the-stock-display-engine-confirm-frame-release)
 check descriptor identity. Their callbacks, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
-the [ION notification](#can-the-ion-memory-callback-confirm-frame-release)
-and the [DMA-BUF interfaces](#does-0600-expose-a-display-fence)
+the [ION notification](#can-the-ion-memory-callback-confirm-frame-release),
+the [DMA-BUF interfaces](#does-0600-expose-a-display-fence)
+and [output pattern controls](#can-a-built-in-pattern-release-the-last-frame)
 all leave the final hardware read unconfirmed.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented

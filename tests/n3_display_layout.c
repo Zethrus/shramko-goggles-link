@@ -15,6 +15,18 @@ _Static_assert(offsetof(struct dji_disp_parm, frame_buffer.ion_handle) == 0x98, 
 _Static_assert(offsetof(struct dji_disp_parm, frame_buffer.fd) == 0xa8, "frame fd");
 _Static_assert(offsetof(struct dji_disp_parm, frame_buffer_iq.iq_update) == 0xb0, "IQ data");
 
+/* Output controls share request storage with the return list. Each has its own command. */
+_Static_assert(DISP_VOP_SET_BKG == 0xc4204416U, "background");
+_Static_assert(DISP_VOP_SET_OUTPUT_SRC == 0xc4204452U, "output source");
+_Static_assert(DISP_VOP_SET_OUT_PATTERN == 0xc4204456U, "output pattern");
+_Static_assert(DISP_VOP_SET_PLANE_SRC == 0xc4204464U, "plane source");
+_Static_assert(DISP_VOP_SET_COLOR == 0xc4204471U, "OSD color");
+_Static_assert(DISP_VOP_SET_FCOLOR == 0xc420447aU, "false color");
+_Static_assert(DJI_DISP_PATTERN_FIX_COLOR == 2, "fixed RGB pattern");
+_Static_assert(offsetof(struct dji_disp_parm, disp_pattern) == 0x18, "pattern enable");
+_Static_assert(offsetof(struct dji_disp_parm, disp_pattern.color_b) == 0x28, "pattern blue");
+_Static_assert(offsetof(struct dji_disp_parm, recycle_group) == 0x18, "return list");
+
 #if !defined(DMA_BUF_IOCTL_SYNC) || !defined(SYNC_IOC_FILE_INFO) || !defined(SYNC_IOC_MERGE)
 #error Missing expected 0600 DMA-BUF and sync-file interfaces
 #endif

@@ -31,7 +31,17 @@ HAL_FUNCTIONS = {
     'duss_hal_display_set_frame_cycle': (0x64930, 48),
     'duss_hal_display_register_vsync_callback': (0x64960, 48),
     'duss_hal_display_wait_sync_signal': (0x64990, 48),
+    'duss_hal_display_bkg_set': (0x644a0, 48), 'duss_hal_display_set_osd_color': (0x64a30, 48),
+    'duss_hal_display_plane_fcolor_set': (0x64d00, 48), 'duss_hal_display_plane_src_set': (0x64d90, 48),
+    'duss_hal_display_output_src_set': (0x64e50, 48), 'duss_hal_display_pattern_set': (0x651e0, 48),
+    'display_bkg_set': (0xc2ff0, 332), 'display_set_osd_color': (0xc44a0, 276),
+    'display_plane_fcolor_set': (0xc50c0, 280), 'display_plane_src_set': (0xc5420, 352),
+    'display_output_src_set': (0xc5730, 336), 'display_pattern_set': (0xc89e0, 332),
+    'ioctl_disp_vop_set_bkg': (0xcafc0, 316), 'ioctl_disp_set_osd_color': (0xccdd0, 268),
+    'ioctl_disp_plane_fcolor_set': (0xcd960, 256), 'ioctl_disp_vop_plane_src_set': (0xcde40, 712),
+    'ioctl_disp_vop_output_src_set': (0xce110, 404), 'ioctl_disp_vop_set_pattern': (0xcf1e0, 340),
     # These wrappers exist even though the 0600 class initializer leaves their slots empty.
+    'duss_hal_display_enable_plane': (0x64af0, 48),
     'duss_hal_display_epoll_wait': (0x652e0, 48),
     'duss_hal_display_plane_peek_displaying_frame': (0x65310, 48),
     'duss_hal_display_plane_pop_frame': (0x65340, 48),
@@ -46,6 +56,8 @@ HAL_FUNCTIONS = {
     'ioctl_disp_vop_close': (0xca910, 280), 'ioctl_disp_vop_push_frame': (0xcbea0, 1352),
     'ioctl_disp_vop_pop_frame': (0xcc3f0, 480), 'ioctl_disp_vop_release_plane': (0xcca00, 732),
 }
+DISPLAY_CONTROLS = {'duss_hal_display_' + name for name in (
+    'enable_plane', 'pattern_set', 'plane_fcolor_set', 'set_osd_color', 'bkg_set', 'plane_src_set', 'output_src_set')}
 LIBRARY_HASHES = {
     '0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4': ('0600', 'hal'),
     '3df35f7d26cfa6db2a18d8db5291bfecd341833c7eb001819ede14aa33b6ef41': ('0900/1000', 'hal'),
@@ -229,6 +241,7 @@ def check_stock_interfaces(extract, version):
         expected = {symbol for _, lib, symbol in lookups if lib == role}
         expected.update('duss_hal_' + suffix for suffix in cleanup)
         if version == '0600' and name == 'test_disp':
+            expected.update(DISPLAY_CONTROLS)
             expected.update({'duss_hal_display_dsync_init', 'duss_hal_display_dsync_deinit',
                              'duss_hal_display_pushframe_dsync'})
         assert expected <= imports, (name, sorted(expected - imports))
@@ -258,8 +271,11 @@ def check_stock_interfaces(extract, version):
             expected = {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal', 'release_plane', 'close'}
             if name == 'libdisp_eng.so':
                 _check_display_queue(extract, report, needed)
+                assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_output_src_set'}
             else:
                 expected.add('register_vsync_callback')
+                assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_plane_fcolor_set'}
+                assert '_ZN3dji11DisplaySink13setFalseColorEP30OMX_CONFIG_VIDEOFALSECOLORTYPE' in _exports(report)
             assert expected <= imports, name
             assert not {'dsync_init', 'dsync_deinit', 'pushframe_dsync'} & imports, name
             undefined = set(re.findall(r'\bUND +(\w+)', report))
@@ -390,18 +406,26 @@ def _check_candidates(rows, data):
     # Check competing names in every binary, including stock test executables.
     providers = {n: set() for n in candidates}
     memory_stubs = set()
+    display_stubs = set()
     binaries = set()
     with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
         reader = csv.reader(stream)
         next(reader)
         for binary, _, _, size, _, name in reader:
             binaries.add(binary)
+            if name in DISPLAY_CONTROLS and int(size) == 16:
+                display_stubs.add((binary, name))
             if int(size) == 16 and name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb',
                                             'duss_hal_mem_get_fd', 'duss_hal_mem_dma_request_chan', 'ion_sync_fd'):
                 memory_stubs.add((binary, name))
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
     assert len(binaries) == 587
+    assert display_stubs == {('test_disp', name) for name in DISPLAY_CONTROLS} | {
+        ('libdisp_eng.so', 'duss_hal_display_output_src_set'),
+        ('libOmxDispSink.so', 'duss_hal_display_plane_fcolor_set'),
+        ('libOmxLiveDispSink.so', 'duss_hal_display_plane_fcolor_set'),
+    }
     assert memory_stubs == {
         ('libduml_frwk.so', 'duss_hal_mem_register_free_cb'),
         ('lib_hal_dji_gdc.so', 'duss_hal_mem_get_fd'), ('test_hal_mem', 'duss_hal_mem_get_fd'),
