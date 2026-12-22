@@ -716,11 +716,13 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault, completions, held', [
-    ('stop', b'DBC', None), ('link lost', b'DBC', None), ('incomplete', b'DB', 2),
-    ('release-error', b'', 1), ('oversized', b'', 1),
+@pytest.mark.parametrize('fault, completions, failure', [
+    ('stop', b'DBC', None), ('link lost', b'DBC', None), ('late-reader', b'DBC', None),
+    ('incomplete', b'DB', 'frame 2 still held'), ('rewritten', b'DB', 'frame 2 still held'),
+    ('release-error', b'', 'frame 1 still held'), ('oversized', b'', 'frame 1 still held'),
+    ('blocked-reader', b'DBC', 'pop reader still active'),
 ])
-def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, held, capfd):
+def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, failure, capfd):
     video = b''.join(five_packets(encoder))
     display = Display()
     with ExitStack() as pipes, ThreadPoolExecutor(1) as pool:
@@ -759,13 +761,14 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, hel
                     pc.close()  # Lose the host without a TCP FIN.
                 assert task.result(timeout=4) == ('stop' if event == 'stop' else 'link lost')
                 assert not progress.acquire(blocking=False)
-                assert display.child.returncode == (4 if attempt == 1 and held is not None else 0)
+                assert display.child.returncode == (4 if attempt == 1 and failure else 0)
                 assert display.attempts == attempt and display.state == 'running'
         assert late.read() == completions
     log = capfd.readouterr().err
-    assert log.count('release unconfirmed') == int(held is not None)
-    if held is not None:
-        assert f'release unconfirmed: frame {held} still held' in log
+    assert log.count('late pop read three handles') == int(fault == 'late-reader')
+    assert log.count('release unconfirmed') == int(failure is not None)
+    if failure:
+        assert f'release unconfirmed: {failure}' in log
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])

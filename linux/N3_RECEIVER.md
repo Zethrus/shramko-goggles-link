@@ -868,7 +868,7 @@ decoded frame returned by the simulated display. It writes one byte after
 queued pictures and buffers reclaimed without a display callback do not
 renew the watchdog. This mode is confined to the PC tests.
 
-Run the eight pinned scenarios, three ownership cases and three shutdown cases with x264 or the Linux NVENC
+Run the playback, ownership and shutdown cases with x264 or the Linux NVENC
 encoder. They use generated 1080p pictures, FFmpeg software decoding, and
 TCP sockets bound to localhost. No monitor sharing or goggles are needed.
 
@@ -944,6 +944,9 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
 | Release fails after reading all six handles | No release callbacks were delivered. The receiver retained all three outstanding buffers and exited with code 4. |
 | Reported count of seven | The model rejected the result before reading any handles and reported unconfirmed release. |
+| Original decoder address returned instead of the submitted copy | The bytes and memory handle matched, but the address differed. Buffer 2 stayed held. |
+| Normal return overlaps release | A separate thread held three addresses across release. After all buffers came back it read the three handles and delivered no duplicate completions. The receiver joined it before freeing memory. |
+| Normal return stays blocked | All buffers came back. The reader missed the same 80 ms deadline and the receiver exited with code 4 without tearing down the pool. |
 
 Each case starts a fresh receiver process immediately after the simulated
 service reports running. The first session's late completions remain

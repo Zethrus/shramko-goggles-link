@@ -12,16 +12,15 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, RELEASE, INCOMPLETE, STALE, STALE_ONLY,
-              RELEASE_ERROR, OVERSIZED } callback_case;
+static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY,
+              RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER } callback_case;
 static display_desc_t copies[10];
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
 
 static int release_test(void)
 {
-    return callback_case == RELEASE || callback_case == INCOMPLETE ||
-           callback_case == RELEASE_ERROR || callback_case == OVERSIZED;
+    return callback_case >= RELEASE;
 }
 
 static void prepare_stream(void)
@@ -38,6 +37,9 @@ static void prepare_stream(void)
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
     if (!strcmp(progress, "oversized")) callback_case = OVERSIZED;
+    if (!strcmp(progress, "rewritten")) callback_case = REWRITTEN;
+    if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
+    if (!strcmp(progress, "blocked-reader")) callback_case = BLOCKED_READER;
     if (release_test()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
@@ -223,6 +225,19 @@ static int decode(void *dev, void *req[2])
     return 0;
 }
 
+static sem_t reader_ready, resume_reader;
+
+static void *pending_pop(void *unused)
+{
+    // The normal path already has the addresses when release returns the same frames.
+    return_batch_t batch = {3, {copies[1].bytes, copies[2].bytes, copies[3].bytes}};
+    assert(sem_post(&reader_ready) == 0);
+    assert(sem_wait(&resume_reader) == 0);
+    assert(dispatch_batch(batch, 0) == 0);
+    fprintf(stderr, "late pop read three handles without returning a frame twice\n");
+    return NULL;
+}
+
 static void release_plane(void)
 {
     // Stop the mailbox before callbacks can wake the worker and submit another frame.
@@ -231,12 +246,25 @@ static void release_plane(void)
     pthread_mutex_unlock(&ctx->present_mtx);
     assert(parked == 4);
     enqueue_return(ctx, parked);
+    pthread_t reader;
+    int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER;
+    if (reading) {
+        assert(sem_init(&reader_ready, 0, 0) == 0 && sem_init(&resume_reader, 0, 0) == 0);
+        assert(pthread_create(&reader, NULL, pending_pop, NULL) == 0);
+        assert(sem_wait(&reader_ready) == 0);
+    }
     return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
                                 copies[0].bytes, copies[1].bytes, copies[2].bytes}};
     if (callback_case == INCOMPLETE) batch.count = 5;
     if (callback_case == OVERSIZED) batch.count = 7;
+    if (callback_case == REWRITTEN) {
+        // Identical contents and memory handle, different address from the submitted copy.
+        assert(!memcmp(ctx->frm_desc[2], copies[2].bytes, FRM_DESC_SZ));
+        batch.frames[5] = ctx->frm_desc[2];
+    }
     int returned = dispatch_batch(batch, callback_case == RELEASE_ERROR);
-    assert(returned == (callback_case == RELEASE ? 3 : callback_case == INCOMPLETE ? 2 : -1));
+    assert(returned == (callback_case == RELEASE || reading ? 3 :
+                        callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
 
     struct timespec limit;
@@ -246,7 +274,7 @@ static void release_plane(void)
     limit.tv_nsec %= 1000000000;
     for (int i = 0; i < 8; i++) {
         if (sem_clockwait(&available[i], CLOCK_MONOTONIC, &limit) != 0) {
-            assert(errno == ETIMEDOUT && callback_case != RELEASE);
+            assert(errno == ETIMEDOUT && returned != 3);
             assert(i == (returned < 0 ? 1 : 2));
             assert(ctx->st_popped == (returned < 0 ? 1 : 3) && ctx->st_pushed == 4 && !ctx->st_reclaimed);
             fprintf(stderr, "release unconfirmed: frame %d still held\n", i);
@@ -254,7 +282,18 @@ static void release_plane(void)
         }
         assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
     }
-    assert(callback_case == RELEASE && ctx->st_popped == 4 && ctx->st_pushed == 4);
+    if (reading) {
+        if (callback_case == LATE_READER) assert(sem_post(&resume_reader) == 0);
+        int rc = pthread_clockjoin_np(reader, NULL, CLOCK_MONOTONIC, &limit);
+        if (rc == ETIMEDOUT) {
+            assert(callback_case == BLOCKED_READER);
+            fprintf(stderr, "release unconfirmed: pop reader still active\n");
+            _Exit(4);
+        }
+        assert(rc == 0 && callback_case == LATE_READER);
+        assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
+    }
+    assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
     assert(ctx->st_decoded == 5 && !ctx->st_reclaimed && !ctx->st_errors);
 }
 
