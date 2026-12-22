@@ -262,6 +262,73 @@ REA records for the core, configuration readers and source wrapper are
 `ev_0c645f9f5df348116514fcf18c0ef322f10a49d809e9f9dd614b34bc3baea0c2`
 and `ev_281803e31cfc1b1f6039870edc808ec30c505115b5717fd7f6a6dbee96e721dd`.
 
+### Can stock live view receive video from the PC without Album?
+
+**No PC input was identified in the enabled 0600 live-view paths.** The
+default decoder expects the goggles to act as the USB host and look for a
+`2ca3:1020` device. On the [PC connection](../docs/research/n3/N3_USB_NETWORK.md#completed-live-check)
+the computer is the host and sees the N3 as `2ca3:0020`. The two links
+have different roles and product IDs. The presence of interface 3 on the
+[Omarchy connection](#can-0600-present-usb-networking-without-storage)
+does not identify a video input.
+
+The [offline checks](../tests/test_linux_n3_hal.py) use the verified 0600
+Assistant cache. The addresses below are ELF virtual addresses before
+relocation. These are the shipped settings and code paths. We did not
+observe the running configuration or identify the physical peer.
+
+| Source selection | What it feeds |
+|---|---|
+| Main live view | In `libWorkModeLiveview.so`, the constructor at `0x1df40` passes `latency_first_lvpipe.json` to `LiveviewObjectPigeon`. Node 0 reads a WL video channel configured for H.265. The graph connects it through splitter 1 to live display 3. The source's `url` field contains JSON channel settings. |
+| Stream source switch | `setStreamSourceType` at `0x21100` handles choices 0 and 1. It starts or stops display writeback and updates the sharing and recording channels. The inspected switch accepts a channel choice, with no field for a PC address. |
+| App live view | `dji_media_service.json` enables `app_liveview` with `implement_in_rec_module` true. `parseWorkModeConfig` at `0x1ee00` selects the recorder sink. The alternative `app_liveview_pipe.json` reads a local MDC channel, encodes AVC and sends it to another local channel. Neither provides a PC source selector. |
+
+The USB role follows from three steps in the decoder and framework.
+
+1. In `libOmxWlVdecSource.so`, the constructor at `0x9660` clears the
+   channel settings and selects USB (`0x14`). `setChlCfg` at `0xa2b0`
+   reads the USB identifiers and interface. The graph specifies interface
+   3 and supplies neither a protocol override nor `usb_recv_slave`.
+   `init` calls `duss_wl_create_channel` at `0xcda0`.
+2. In `libduml_frwk.so`, `init_wl_ctx` dispatches USB and the alternate
+   `libwlm` protocol (`0x19`) to `wl_prot_vdec_create` at `0x187420`.
+   The USB branch inverts the cleared receiver flag at `0x1878a8` and
+   passes the result to `usbpri2_open`. The nonzero path reaches
+   `usbpri2_host_register_device` at `0xd5bac`.
+3. Separately, `wlm_cfg.json` assigns the media server's SDR input to a
+   USB host channel with the same product ID and interface. Its output
+   endpoint is 3 while the decoder graph specifies 4. Treat these as
+   separate descriptions. The shared identifiers cannot establish which
+   transport ran.
+
+The 0600, 0900 and 1000 inventories match for `wlm_cfg.json`. Both the
+live-view graph and its reader library differ between 0600 and 0900.
+The [0900 remote playback analysis](../docs/research/n3/N3_STOCK_FOLLOWUP.md)
+therefore cannot establish the 0600 runtime path. This result also leaves
+the [stock network player](#can-djis-stock-0600-player-take-the-simulator-stream)
+without a known user-selectable PC source. No USB traffic or changes to
+the goggles were needed.
+
+### Which stock clients can select a player source?
+
+The [image check](../tests/test_linux_n3_archive.py) counts three
+null-terminated symbol names in the 0600 system and vendor images.
+We mapped the matching system blocks to files with read-only `debugfs`
+and checked the [dynamic symbols](../tests/test_linux_n3_hal.py) with
+`readelf`. The vendor image had no matches.
+
+| Entry point | System matches | Consumers |
+|---|---:|---|
+| `gls_player_play_file` | 2 | Only `dji_glasses` imports this wrapper from `libapp_util.so`. The traced menu action selects an SD-card file. |
+| `player_set_data_source` | 10 | Six clients import the remote C API. They are `libapp_util.so`, the disabled DMP mode, `dji_player_performance_test`, `dji_player_gtest`, `dji_plus_media_player_test` and `test_dmp`. The local and remote player libraries each contain the name twice. |
+| `DjiMediaPlayer::setDataSource(char const*)` | 3 | The remote C wrapper and `dji_playerclienttest` import this C++ method from `libDjiMediaPlayer.so`. |
+
+The additional clients are local test programs and the
+[disabled DLNA path](../docs/research/n3/N3_STOCK_FOLLOWUP.md#dlna-is-implemented-but-the-stock-activation-path-is-blocked).
+None establishes a way to choose a PC stream from the normal menus.
+These counts cover the named interfaces only. They cannot exclude
+indirect calls, alternate APIs or runtime configuration changes.
+
 ### What matching sizes tell us
 
 Three 0600 player libraries [list `libduml_hal.so` as a dependency](../docs/research/n3/n3-0600-decoding-player-evidence.json).

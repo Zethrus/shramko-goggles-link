@@ -223,6 +223,60 @@ def _check_display_queue(extract, engine, needed):
         '12releasePlaneEa', '18closeDisplayEngineEv')} <= imports & _exports(engine)
 
 
+def _check_liveview_source(extract, modes, configured):
+    """Follow the 0600 live-view source separately from the app sharing graph."""
+    config = modes['liveview']['workmode_config']
+    assert config['app_liveview'] == {'supportable': True, 'implement_in_rec_module': True}
+    assert all(config[name]['supportable'] is False for name in ('wifi_share', 'vst', 'virtual_liveview'))
+    live = extract('libWorkModeLiveview.so')
+    assert 'OMX_Init' in _imports(_elf(live)[0])
+    data = live.read_bytes()
+    for filename in ('latency_first_lvpipe.json', 'lcdcwb_pipe.json', 'app_liveview_pipe.json'):
+        assert f'/system/etc/{filename}\0'.encode() in data
+
+    graph = json.loads(extract('latency_first_lvpipe.json', 'etc').read_bytes())
+    nodes = {n['nodeId']: n for n in graph['Nodes']}
+    assert len(nodes) == len(graph['Nodes'])
+    assert [i for i, n in nodes.items() if n['role'] == 'source'] == [0]
+    assert [nodes[i]['name'] for i in (0, 1, 3)] == [
+        'OMX.dji.video_reader.wlvdec', 'OMX.dji.video_splitter.yuv', 'OMX.dji.iv_renderer.yuv.liveview']
+    assert {(0, 1), (1, 3)} <= {(e['fromNode'], e['toNode']) for e in graph['Edges']}
+    source = json.loads(nodes[0]['parameter']['url'])
+    assert (source['usb_vid'], source['usb_pid'], source['usb_interface']) == (0x2ca3, 0x1020, 3)
+    assert source['input_fmt'] == 'h265'
+    assert 'prot_type' not in source and 'usb_recv_slave' not in source
+    assert {'libOmxWlVdecSource.so', 'libOmxSplitter.so', 'libOmxLiveDispSink.so'} <= configured
+
+    reader = extract('libOmxWlVdecSource.so')
+    report, needed, _ = _elf(reader)
+    assert 'libduml_frwk.so' in needed
+    framework = extract('libduml_frwk.so')
+    exports = _exports(_elf(framework)[0])
+    assert {'duss_wl_create_channel', 'duss_wl_recv_on', 'duss_wl_recv'} <= _imports(report) & exports
+    assert {'wl_prot_vdec_create', 'usbpri2_open', 'usbpri2_host_register_device'} <= exports
+    # Constructor defaults to USB (0x14). Both USB and libwlm (0x19) dispatch to the decoder.
+    assert struct.unpack_from('<I', reader.read_bytes(), 0x88e0) == (0x52800289,)  # mov w9, #0x14
+    data = framework.read_bytes()
+    dispatch = struct.unpack_from('<27H', data, 0x93bf6)
+    assert dispatch[0x14] == dispatch[0x19] == 0
+    # wl_prot_vdec_create inverts usb_recv_slave. usbpri2_open branches away from host on zero.
+    assert struct.unpack_from('<I', data, 0x1868a8) == (0x5200014c,)  # eor w12, w10, #1
+    assert struct.unpack_from('<II', data, 0xd4b78) == (0x39400008, 0x34000688)
+
+    wlm = json.loads(extract('wlm_cfg.json', 'etc').read_bytes())['wl_manager_library']
+    media, = (m for m in wlm['modules'].values() if m['module_name'] == 'media_server')
+    usb = media['channels'][media['datas']['data0']['link_sdr']['input']]
+    assert usb['type'] == 'usbv2' and usb['host'] is True
+    assert (usb['vid'], usb['pid'], usb['interface']) == ('2ca3', '1020', 3)
+    # The two descriptions differ on the output endpoint. Keep that distinction explicit.
+    assert (source['usb_ep_out'], usb['ep_out']) == (4, '3')
+
+    app = json.loads(extract('app_liveview_pipe.json', 'etc').read_bytes())
+    assert [n['name'] for n in app['Nodes']] == [
+        'OMX.dji.video_reader.mdc', 'OMX.dji.video_encoder.avc.vc8000e', 'OMX.dji.iv_renderer.avc.mdc_sender']
+    assert json.loads(app['Nodes'][0]['parameter']['url'])['device'] == 'local_mdc'
+
+
 def _check_rtpts_pipeline(extract, configured):
     """Compare the six archived graph nodes with the stock OMX component list."""
     core = extract('libOmxCore.so')
@@ -230,9 +284,6 @@ def _check_rtpts_pipeline(extract, configured):
     assert hashlib.sha256(data).hexdigest() == 'c1616afe03bb90ca2a939d825b049e0ec9b7ef37e205096a77cc9eb05f7592c5'
     assert b'/system/etc/omx_config.json\0' in data and b'/system/etc/omx_comp.txt\0' in data
     assert {'OMX_Init', 'OMX_GetHandle'} <= _exports(_elf(core)[0])
-    live = extract('libWorkModeLiveview.so')
-    assert 'OMX_Init' in _imports(_elf(live)[0])
-    assert b'/system/etc/app_liveview_pipe.json\0' in live.read_bytes()
     local = extract('libWorkModeLocalPlayback.so')
     assert hashlib.sha256(local.read_bytes()).hexdigest() == 'ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac'
 
@@ -302,6 +353,7 @@ def _check_stock_player(extract):
     components = json.loads(extract('omx_config.json', 'etc').read_bytes())['component']
     names = {c['name'] for c in components}
     assert 'libOmxFFNetDemuxer.so' in names
+    _check_liveview_source(extract, modes, names)
     _check_rtpts_pipeline(extract, names)
 
     ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
@@ -317,6 +369,15 @@ def _check_stock_player(extract):
     remote, needed, _ = _elf(extract('libmedia_player_remote.so'))
     assert {'player_reset', 'player_set_data_source'} <= _imports(manager) & _exports(remote)
     assert 'libOmxPlayer.so' in needed
+    # Account for the other named consumers in the 0600 system image.
+    assert 'player_set_data_source' in _exports(_elf(extract('libmedia_player_local.so'))[0])
+    for name in ('libWorkModeDmp.so', 'dji_player_performance_test', 'dji_player_gtest',
+                 'dji_plus_media_player_test', 'test_dmp'):
+        consumer, deps, _ = _elf(extract(name, 'lib64' if name.endswith('.so') else 'bin'))
+        assert 'player_set_data_source' in _imports(consumer) and 'libmedia_player_remote.so' in deps, name
+    cpp = '_ZN14DjiMediaPlayer13setDataSourceEPKc'
+    assert cpp in _exports(_elf(extract('libDjiMediaPlayer.so'))[0])
+    assert cpp in _imports(remote) & _imports(_elf(extract('dji_playerclienttest', 'bin'))[0])
 
     component = b'OMX.dji.net_demuxer.http\0'
     player = extract('libOmxPlayer.so').read_bytes()
@@ -498,11 +559,12 @@ def test_n3_library_sources():
     assert all('etc/omx_comp.txt' not in inventory for inventory in files.values())
     for path in ('etc/omx_config.json', 'etc/rtp_player_pipe_aac.json', 'lib64/librtpts_demuxer.so', 'etc/player_cfg.json'):
         assert len({inventory[path] for inventory in files.values()}) == 1, path
-    for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so', 'lib64/libOmxVC8000DCodec.so'):
+    for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so', 'lib64/libOmxVC8000DCodec.so',
+                 'etc/latency_first_lvpipe.json', 'lib64/libOmxWlVdecSource.so'):
         assert files['0600'][path] != files['0900'][path] == files['1000'][path], path
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
-    for path in ('bin/setup_usb.sh', 'etc/init/init.e3t.usb.rc', 'bin/vold'):
+    for path in ('bin/setup_usb.sh', 'etc/init/init.e3t.usb.rc', 'bin/vold', 'etc/wlm_cfg.json'):
         assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
                    'test_djidss_close_user_app', 'player_test_script', 'zv900_timing_switch_test'):
