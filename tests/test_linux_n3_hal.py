@@ -358,16 +358,29 @@ def _check_stock_player(extract):
 
     ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
     assert {'libapp_util.so', 'libew_gls.so'} <= set(needed)
-    assert {'eventSDCardFilePlay', 'gls_player_play_file'} <= _imports(ui)
+    assert {'eventSDCardFilePlay', 'gls_player_play_file', 'gls_player_stop',
+            'media_service_set_workmode_wrap'} <= _imports(ui)
     app = extract('libapp_util.so')
     manager, needed, _ = _elf(app)
-    assert {'gls_player_play_file', '_ZN14StorageManager16pushStorageStateEv'} <= _exports(manager)
+    assert {'gls_player_play_file', 'gls_player_stop', 'gls_player_stop_ack',
+            'media_service_set_workmode_wrap', '_ZN14StorageManager16pushStorageStateEv'} <= _exports(manager)
+    data = app.read_bytes()
     # pushStorageState at VA 0x19b324 maps status 6 to 1 and clears the inserted flag.
-    assert struct.unpack_from('<4I', app.read_bytes(), 0x19a324) == (
+    assert struct.unpack_from('<4I', data, 0x19a324) == (
         0x71001adf, 0x54000061, 0x52800036, 0x3900627f)
+    # Release (4) and card loss (11) enter different message handlers.
+    dispatch = struct.unpack_from('<17H', data, 0x104ec4)
+    assert [0x1ceb3c + 4 * dispatch[i] for i in (4, 11)] == [0x1cec88, 0x1cec50]
+    # onHandleRelease can acknowledge true without doRelease. A failed parameter query
+    # also reaches the true return in doRelease before the call to player_release.
+    assert struct.unpack_from('<II', data, 0x1cc294) == (0x52800020, 0x940457da)
+    assert struct.unpack_from('<I', data, 0x1ca904) == (0x14000017,)  # b 0x1cb960
+    assert struct.unpack_from('<I', data, 0x1ca960) == (0x52800020,)  # mov w0, #1
+    assert struct.unpack_from('<I', data, 0x1caa60) == (0x2a1f03e0,)  # release error returns false
     assert 'libmedia_player_remote.so' in needed
     remote, needed, _ = _elf(extract('libmedia_player_remote.so'))
-    assert {'player_reset', 'player_set_data_source'} <= _imports(manager) & _exports(remote)
+    assert {'player_reset', 'player_set_data_source', 'player_prepare_async',
+            'player_get_parameter', 'player_release'} <= _imports(manager) & _exports(remote)
     assert 'libOmxPlayer.so' in needed
     # Account for the other named consumers in the 0600 system image.
     assert 'player_set_data_source' in _exports(_elf(extract('libmedia_player_local.so'))[0])
@@ -472,6 +485,13 @@ def check_stock_interfaces(extract, version):
             else:
                 suffix = b'overlay' if name == 'libOmxDispSink.so' else b'liveview'
                 assert b'OMX.dji.iv_renderer.yuv.' + suffix + b'\0' in path.read_bytes()
+                if name == 'libOmxDispSink.so':
+                    # The overlay can skip the held buffer and still return zero, as can stopVideo.
+                    data = path.read_bytes()
+                    assert struct.unpack_from('<4I', data, 0xf5e0) == (
+                        0x7100115f, 0x7a480120, 0xfa400a84, 0x540004c0)
+                    for va in (0x10688, 0xf87c):
+                        assert struct.unpack_from('<I', data, va - 0x1000) == (0x2a1f03e0,)  # mov w0, wzr
                 expected.add('register_vsync_callback')
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_plane_fcolor_set'}
                 assert '_ZN3dji11DisplaySink13setFalseColorEP30OMX_CONFIG_VIDEOFALSECOLORTYPE' in _exports(report)

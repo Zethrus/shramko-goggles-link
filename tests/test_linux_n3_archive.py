@@ -257,8 +257,8 @@ def _check_display_logs(extract):
     assert any(entry['module'] == 'log_exporter' for entry in config['application'])
 
 
-def _check_usb_profiles(extract):
-    """Compare the stock N3 USB function lists without executing any firmware."""
+def _check_usb_and_album(extract):
+    """Check the stock USB configuration, Album availability and Gallery exit on 0600."""
     rules = extract('init.e3t.usb.rc', 'etc/init').read_text(encoding='utf-8')
     setup = extract('setup_usb.sh', 'bin').read_text(encoding='utf-8')
     profile = 'rndis,mass_storage,bulk,acm'
@@ -313,6 +313,17 @@ def _check_usb_profiles(extract):
             assert mov == expected, hex(va)
     check_call(gallery, 0x5672860, 0x56ea140)  # OnSetEnableOutlet
     check_call(gallery, 0x567287c, 0x56f0e80)  # OnSetVisibleOutlet
+
+    # OnSetPageState dispatches state 6 to stop and state 7 to the live-view request.
+    states = gallery[0xed8044:0xed8044 + 9]
+    assert [0x55414c4 + 4 * states[i] for i in (6, 7)] == [0x55417cc, 0x5541598]
+    check_call(gallery, 0x5541818, 0x56e6c30)  # RequestStop
+    check_call(gallery, 0x5541648, 0x56e8aa0)  # TimeoutTask_Initialize
+    check_call(gallery, 0x554166c, 0x56e6800)  # WorkMode_OnSetMode
+    # Both the live-view notification and the timeout select page state 2.
+    for va, value in ((0x553e78c, 7), (0x5541638, 5000), (0x5541668, 1), (0x55408f0, 2), (0x55419c8, 2)):
+        mov, = struct.unpack_from('<I', gallery, va - 0x1000)
+        assert mov == 0x52800001 | (value << 5), hex(va)  # mov w1, #value
 
 
 def _check_display_boot(extract):
@@ -410,7 +421,7 @@ def test_n3_archive():
             _check_display_headers(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
-            _check_usb_profiles(extract)
+            _check_usb_and_album(extract)
             _check_display_boot(extract)
             _check_image_paths(system, system.with_name('vendor.img'))
 

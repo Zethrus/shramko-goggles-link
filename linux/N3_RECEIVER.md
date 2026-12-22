@@ -329,6 +329,60 @@ None establishes a way to choose a PC stream from the normal menus.
 These counts cover the named interfaces only. They cannot exclude
 indirect calls, alternate APIs or runtime configuration changes.
 
+### Does leaving Gallery confirm that live view recovered?
+
+**A stop acknowledgement and a closed Gallery page can both occur without
+confirmation that the display recovered.** The 0600 UI requests live view
+and has a five-second timeout for leaving the player page. That timeout
+does not bound decoder cleanup, display release or the first new picture.
+
+The [player checks](../tests/test_linux_n3_hal.py) and
+[Gallery checks](../tests/test_linux_n3_archive.py) pin selected branches
+in the verified Assistant cache. The following addresses are ELF virtual
+addresses before relocation.
+
+| Event | What the stock software does |
+|---|---|
+| Normal stop | In `dji_glasses`, `gs_player_request_stop` calls `gls_player_stop` at `0x1e6c0`. In `libapp_util.so` that wrapper calls `PlayerManager::release`, which queues message 4. The handler at `0x1cec88` either calls `onHandleRelease` directly or arranges a callback during a 3D mode switch. Message 3 uses a separate `doStop` path. |
+| Source rejected | When `doSetSource` returns false, the message loop branches at `0x1ceb58` to a play-failed notification. Gallery handles notification 3 at `0x553e854` and can show a confirmation dialog. Once the source is accepted, `doSetSource` returns true even if `setupPipeline` returns false at asynchronous preparation. Source acceptance alone cannot confirm playback. |
+| Card reported absent | `onSDCardStateChanged` at `0x1ca620` queues message 11 when the insertion bit is clear. If the source flag is set, the handler sends player error 12 at `0x1cec74`. This branch does not itself release the player. A card event is distinct from losing a PC stream. |
+| Playback error | In `libew_gls.so`, `onPlayErrorEvent` at `0x553e970` can display a dialog. Error 13 signals `errorExit` directly when exit is not already in progress. The confirmation handler at `0x55407e0` checks player state before signalling exit. Neither a prompt nor an error notification guarantees a completed stop. |
+
+**What the acknowledgement means.** In `onHandleRelease` at `0x1cd1a0`,
+a clear source flag leads to `gls_player_stop_ack(1)` without calling
+`doRelease`. With the flag set, the handler forwards the result of
+`doRelease` and clears the flag. A missing player at the initial check
+or a failed `player_get_parameter` call reaches the true return at
+`0x1cb960` before `player_release` at `0x1cb99c`. An error returned by
+`player_release` itself instead reaches the false return at `0x1cba60`.
+
+**How the page exits.** Gallery's `onStopAck` at `0x553e6e0` logs the
+acknowledgement and selects the next page state by media mode. Modes 1
+and 11 go to page state 2. Other modes go to state 7, which schedules a
+timeout and requests live view (mode 1). Gallery sets a 5,000 ms delay
+at `0x5541638`. In `libewrte_gfx_soft.11.00.so`, `EwGetTicks` at `0x15370`
+uses monotonic milliseconds. Both `onWorkMode` seeing mode 1 during exit
+and `onSwitchingToLiveViewTimeout` at `0x5541990` select state 2. That
+state calls the page exit method. Neither branch checks for a new frame.
+
+**Display cleanup is separate.** In `libOmxDispSink.so`, `deinit` calls
+[`stopVideo`](#what-happens-to-the-last-frame-in-djis-0600-software)
+at `0xb930` with a display handle. The plane release can fail while
+`stopVideo` returns zero. The later display close at `0xbcac` has its own
+error path.
+
+The overlay's command handler and frame callback both call
+`returnLastHoldBuffer` at `0x105b0`. It hands the held buffer to the port
+only when the port state is 4, the counters differ by one in the expected
+direction and the buffer pointer is present. It returns zero even when
+it skips that handoff. This result cannot establish the final hardware
+read or justify recycling a frame in the experimental receiver.
+
+The [owner's tests](#stock-playback-on-the-owners-n3) verified
+normal playback and controls. No fault was induced on the headset.
+Keep frame ownership, visible recovery and responsive controls as separate
+checks before any live receiver trial.
+
 ### What matching sizes tell us
 
 Three 0600 player libraries [list `libduml_hal.so` as a dependency](../docs/research/n3/n3-0600-decoding-player-evidence.json).
@@ -2453,7 +2507,8 @@ answered, keep descriptor copies confined to the PC model.
 
 The [stock playback test](#stock-playback-on-the-owners-n3) established
 normal playback and menu response on the owner's N3 before and after a
-power cycle. Keep the firmware restriction until there is evidence for PC-sent H.264 playback
+power cycle. [Gallery can exit on timeout](#does-leaving-gallery-confirm-that-live-view-recovered)
+without confirming a new frame. Keep the firmware restriction until there is evidence for PC-sent H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB
 interruption and restart on 0600.
 
