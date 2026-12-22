@@ -10,6 +10,40 @@ in Linux branch revision `ee9cc617` on 2026-12-21. The owner reported `01.00.060
 The [archive study](../docs/research/n3/N3_FIRMWARE_0600.md) describes a matching version
 label. It did not authenticate the archive or compare its files with this headset.
 
+## Omarchy integration decision after the Liftoff tests
+
+**The PC can sustain the local flight test. Headset playback remains blocked.**
+This follow-up covers the checkout at `9c5ad58f`. The pinned receiver sources and
+Android binary are unchanged since the original review. The source and binary
+checksums match the [build pins](../tests/test_n3_receiver_separation.py).
+The PC tests compile the C source against host libraries. They do not run
+the Android binary.
+
+| Question | Evidence | Decision |
+|---|---|---|
+| Can Omarchy capture Liftoff while maintaining the N3 connection? | The [physical adapter retest](README.md#check-n3-connectivity-during-a-simulator-flight) decoded 18,000 1080p frames locally, received 12 of 12 ICMP replies and verified host network restoration. | Keep PipeWire, NVENC H.264 and temporary addressing. ICMP samples do not measure video throughput. |
+| Did that flight exercise the goggles receiver? | [Flight mode](n3_network.py) uses the [Python localhost receiver](n3_linux.py) and FFprobe. The [C receiver test](../tests/n3_receiver_stream.h) uses a generated source, FFmpeg decoding and simulated display callbacks. | No flight has joined Liftoff, the pinned receiver and the physical display on this firmware. |
+| Is the firmware ready? | The [firmware table](../orchestrator/n3_firmware.py) records an incomplete test. The [launcher test](../tests/test_n3_video0.py) checks three spellings of 0600 and refuses each before device access. | Retain the restriction. Seek the [missing library evidence](#next-decision) and independent playback and recovery results for this build. |
+| Can cleanup be trusted on the headset? | Host rollback succeeded after DHCP retries. Tests simulate restoration of the DJI service. | Require separate confirmation of a visible, responsive DJI screen after stop, startup failure, interrupted USB and restart. A service status or restored network profile alone cannot confirm this. |
+
+### Timing constraints for a future integration
+
+The [screen picker](n3_linux.py) allows 65 seconds for the first frame.
+The [receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c) waits
+60 seconds for its first client once it starts listening. Starting the receiver
+before monitor selection could exhaust that window. Confirm capture and the
+first frame before any future display change. Cancellation should leave the
+headset untouched.
+
+After client loss the receiver allows three seconds for reconnection. The
+Linux recovery test permits four attempts and a two-second socket timeout.
+Those limits do not guarantee a reconnect within three seconds. The
+[offline session](../tests/test_linux_n3_video.py) simulates the host cleanup
+order and substitutes the streaming function. Its localhost listener accepts
+two clients without enforcing the receiver's deadline. Test both sides of that
+deadline before relying on reconnect. Once the receiver exits, verify display
+restoration before considering another session.
+
 ## What can move from Windows to Linux
 
 Both the [pinned OpenN3Display manifest](https://github.com/nitinbngowda/OpenN3Display/blob/38f6c0dcd09d975707f760bfec55e35827adbafa/device/compatibility.json)
@@ -185,6 +219,33 @@ also exercises the pinned C receiver with the Linux desktop sender and simulated
 Liftoff resets. Its CPU decoder and display callbacks run on the PC. To undo this
 test, revert its commit on a clean branch. The local branch
 `rollback/n3-before-receiver-integration-fa9ae916` preserves the starting tree.
+
+### Reconnection with decoder state preserved
+
+The [receiver loop](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1118-L1190)
+keeps a single decoder and timestamp origin while each client starts with
+a new keyframe requirement. The earlier PC harness flushed the decoder and
+reset the time origin between clients. The [revised harness](../tests/n3_receiver_stream.h)
+keeps both and checks that submission timestamps never go backwards.
+
+In the scripted reconnect, the simulated decoder refuses one reference frame.
+The sender replays the original five pictures starting at a fresh keyframe.
+All five decoded NV12 checksums matched their first-connection values with
+x264, NVENC and private PipeWire input. The test checks pixels before display
+queuing because the simulated busy display deliberately skips a picture.
+In separate temporary builds, restarting the timestamp origin and changing one
+decoded pixel each triggered the expected assertion.
+
+The NVENC and private PipeWire tests each delivered 1,800 frames to the
+simulated display before the scripted reconnect. In the separate automatic
+NVENC recovery test, 3,598 of 3,600 frames reached the simulated display.
+One was deliberately refused and one waited for a keyframe. The harness
+waits for all output buffers to return between clients. It does not cover
+late hardware callbacks across reconnects.
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k 'automatic_recovery or n3_stream_loopback or bundled_receiver_input'
+```
 
 ## Evidence from the earlier N3 branches
 

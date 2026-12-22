@@ -11,6 +11,16 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client;
+static uint32_t first_sums[5];
+
+static uint32_t nv12_sum(int i)
+{
+    const uint8_t *row = ctx->frm_va[i];
+    uint32_t sum = 1;
+    for (int y = 0; y < 1080 + 540; y++, row += ctx->stride)
+        sum = av_adler32_update(sum, row, 1920);
+    return sum;
+}
 
 static int display(void *dev, int8_t plane, void *desc)
 {
@@ -25,9 +35,8 @@ static int display(void *dev, int8_t plane, void *desc)
         uint64_t displayed = now_us();
         uint32_t sum = 1;
         if (ctx->st_decoded <= 5) {
-            const uint8_t *row = ctx->frm_va[i];
-            for (int y = 0; y < 1080 + 540; y++, row += ctx->stride)
-                sum = av_adler32_update(sum, row, 1920);
+            sum = nv12_sum(i);
+            first_sums[ctx->st_decoded - 1] = sum;
         }
         printf("%llu %u\n", (unsigned long long)displayed, sum);
     }
@@ -42,6 +51,11 @@ static int decode(void *dev, void *req[2])
         assert(i >= 0 && sem_post(&available[i]) == 0);
         return 0;
     }
+    static uint64_t last_pts;
+    uint64_t pts;
+    memcpy(&pts, (uint8_t *)req[1] + 0x1c0, sizeof pts);
+    assert(pts >= last_pts);
+    last_pts = pts;
     if (recovery && ++attempts == 2) return -1; // Refuse one reference frame.
 
     int slot = 0;
@@ -68,6 +82,9 @@ static int decode(void *dev, void *req[2])
     int strides[4] = {ctx->stride, ctx->stride};
     assert(sws_scale(convert, (const uint8_t *const *)picture->data, picture->linesize,
                      0, 1080, dst, strides) == 1080);
+    // After the refusal, the scripted client replays the first five pictures from an IDR.
+    if (recovery && !automatic && attempts >= 3)
+        assert(attempts <= 7 && nv12_sum(i) == first_sums[attempts - 3]);
     PUT_U32(desc, 0x50, 1);
     PUT_U32(desc, 0x6c, 1);
     cb_frame_full(ctx, desc);
@@ -96,6 +113,8 @@ static void check_stream(void)
 
     unsigned long clean = 0;
     automatic = getenv("N3_AUTO_RECOVERY") != NULL;
+    // Like serve_tcp, keep one decoder and one timestamp origin across client connections.
+    const uint64_t t0 = now_us();
     for (recovery = 0; recovery <= 1; recovery++) {
         struct sockaddr_in peer;
         socklen_t size = sizeof peer;
@@ -103,7 +122,7 @@ static void check_stream(void)
         assert(client >= 0 && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
         assert(ntohs(peer.sin_port) == atoi(getenv(recovery ? "N3_SECOND" : "N3_FIRST")));
         output_index = 0;
-        serve_client(ctx, client, -1, now_us());
+        serve_client(ctx, client, -1, t0);
         close(client);
         for (int i = 0; i < 8; i++) assert(sem_wait(&available[i]) == 0);
         if (!recovery) {
@@ -111,7 +130,6 @@ static void check_stream(void)
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
-            avcodec_flush_buffers(decoder);
         }
     }
     assert(ctx->st_errors == 1 && ctx->st_idr_req >= 1 && !ctx->st_dropped);
@@ -122,7 +140,7 @@ static void check_stream(void)
         printf("%lu %lu %lu\n", clean, ctx->st_decoded, ctx->st_gated);
         log_stats(ctx, "recovered");
     } else {
-        assert(ctx->st_gated == 2 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
+        assert(attempts == 7 && ctx->st_gated == 2 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
         assert(ctx->st_pushed == clean + 5 && ctx->st_skipped == 1 && ctx->st_reclaimed == 2);
         assert(ctx->st_popped == clean + 3);
     }

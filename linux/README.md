@@ -93,9 +93,9 @@ the stream. Even with both changes, the receiver would still have to select and 
 an HEVC decoder and present its output on the target firmware. The decoder configuration
 structure names an HEVC mode, but this build always selects AVC (H.264).
 
-The [0600 and 0900 dependency comparison](N3_RECEIVER.md) traces both libraries back
-to the original N3 research branch. It lists the 14 functions checked at startup,
-the remaining display and decoder uncertainties, and a conditional estimate for Linux integration.
+The [Omarchy integration assessment](N3_RECEIVER.md#omarchy-integration-decision-after-the-liftoff-tests)
+separates the real flight results from the simulated receiver tests. It covers
+the 0600 and 0900 library evidence, startup timing and what remains to verify on the N3.
 
 ### How to interpret the community reports
 
