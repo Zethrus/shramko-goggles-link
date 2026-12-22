@@ -59,7 +59,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Four [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The [latest flight](#liftoff-frame-gap-results) had two long waits for capture input. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Six [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The [two latest flights](#liftoff-with-capture-probes) had no receiver gaps over 50 ms outside planned restarts. | Cause of earlier stalls, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -549,9 +549,29 @@ the reconnect. The table shows the input wait and consecutive frame gaps in ms.
 
 Both pauses were visible before the sender began transferring the frame to
 FFmpeg. The other six long input gaps occurred at frames two and four of each
-encoder run. Their receiver gaps stayed under 10 ms. To narrow down the cause,
-compare timestamps at the PipeWire source and before and after GStreamer's
-`videorate` with the sender's input waits.
+encoder run. Their receiver gaps stayed under 10 ms.
+
+#### Liftoff with capture probes
+
+Two 1920×1080 Liftoff flights at `7f387fc3` used the new capture checkpoints
+and the unchanged 1,000 ms keepalive. Both delivered a requested keyframe at
+frame 301 and reconnected with a keyframe at frame 901.
+
+| Measurement | Run 1 | Run 2 |
+|---|---:|---:|
+| Frames decoded on the PC | 1,800 / 1,800 | 1,800 / 1,800 |
+| Live time including setup and recovery | 30.128 s | 30.092 s |
+| Average delivery from first to last frame including recovery | 60.47 fps | 60.47 fps |
+| GStreamer repeats / drops | 117 / 52 | 76 / 69 |
+| Requested keyframe delay | 429.6 ms | 337.0 ms |
+| First keyframe after disconnect | 515.2 ms | 431.6 ms |
+| Receiver gap p95 / maximum excluding restarts | 22.50 / 33.08 ms | 18.45 / 34.30 ms |
+| Receiver gaps over 50 ms excluding restarts | 0 | 0 |
+
+Each run had six input gaps over 50 ms at frames two and four of each encoder
+run. None caused a receiver gap over 10 ms. Neither flight triggered the
+capture gap table. The earlier long input waits remain unexplained, so these
+runs cannot locate the delay within the capture pipeline or confirm a fix.
 
 ### Measuring the sender with generated video
 
