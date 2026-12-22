@@ -259,6 +259,15 @@ The pattern starts over each time. The receiver measures the wait for that frame
 closes the connection, then checks the sender reconnects with another IDR. FFprobe
 must decode both streams independently and account for all 360 frames in this test.
 
+Both `--recovery-test` and `--desktop-recovery` use FLV only on the pipe from
+FFmpeg to Python. Each FLV video tag carries its size, so the sender can forward
+a complete picture immediately. The [FLV reader](../eyepiece-pc/flvdemux.py)
+reconstructs Annex-B H.264 with a delimiter and keyframe headers. The local
+receiver still gets a four-byte little-endian length and one H.264 picture
+(1 MiB maximum). An encoder restart discards any incomplete tag and starts
+with a fresh reader. The standalone `--selftest` and `--desktop` paths still
+use raw H.264 from FFmpeg.
+
 The sender allows three restarts total across connection failures, keyframe requests
 and encoder failures. It restarts a stalled encoder after three seconds without output.
 An invalid greeting or request stops the test. Ctrl+C ends the test and closes the
@@ -430,7 +439,8 @@ offline decoding. It cannot establish sustained frame rate.
 | Liftoff | 1920×1080 | 1,800 / 1,800 | 399.3 ms | 552.8 ms | 41.40 s |
 
 Two more Liftoff flights on the same Omarchy PC (Hyprland, 1920×1080, RTX 3060)
-measured live delivery and offline verification separately. Both decoded all 1,800
+measured live delivery and offline verification separately before the FLV change
+(results recorded in `32ee2e6a`). Both decoded all 1,800
 frames, with a keyframe at frame 301 and another on reconnect.
 
 | Measurement | Flight A | Flight B |
@@ -451,7 +461,7 @@ GStreamer's `videorate` adjusts capture to 60 fps. Its counters are sampled at o
 frame 1,800, upstream of encoder restarts. Repeats accounted for 5.3% and 5.7% of
 that output. These counts cannot establish how many distinct pictures the game
 rendered. Drops here occur before transmission. The receiver gap statistics include
-the final frame, which may wait for FFmpeg to exit.
+the final frame, which used to wait for FFmpeg to exit.
 
 | Median host timing per frame | Flight A | Flight B |
 |---|---:|---:|
@@ -460,9 +470,11 @@ the final frame, which may wait for FFmpeg to exit.
 | Delimiter read to packet send | 16.67 ms | 16.83 ms |
 | Packet send to localhost read | 0.10 ms | 0.10 ms |
 
-The FFmpeg interval includes scaling, encoding and pipe delivery. The sender waits
+The FFmpeg interval includes scaling, encoding and pipe delivery. The old sender waited
 for the next delimiter or end of stream to identify a complete picture, which took
 about one frame interval in both flights.
+
+### Measuring the sender with generated video
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
 server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
@@ -472,8 +484,30 @@ queue before `videorate` to keep the generator moving during encoder restarts.
 It rejects runs where at least half the generated output consists of repeats.
 
 ```bash
-N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q tests/test_linux_n3_pipewire.py
+N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_pipewire.py
 ```
+
+The comparison below uses one baseline and two FLV runs on the same RTX 3060.
+All three runs decoded 1,800 frames at 1080p, recovered at frame
+301 and reconnected after frame 900.
+
+| Host measurement | Raw H.264 (`32ee2e6a`) | FLV run 1 | FLV run 2 |
+|---|---:|---:|---:|
+| Median from complete FFmpeg input to packet send | 21.63 ms | 5.32 ms | 5.02 ms |
+| 95th percentile for the same interval | 25.92 ms | 9.24 ms | 9.31 ms |
+| Median from first delimiter or tag read to packet send | 17.08 ms | 0.06 ms | 0.06 ms |
+| Requested keyframe delay | 457.9 ms | 434.5 ms | 452.2 ms |
+| First keyframe after disconnect | 547.4 ms | 539.2 ms | 545.7 ms |
+
+The first two rows use the same start and end points for each picture in both
+versions. This includes time spent inside FFmpeg. For the original sender, the
+two recorded intervals were added per frame before calculating percentiles.
+The roughly 16 ms improvement applies to this generated source. It still needs
+a Liftoff retest and does not measure headset latency.
+
+In a separate 360-frame NVENC pattern test, every decoded NV12 frame matched
+both the original FLV decode and a raw H.264 run. Fresh decoders also succeeded
+at zero-based frames 120 and 240. The largest reconstructed frame was 51,457 bytes.
 
 For development, use an isolated environment with the project's pinned Python libraries.
 

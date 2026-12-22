@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
+import test_flvdemux as flv
 
 from linux import n3_linux as n3
 
@@ -84,13 +85,13 @@ def test_recovery_failures_close_socket_and_reap_encoder(feedback_pair, monkeypa
     if fault == 'exit':
         script = 'raise SystemExit(8)'
     elif fault == 'delta':
-        frame = n3.video.AUD + b'\xf0\x00\x00\x01\x41\x80'
+        frame = flv.flv_header() + flv.avc_config() + flv.avc_picture(False, flv.PSLICE)
         script = f'import sys; sys.stdout.buffer.write({frame!r})'
     elif fault == 'interrupt':
         monkeypatch.setattr(n3.select, 'select', interrupt)
     elif fault == 'stall':
         monkeypatch.setattr(n3.select, 'select', lambda *_args: ([], [], []))
-    monkeypatch.setattr(n3, 'command', lambda frames: [sys.executable, '-c', script])
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: [sys.executable, '-c', script])
     monkeypatch.setattr(n3.subprocess, 'Popen', track)
     peer.sendall(b'N3H\x02' if fault == 'bad_version' else b'N3H\x01')
     if fault == 'bad_reason':
@@ -100,6 +101,42 @@ def test_recovery_failures_close_socket_and_reap_encoder(feedback_pair, monkeypa
     assert sender.fileno() == -1
     assert len(children) == {'bad_version': 0, 'exit': 4, 'stall': 4}.get(fault, 1)
     assert all(child.returncode is not None and child.stdout.closed for child in children)
+
+
+def test_recovery_sends_before_next_tag_or_eof(feedback_pair, monkeypatch):
+    sender, peer = feedback_pair
+    data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
+    expected = flv.AUD + flv.START + flv.SPS + flv.START + flv.PPS + flv.START + flv.IDR
+
+    def encoder(portal, frames, *, recovery):
+        assert recovery
+        script = f'import sys, time; sys.stdout.buffer.write({data!r}); sys.stdout.flush()'
+        if frames == 2:
+            script += '; time.sleep(10)'  # No next tag or EOF until the receiver asks for a restart.
+        return [sys.executable, '-c', script]
+
+    monkeypatch.setattr(n3, 'command', encoder)
+    peer.settimeout(2)
+    peer.sendall(b'N3H\x01')
+    with ThreadPoolExecutor(1) as pool, peer.makefile('rb') as stream:
+        sent = pool.submit(n3.send_recovering, lambda: sender, 2)
+        assert n3.read_frame(stream) == expected
+        peer.sendall(b'N3I\x03')
+        assert n3.read_frame(stream) == expected
+        assert sent.result(timeout=3) == 2
+
+
+@pytest.mark.parametrize('cut', [True, False])
+def test_recovery_rejects_truncated_tag_or_failed_final_exit(feedback_pair, monkeypatch, cut):
+    sender, peer = feedback_pair
+    peer.sendall(b'N3H\x01')
+    data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
+    script = f'import sys; sys.stdout.buffer.write({data[:-1] if cut else data!r}); sys.exit({0 if cut else 7})'
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: [sys.executable, '-c', script])
+    with pytest.raises(ValueError, match='encoder ended early' if cut else 'failed after the final frame'):
+        n3.send_recovering(lambda: sender, 1)
+    if cut:
+        assert peer.recv(1) == b''
 
 
 def test_recovery_refuses_remote_before_launch(monkeypatch):
@@ -113,7 +150,7 @@ def test_recovery_refuses_remote_before_launch(monkeypatch):
             self.closed = True
 
     remote = Remote()
-    monkeypatch.setattr(n3, 'command', lambda frames: pytest.fail('unexpected encoder'))
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: pytest.fail('unexpected encoder'))
     with pytest.raises(ValueError, match='localhost'):
         n3.send_recovering(lambda: remote, 5)
     assert remote.closed
@@ -171,7 +208,7 @@ def test_revoked_share_ends_recovery_without_reopening(feedback_pair, monkeypatc
     portal = n3.capture.PortalCapture(60, 'unused', command=[sys.executable, '-c', script])
     commands = []
 
-    def encoder(source, frames):
+    def encoder(source, frames, *, recovery):
         commands.append((source, frames))
         return [sys.executable, '-c', 'import sys; sys.stdin.buffer.read()']
 
@@ -316,16 +353,17 @@ def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
     original = n3.command
     starts = []
 
-    def command(frames):
+    def command(portal, frames, *, recovery):
+        assert recovery
         starts.append(frames)
         if len(starts) == 1:
             return [sys.executable, '-c', 'raise SystemExit(7)']
         if encoder == 'nvenc':
-            return original(frames=frames)
+            return original(portal, frames, recovery=recovery)
         return ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', '-re',
                 '-readrate_initial_burst', '0.001', *n3.synthetic_input(), '-c:v', 'libx264',
                 '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1:keyint=120:scenecut=0',
-                '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
+                '-frames:v', str(frames), '-flush_packets', '1', '-f', 'flv', 'pipe:1']
 
     monkeypatch.setattr(n3, 'command', command)
     frames = 60 * n3.FPS if encoder == 'nvenc' else 60

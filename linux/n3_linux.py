@@ -26,6 +26,7 @@ sys.path[:0] = [str(ROOT / 'orchestrator'), str(ROOT / 'eyepiece-pc')]
 import capture_pipewire as capture  # noqa: E402
 import device_profiles  # noqa: E402
 import duml  # noqa: E402
+from flvdemux import FlvDemuxer  # noqa: E402
 import n3_firmware as firmware  # noqa: E402
 import n3_video0 as video  # noqa: E402
 
@@ -103,7 +104,7 @@ def synthetic_input():
     return ['-f', 'lavfi', '-i', 'testsrc2=size=%dx%d:rate=%d,format=nv12' % (*SIZE, FPS)]
 
 
-def command(portal=None, frames=FRAMES):
+def command(portal=None, frames=FRAMES, *, recovery=False):
     if portal:
         source = portal.input_args()
         if portal.size != SIZE:
@@ -113,9 +114,11 @@ def command(portal=None, frames=FRAMES):
     else:
         # FFmpeg treats a zero burst as its default half-second head start.
         source = ['-re', '-readrate_initial_burst', '0.001', *synthetic_input()]
+    # FLV gives the recovery sender each picture's length without waiting for the next AUD.
+    output = ['-f', 'flv', '-flvflags', 'no_duration_filesize+no_sequence_end'] if recovery else ['-f', 'h264']
     return ['timeout', '-k', '2', str(max(20, frames // FPS + 15)), 'ffmpeg', '-v', 'error', '-nostdin', *source,
             *video.nvenc_output(), '-frames:v', str(frames), '-fps_mode', 'passthrough',
-            '-an', '-flush_packets', '1', '-f', 'h264', 'pipe:1']
+            '-an', '-flush_packets', '1', *output, 'pipe:1']
 
 
 def read_frame(stream):
@@ -214,7 +217,7 @@ class DesktopFeed:
 @contextmanager
 def recovery_encoder(frames, portal=None):
     # Isolate GNU timeout and its FFmpeg child so an interrupted test can reap both.
-    cmd = command(portal, frames) if portal else command(frames=frames)
+    cmd = command(portal, frames, recovery=True)
     with tempfile.TemporaryFile() as errors, subprocess.Popen(
             cmd, stdin=subprocess.PIPE if portal else subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=errors, start_new_session=True) as proc:
@@ -256,7 +259,7 @@ def send_recovering(connect, frames, portal=None, profile=None):
 
     def forward(sock, proc):
         nonlocal sent
-        buf = bytearray()
+        demux = FlvDemuxer()
         first = True
         pending = None
         base = sent
@@ -274,15 +277,15 @@ def send_recovering(connect, frames, portal=None, profile=None):
             chunk = os.read(proc.stdout.fileno(), 65536)
             read_at = time.monotonic()
             if not chunk:
-                # Only flush a final partial buffer on a clean encoder exit.
+                # Discard any incomplete tag with this encoder instance.
                 try:
                     proc.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     return 'encoder hung after closing its output'
                 if proc.returncode:
                     return f'encoder exited with code {proc.returncode}'
-            buf.extend(chunk)
-            for au in video.split_aus(buf, flush=not chunk):
+                return 'encoder ended early'
+            for au, _ in demux.feed(chunk):
                 if first and not video.analyze_au(au)[1]:
                     raise ValueError('Encoder did not start with an IDR')
                 packet = video.frame_au(au)
@@ -298,11 +301,13 @@ def send_recovering(connect, frames, portal=None, profile=None):
                 first = False
                 sent += 1
                 if sent == frames:
+                    if proc.wait(timeout=2):
+                        raise ValueError('Encoder failed after the final frame')
                     return
-            if not chunk:
-                return 'encoder ended early'
-            # split_aus holds the last AU until the next delimiter or EOF.
-            if pending is None and buf.startswith(video.AUD):
+            # Count the first read of a split tag, including time spent waiting for its tail.
+            if not demux.buf:
+                pending = None
+            elif pending is None and demux.header_done:
                 pending = read_at
 
     try:
@@ -381,8 +386,9 @@ class RecoveryProfile:
             gaps = [times[i] - times[i - 1] for i in range(1, len(times)) if i not in self.restarts]
             line(label, gaps, rate=True)
         line('Raw frame transfer to FFmpeg', self.handoff)
-        line('FFmpeg input complete to H.264', self.encode)
-        line('H.264 delimiter to packet send', self.framing)
+        line('FFmpeg input complete to FLV tag', self.encode)
+        line('First tag read to packet send', self.framing)
+        line('FFmpeg input complete to send', [a + b for a, b in zip(self.encode, self.framing)])
         line('Packet send to localhost read', [b - a for a, b in zip(self.sends, self.arrivals)])
 
 

@@ -11,6 +11,8 @@ def test_local_test_uses_n3_profile_without_desktop(monkeypatch):
     cmd = n3.command()
     assert 'testsrc2=size=1920x1080:rate=60,format=nv12' in cmd
     assert 'h264_nvenc' in cmd and '12M' in cmd and 'pipe:0' not in cmd
+    assert cmd[-3:] == ['-f', 'h264', 'pipe:1']
+    assert n3.command(recovery=True)[-5:] == ['-f', 'flv', '-flvflags', 'no_duration_filesize+no_sequence_end', 'pipe:1']
     monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a: pytest.fail('unexpected capture'))
     monkeypatch.setattr(n3, 'loopback', lambda portal, frames: b'video')
     monkeypatch.setattr(n3, 'decode', lambda data, frames: None)
@@ -172,7 +174,7 @@ def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
     for label in ('PipeWire input gaps', 'Receiver gaps'):
         row = next(line for line in lines if line.startswith(label))
         assert '25.00 fps  over 50 ms 1' in row and '80.00' in row
-    for line, ms in zip(lines[-4:], (2, 3, 4, 1), strict=True):
+    for line, ms in zip(lines[-5:], (2, 3, 4, 7, 1), strict=True):
         assert line.split()[-3:] == [f'{ms:.2f}'] * 3
     profile.arrivals.pop()
     with pytest.raises(ValueError, match='Incomplete'):
