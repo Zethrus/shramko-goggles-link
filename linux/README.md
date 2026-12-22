@@ -60,7 +60,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Six [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The [two latest flights](#liftoff-with-capture-probes) had no receiver gaps over 50 ms outside planned restarts. | Cause of earlier stalls, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | The [five-minute Liftoff flight](#liftoff-endurance-results) delivered all 18,000 1080p frames to localhost without a restart. Four long pauses were visible at the PipeWire source. | Cause of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -452,20 +452,48 @@ The five-minute retest with the shorter probing time used the Omarchy RTX 3060
 and the private 1920×1080 pattern. It decoded all 18,000 frames on one connection
 with no encoder restart.
 
-| Measurement | Generated video |
-|---|---:|
-| Live test including setup and decoder completion | 300.061 s |
-| First to last received frame | 299.693 s at 60.06 fps |
-| Receiver gap median / p95 / maximum | 16.67 / 17.09 / 26.95 ms |
-| Receiver gaps over 50 ms | 0 |
-| Longest write to FFprobe | 14.89 ms |
-| GStreamer repeats / drops | 17 / 0 |
+| Measurement | Generated video | Liftoff |
+|---|---:|---:|
+| Live test including setup and decoder completion | 300.061 s | 300.150 s |
+| First to last received frame | 299.693 s at 60.06 fps | 299.643 s at 60.07 fps |
+| Receiver gap median / p95 / maximum | 16.67 / 17.09 / 26.95 ms | 16.70 / 22.25 / 268.08 ms |
+| Receiver gaps over 50 ms | 0 | 5 |
+| Longest write to FFprobe | 14.89 ms | 20.92 ms |
+| GStreamer repeats / drops | 17 / 0 | 564 / 576 |
 
 The sum of resident memory across the private test processes was 608.7 MiB
 at 10 seconds and 609.4 MiB at 280 seconds. The peak sampled once per second
 was 616.2 MiB. This includes pytest, the generator, PipeWire, capture, encoding
 and decoding. Shared pages can be counted more than once. Memory usage during
 a simulator flight can differ.
+
+#### Liftoff endurance results
+
+At `b1ad2fa6`, Liftoff delivered 18,000 decodable 1920×1080 frames on one
+localhost connection without an encoder restart. GStreamer repeated 3.13% of
+output frames. Its drops occurred before transmission. Once-per-second memory
+sampling began after capture started. The benchmark and its children peaked at
+452.9 MiB of summed resident memory during sampling, excluding the game.
+
+Four long pauses appeared in two pairs. Within each pair, the pauses were
+16 output frames apart.
+Each pause was already visible at the output of `pipewiresrc`. The table shows
+gaps between successive buffers in milliseconds.
+
+| Frame | Source | Before rate | After rate | Receiver |
+|---:|---:|---:|---:|---:|
+| 4,834 | 268.34 | 268.09 | 268.10 | 268.08 |
+| 4,850 | 191.56 | 191.73 | 165.36 | 156.89 |
+| 16,676 | 264.23 | 263.07 | 263.07 | 263.33 |
+| 16,692 | 154.12 | 154.36 | 161.99 | 152.69 |
+
+The fifth receiver gap was 50.07 ms at frame 4,818. The input wait was
+46.65 ms, below the threshold for reporting capture checkpoints.
+
+The pairs occurred roughly 80 and 278 seconds into the flight, estimated from
+the output frame numbers. The pilot recalled a crash or reset. The test did
+not timestamp game events, so the association remains unconfirmed. To check
+it, compare steady flight with deliberate resets at known times.
 
 ### Recovery during a simulator flight
 
