@@ -96,9 +96,13 @@ def _exports(report):
     return set(re.findall(r'\bFUNC +(?:GLOBAL|WEAK) +(?:DEFAULT|PROTECTED) +\d+ +(\w+)(?=@@|\s|$)', report))
 
 
-def _decoder_link(wrapper, needed, decoder=None):
-    imports = set(re.findall(r'\bFUNC +(?:GLOBAL|WEAK) +DEFAULT +UND +(\S+)', wrapper))
+def _imports(report):
     # Versioned names remain in the import list and cannot match a bare export name.
+    return set(re.findall(r'\bFUNC +(?:GLOBAL|WEAK) +DEFAULT +UND +(\S+)', report))
+
+
+def _decoder_link(wrapper, needed, decoder=None):
+    imports = _imports(wrapper)
     matches = imports & _exports(decoder) if decoder is not None else None
     return DECODER in needed, imports, matches
 
@@ -170,6 +174,38 @@ def check_runtime_exports(extract):
         print(name, 'LIBC imports matched', count)
 
 
+def _check_display_queue(extract, engine, needed):
+    """Check the 0600 compositor's display and buffer paths without loading them."""
+    def library(name, digest, dependencies):
+        path = extract(name)
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+        report, linked, _ = _elf(path)
+        assert dependencies <= set(linked), name
+        return report
+
+    fb = library('libduml_fb.so', 'e25811f5526104b3bb6d0664f66f4a18b2f622bf71d7fe19b5f5024389110657',
+                 {'libduml_hal.so'})
+    utils = library('libdfb_utils.so', '3a795710ebc20e64af4c185d23f8cff13bad698f45b0eb97368ebf07fc71ceab',
+                    {'libduml_fb.so'})
+    queue = library('libbufferque.so', '67afaa9659b39b64988a646f3140bf761bf690e1a999159335d6c130ef23c25e',
+                    {'libdfb_utils.so'})
+    compositor = library('liblw_compositor.so', '0d92b52161a3998c155335022b0d57f0c6366e2a05a28d551a62e7d188379317',
+                         {'libdisp_eng.so', 'libbufferque.so'})
+    assert 'libduml_fb.so' in needed
+    assert _imports(engine) & _exports(fb) == {'fb_disp_get_timing'}
+    assert {'duss_hal_mem_alloc', 'duss_hal_mem_map', 'duss_hal_mem_unmap', 'duss_hal_mem_free'} <= _imports(fb)
+    assert not any(s.startswith('duss_hal_display_') for s in _imports(fb))
+    assert {'fb_mem_alloc_with_info', 'fb_mem_free'} <= _imports(utils) & _exports(fb)
+    assert _imports(queue) & _exports(utils) == {'dfb_alloc_buffer_alignment', 'dfb_free_buffer'}
+    assert '_ZN8EwAddons9BufferQue14getBufferIndexEP17duss_frame_buffer' in _exports(queue)
+    imports = _imports(compositor)
+    assert '_ZN8EwAddons13BufferQueUser13releaseBufferEP17duss_frame_buffer' in imports & _exports(queue)
+    assert {'_ZN8EwAddons13DisplayEngine' + suffix for suffix in (
+        '12displayFrameEP17duss_frame_buffer', '21displayFrameWithVsyncEP17duss_frame_buffer',
+        '16registerCallbackEPFiP25duss_disp_instance_info_taP17duss_frame_bufferPvES5_',
+        '12releasePlaneEa', '18closeDisplayEngineEv')} <= imports & _exports(engine)
+
+
 def check_stock_interfaces(extract, version):
     """Compare stock examples and the task provider without running any of them."""
     osal = extract('libduml_osal.so')
@@ -220,7 +256,9 @@ def check_stock_interfaces(extract, version):
             assert 'libduml_hal.so' in needed
             imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_display_(\w+)', report))
             expected = {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal', 'release_plane', 'close'}
-            if name != 'libdisp_eng.so':
+            if name == 'libdisp_eng.so':
+                _check_display_queue(extract, report, needed)
+            else:
                 expected.add('register_vsync_callback')
             assert expected <= imports, name
             assert not {'dsync_init', 'dsync_deinit', 'pushframe_dsync'} & imports, name
@@ -319,7 +357,8 @@ def test_n3_video_inventories():
     assert len(modules) == 54 and modules == {p for p in new if p.endswith('.ko')}
     assert all(old[p][1] != new[p][1] for p in modules)
     assert sum(old[p][0] == new[p][0] for p in modules) == 52
-    for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so'):
+    for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so',
+                 'lib64/libbufferque.so', 'lib64/libdfb_utils.so'):
         assert old[path] == new[path]
     for path in ('etc/init/init.e3t.rc', 'bin/product_config.sh', 'etc/init/dji_glasses.rc'):
         assert old[path] == new[path]
@@ -327,6 +366,7 @@ def test_n3_video_inventories():
         assert old[path][1] != new[path][1]
     for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
                                 ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),
+                                ('lib64/libduml_fb.so', 46888, 46888), ('lib64/liblw_compositor.so', 93376, 93376),
                                 ('lib64/libOmxDispSink.so', 101024, 101024),
                                 ('lib64/libOmxLiveDispSink.so', 178240, 224304),
                                 ('etc/display_frame_rate_map.json', 2158, 5122)]:
@@ -410,6 +450,7 @@ def test_n3_hal_function_indexes():
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
+                                             'libduml_fb.so', 'liblw_compositor.so', 'libdfb_utils.so', 'libbufferque.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
         large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
         functions = {}
@@ -437,6 +478,7 @@ def test_n3_hal_function_indexes():
     assert len(modules) == 54 and modules == {k for k in new if k.endswith('.ko')}
     assert {k for k in modules if old[k] != new[k]} == {'hdmi_lt9611.ko', 'kheaders.ko'}
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
+                           ('libduml_fb.so', 85), ('liblw_compositor.so', 476), ('libdfb_utils.so', 77), ('libbufferque.so', 90),
                            ('vc_decoder.ko', 118), ('test_vdec', 160), ('test_disp', 1382)]:
         assert sum(old[library].values()) == count and old[library] == new[library]
     symbols, required = _loader()
@@ -470,6 +512,11 @@ def test_n3_hal_function_indexes():
                                              ('libOmxLiveDispSink.so', 614, 714, 245)]:
         assert sum(old[library].values()) == before and sum(new[library].values()) == after
         assert sum((old[library] & new[library]).values()) == matches
+
+    # Close changed size even though all of the compositor's indexed rows match.
+    for index, close_size, destructor_size in [(old, 300, 36), (new, 316, 48)]:
+        methods = {(n, s) for n, s, _ in index['libdisp_eng.so'] if s > 16}
+        assert {('closeDisplayEngine', close_size), ('~DisplayEngine', destructor_size)} <= methods
 
     # Compare actual methods, excluding import stubs. The two sinks share several names.
     lifecycle = {'returnLastHoldBuffer', 'frameReturnCallback', 'processBuffer', 'deinit'}

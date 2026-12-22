@@ -214,6 +214,10 @@ hash, counting duplicates. The indexes identify files by basename.
 | `lib64/lib_vc_decoder.so` | 1004 / 1007 | Different | 446 / 1,212 |
 | `bin/test_disp` | 293 / 293 | Different | 1,382 / 1,382 |
 | `lib64/libdisp_eng.so` | 1056 / 1059 | Different | 41 of 93 on 0600 and 95 on 0900 |
+| `lib64/liblw_compositor.so` | 1145 / 1148 | Different | 476 / 476 |
+| `lib64/libbufferque.so` | 1028 / 1031 | Same | 90 / 90 |
+| `lib64/libdfb_utils.so` | 1054 / 1057 | Same | 77 / 77 |
+| `lib64/libduml_fb.so` | 1071 / 1074 | Different | 85 / 85 |
 
 **Decoder and memory.** All 54 kernel modules differ by file hash. For 52,
 including `vc_decoder.ko`, all indexed rows match. The stock `test_vdec`
@@ -903,6 +907,57 @@ REA records for libion, HAL submission, polling and DMA channels are
 `ev_0665de60f169074a9b396e63174c5a3d08c5d897cd49c37f4fd82e8b74e99a99`,
 `ev_dd5978b3c9a182b7599a1d16ec3c275278fe9a2d9fcd359e70ad95ac942d652a`
 and `ev_7ad6a408c49712dfa9d03f150641ff7a190cda77fb7a428afd7f176a0d07babf`.
+
+### Does the stock display engine confirm frame release?
+
+**Keep the existing release checks.** The 0600 compositor gives us a
+second example of DJI software expecting the original descriptor address
+back. Its display engine can report success after a failed plane release.
+Switching to this wrapper would hide a failure the PC model checks for.
+
+The [archive checks](../tests/test_linux_n3_hal.py) verify the five
+libraries and their direct imports. The following call sites come from
+static inspection of the [0600 cache](#verified-0600-assistant-cache).
+All addresses are relative to the ELF image.
+
+| Path | Observed behavior |
+|---|---|
+| Submit in `libdisp_eng.so` | `displayFrameWithVsync` waits at `0x5c9c` **before** it locks the mutex and submits at `0x5d20`. A failed wait can log and continue. The ordinary and mirror paths pass the caller's descriptor to HAL push at `0x56b8` or `0x576c`. |
+| Return in `liblw_compositor.so` | The LCDC callback forwards its third argument to a client callback at `0xd3e0` or the buffer queue at `0xd3f0`. The C2D callback passes it to the queue at `0x12c08`. The display threads also return a rejected submission directly at `0xddfc` and `0x13bec`. A queue return alone cannot tell us a picture was displayed. |
+| Reuse in `libbufferque.so` | For queue-owned buffers, `releaseBuffer` calls `getBufferIndex` at `0x5654`. It rejects an unknown address. On a match it puts the pointer back on the list and signals the queue. Another mode bypasses this lookup. |
+| Free in `libdfb_utils.so` and `libduml_fb.so` | `dfb_free_buffer` passes the handle slot at descriptor offset `0x20` to `fb_mem_free` at `0x3128`. Unmap at `0x7438` must succeed before free at `0x749c`. Success clears the slot at `0x74fc`. Neither helper checks display completion. |
+
+The queue compares ten possible addresses at `0x4120`, starting at queue
+offset `0x98` with stride `0x378`. The corresponding index starts at
+`0x3c8`, exactly 816 bytes after the descriptor starts. This agrees with
+the [receiver's descriptor size](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L93).
+The comparison distinguishes addresses, but a late callback for an old
+submission can still match a reused address in the
+[PC simulation](#duplicate-callbacks-after-buffer-reuse).
+
+**Shutdown has a separate failure case.** In `libdisp_eng.so`,
+`releasePlane` calls the HAL at `0x51fc` and clears the acquired flag
+on success. The normal close path calls `releasePlane` at `0x50dc` when
+configured, ignores its result and can return zero at `0x5114`.
+The destructor calls the same close routine. The direct HAL display-close
+calls at `0x453c` and `0x5050` are in the open routines' cleanup paths.
+The engine's only direct framebuffer-library import is `fb_disp_get_timing`.
+There is no evidence here of a wait for the last hardware read.
+
+The [firmware comparison](../tests/test_linux_n3_hal.py) found identical
+queue and allocation-helper files. The compositor and framebuffer library
+match by indexed functions despite different file hashes. The display
+engine's close method grew from 300 to 316 bytes and its destructor from
+36 to 48 bytes. The indexes cannot tell us whether 0900 handles release
+errors differently.
+
+REA records for the engine, compositor, queue, allocation helper and
+framebuffer library are
+`ev_cb4d13b9cc87e82b312256b1f327e1e35dd027b370cd307b2d52523fc16146da`,
+`ev_efb129843881868d7aa6eb72093a01e22207f4dc393aaf1c7f7597bc3934670b`,
+`ev_e5371bb31023b388952defaebad0e5b7b196db6cf59e1db2e5b3cd43b577ca97`,
+`ev_b71ffda90a92a8a2a3a8b5d0d2b2c6c4a8a6b35ae4644f077da21e7507a9fc08`
+and `ev_01a02191c5d3c7f3553232fca063bd6ac3b405d672ce776a4ed21776b2a71ba2`.
 
 ### What happens to the last frame in DJI's 0600 software?
 
@@ -1818,8 +1873,9 @@ The [one-picture test](#one-picture-without-buffer-reuse) avoids reusing
 the original frame. The [separate copy test](#dedicated-last-frame-buffer)
 checks that the display copy survives reuse after a simulated return.
 The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
-checks descriptor identity. Its callback, the
-[display sync signals](#can-a-display-signal-confirm-the-last-hardware-read)
+and [compositor queue](#does-the-stock-display-engine-confirm-frame-release)
+check descriptor identity. Their callbacks, the
+[display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
 the [ION notification](#can-the-ion-memory-callback-confirm-frame-release)
 and the [DMA-BUF interfaces](#does-0600-expose-a-display-fence)
 all leave the final hardware read unconfirmed.
