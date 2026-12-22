@@ -17,6 +17,7 @@ else:
 HOST = ipaddress.IPv4Interface('192.168.60.1/24')
 NM = 'org.freedesktop.NetworkManager'
 CHECKPOINT_SECONDS = 90
+DHCP_RETRY_SECONDS = 210
 
 
 def ip(*args):
@@ -56,13 +57,13 @@ def wait_for(condition, message):
 
 
 @contextmanager
-def temporary(manager, device, path, settings, nic, before, original, same_device):
+def temporary(manager, device, path, settings, nic, before, profile, saved, same_device):
     """NetworkManager keeps the checkpoint if the process dies mid-test."""
     print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
     renew_at = time.clock_gettime(time.CLOCK_BOOTTIME) + CHECKPOINT_SECONDS / 3
     checkpoint = manager.CheckpointCreate([path], CHECKPOINT_SECONDS, 0, timeout=120)
     try:
-        if not same_device() or not original() or routes(nic) != (before, []):
+        if not same_device() or profile() != saved or routes(nic) != (before, []):
             raise ValueError('The adapter or routes changed before the test.')
         check_addresses(nic)
     except BaseException:
@@ -127,8 +128,21 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
         try:
             if rollback_error is None and result.get(path) != 0:
                 raise ValueError('NetworkManager reported a checkpoint rollback failure.')
-            wait_for(lambda: same_device() and original() and routes(nic) == (before, []),
-                     'Original connection or routes could not be verified.')
+            # A previously disconnected RNDIS adapter can retry DHCP for about three minutes.
+            for second in range(DHCP_RETRY_SECONDS + 1):
+                if not same_device():
+                    raise ValueError('Original connection could not be verified. The N3 was disconnected or replaced.')
+                current = profile()
+                if current == saved and routes(nic) == (before, []):
+                    break
+                if second >= 12:
+                    state = device.Get(NM + '.Device', 'State')
+                    if (second == DHCP_RETRY_SECONDS or saved is not None or current in (None, 'manual')
+                            or routes(nic) != (before, []) or state == 100 or (second == 12 and state != 70)):
+                        raise ValueError('Original connection or routes could not be verified.')
+                    if second == 12:
+                        print('Waiting for NetworkManager DHCP retries to finish. Keep the N3 connected.', flush=True)
+                time.sleep(1)
             if rollback_error is not None:
                 check_addresses(nic)
         except Exception as exc:
@@ -192,30 +206,55 @@ def temporary_address(dbus):
         'ipv6': {'method': 'disabled'},
     }
 
-    def original():
-        return profile() == saved
-
-    return temporary(manager, props, path, settings, name, defaults, original, same_device)
+    return temporary(manager, props, path, settings, name, defaults, profile, saved, same_device)
 
 
-def run_endurance(dbus):
+def ping_peer(nic, configured, count):
+    peer = n3.video.RX_HOST
+    route = ip('-4', 'route', 'get', peer, 'oif', nic)
+    if (len(route) != 1 or route[0].get('dev') != nic or route[0].get('gateway')
+            or route[0].get('prefsrc') != str(HOST.ip) or not configured()):
+        raise ValueError('No direct route to the N3 through the temporary address. Skipping ping.')
+    result = subprocess.run(['ping', '-4', '-n', '-I', nic, '-c', str(count), '-W', '1', peer], timeout=8)
+    if not configured():
+        raise ValueError('The N3 connection changed during ping.')
+    if result.returncode == 1:
+        neighbors = ip('-4', 'neigh', 'show', 'to', peer, 'dev', nic)
+        states = [state for row in neighbors for state in row.get('state', [])]
+        raise ValueError('No ICMP reply. Neighbor state: ' + (', '.join(states) or 'unknown'))
+    result.check_returncode()
+
+
+def run_endurance(dbus, *, flight=False):
     renewals = 0
     with temporary_address(dbus) as link:
         if link is None:
             raise ValueError('Existing IPv4 configuration left unchanged. Endurance test skipped.')
-        _, configured, maintain = link
+        nic, configured, maintain = link
 
         def check_session():
             nonlocal renewals
             if maintain():
+                if flight:
+                    ping_peer(nic, configured, 1)
                 renewals += 1
                 print(f'Checkpoint renewal {renewals} confirmed.', flush=True)
 
-        print('Generating five minutes of 1080p60 video on localhost only.', flush=True)
         frames = n3.ENDURANCE_FRAMES
-        arrivals = n3.recovery_stream(None, frames, endurance=True, check_session=check_session).arrivals
+        if flight:
+            ping_peer(nic, configured, 1)
+            with n3.share_monitor(frames) as portal:
+                profile = n3.recovery_stream(portal, frames, endurance=True, check_session=check_session)
+            ping_peer(nic, configured, 1)
+            n3.report_rate(portal)
+            profile.report(portal.capture_gaps)
+            print(f'N3 connectivity confirmed at all {renewals + 2} checks.', flush=True)
+        else:
+            print('Generating five minutes of 1080p60 video on localhost only.', flush=True)
+            profile = n3.recovery_stream(None, frames, endurance=True, check_session=check_session)
         if not configured() or not renewals:
             raise ValueError('Temporary N3 connection or checkpoint renewal unconfirmed.')
+    arrivals = profile.arrivals
     gap = max(b - a for a, b in zip(arrivals, arrivals[1:]))
     print(f'PASS  {frames} frames decoded locally in {arrivals[-1] - arrivals[0]:.2f} s, '
           f'longest gap {gap * 1000:.2f} ms, {renewals} checkpoint renewals.')
@@ -231,32 +270,20 @@ def run(dbus, ping=False):
         if not ping:
             return
         nic, configured, _ = link
-        peer = n3.video.RX_HOST
-        route = ip('-4', 'route', 'get', peer, 'oif', nic)
-        if (len(route) != 1 or route[0].get('dev') != nic or route[0].get('gateway')
-                or route[0].get('prefsrc') != str(HOST.ip) or not configured()):
-            raise ValueError('No direct route to the N3 through the temporary address. Skipping ping.')
-        result = subprocess.run(['ping', '-4', '-n', '-I', nic, '-c', '3', '-W', '1', peer], timeout=8)
-        if not configured():
-            raise ValueError('The N3 connection changed during ping.')
-        if result.returncode == 1:
-            neighbors = ip('-4', 'neigh', 'show', 'to', peer, 'dev', nic)
-            states = [state for row in neighbors for state in row.get('state', [])]
-            raise ValueError('No ICMP reply. Neighbor state: ' + (', '.join(states) or 'unknown'))
-        result.check_returncode()
+        ping_peer(nic, configured, 3)
         print('Received an ICMP reply. Video support is untested.', flush=True)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['--network-test'], ['--ping-test'], ['--network-endurance']):
-        sys.exit('Use linux/n3_linux.py --network-test, --ping-test or --network-endurance.')
+    if sys.argv[1:] not in (['--network-test'], ['--ping-test'], ['--network-endurance'], ['--flight-test']):
+        sys.exit('Use linux/n3_linux.py --network-test, --ping-test, --network-endurance or --flight-test.')
     try:
         import dbus
     except ImportError:
         sys.exit('Install python-dbus for the system Python to run the NetworkManager test.')
     try:
-        if sys.argv[1] == '--network-endurance':
-            run_endurance(dbus)
+        if sys.argv[1] in ('--network-endurance', '--flight-test'):
+            run_endurance(dbus, flight=sys.argv[1] == '--flight-test')
         else:
             run(dbus, ping=sys.argv[1] == '--ping-test')
     except KeyboardInterrupt:

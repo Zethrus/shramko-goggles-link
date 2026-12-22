@@ -134,6 +134,59 @@ def test_network_endurance_requires_progress_and_verified_rollback(nm, monkeypat
     assert nm.events == ['checkpoint', 'activate', 'rollback'] and not nm.active
 
 
+@pytest.mark.parametrize('fault', [None, 'first', 'during', 'last', 'cancel', 'route', 'interrupt', 'rollback'])
+def test_flight_checks_n3_and_stops_sharing_before_rollback(nm, monkeypatch, capsys, fault):
+    portal = net.n3.capture.PortalCapture(60, 'unused')
+
+    def ping(cmd, timeout):
+        assert nm.active and timeout <= 8
+        assert cmd == ['ping', '-4', '-n', '-I', 'usb0', '-c', '1', '-W', '1', '192.168.60.2']
+        stage = 'last' if 'stop' in nm.events else 'during' if 'share' in nm.events else 'first'
+        nm.events.append(stage)
+        return subprocess.CompletedProcess(cmd, int(stage == fault))
+
+    def start():
+        nm.events.append('share')
+        if fault == 'cancel':
+            raise net.n3.capture.PortalError('cancelled')
+        return 1920, 1080
+
+    def stream(source, frames, *, endurance, check_session):
+        assert source is portal and frames == 18000 and endurance
+        assert portal.cmd[-2:] == ['--rate-sample', '18000']
+        if fault == 'interrupt':
+            raise KeyboardInterrupt
+        if fault == 'route':
+            nm.route['dev'] = 'eth0'
+        for nm.seconds in range(300):
+            check_session()
+        return SimpleNamespace(arrivals=[0, 300], report=lambda gaps: nm.events.append('report'))
+
+    monkeypatch.setattr(net.subprocess, 'run', ping)
+    monkeypatch.setattr(net.n3.capture, 'PortalCapture', lambda *args, **kw: portal)
+    monkeypatch.setattr(portal, 'start', start)
+    monkeypatch.setattr(portal, 'stop', lambda: nm.events.append('stop'))
+    monkeypatch.setattr(net.n3, 'recovery_stream', stream)
+    nm.rollback = int(fault == 'rollback')
+    if fault:
+        error = {'cancel': net.n3.capture.PortalError, 'interrupt': KeyboardInterrupt,
+                 'rollback': RuntimeError}.get(fault, ValueError)
+        with pytest.raises(error):
+            net.run_endurance(nm, flight=True)
+        assert 'PASS' not in capsys.readouterr().out
+        assert nm.events[-1] == 'rollback'
+        assert nm.events.count('share') == nm.events.count('stop') == int(fault != 'first')
+        assert ('report' in nm.events) == (fault == 'rollback')
+        if fault == 'route':
+            assert 'during' not in nm.events
+    else:
+        net.run_endurance(nm, flight=True)
+        assert nm.events == (['checkpoint', 'activate', 'first', 'share'] + ['during'] * 9
+                             + ['stop', 'last', 'report', 'rollback'])
+        assert 'all 11 checks' in capsys.readouterr().out
+    assert not nm.active
+
+
 def test_checkpoint_expires_without_progress(nm):
     with pytest.raises(RuntimeError, match='Original connection and routes verified.*Missing checkpoint'):
         with net.temporary_address(nm) as (_, configured, _):
@@ -268,16 +321,18 @@ def test_existing_address_never_changes_network(monkeypatch):
         net.run(None, ping=True)
     with pytest.raises(ValueError, match='skipped'):
         net.run_endurance(None)
+    with pytest.raises(ValueError, match='skipped'):
+        net.run_endurance(None, flight=True)
 
 
 def test_network_flag_is_exclusive():
-    for mode in ('--network-test', '--network-endurance'):
+    for mode in ('--network-test', '--network-endurance', '--flight-test'):
         for flag in ('--hardware', '--check', '--benchmark', '--desktop', '--selftest', '--ping-test'):
             with pytest.raises(SystemExit):
                 net.n3.main([mode, flag])
 
 
-@pytest.mark.parametrize('mode', ['--network-test', '--ping-test', '--network-endurance'])
+@pytest.mark.parametrize('mode', ['--network-test', '--ping-test', '--network-endurance', '--flight-test'])
 def test_network_helper_only_pings_on_explicit_request(monkeypatch, mode):
     calls = []
     monkeypatch.setattr(net.subprocess, 'run', lambda cmd: calls.append(cmd) or SimpleNamespace(returncode=1))
@@ -296,6 +351,40 @@ def test_dhcp_retry_restores_same_profile(nm):
     nm.Get = get
     nm.GetSettings = lambda: {'connection': {'uuid': 'prior'}, 'ipv4': {'method': 'auto'}}
     net.run(nm)
+    assert nm.events == ['checkpoint', 'activate', 'rollback']
+
+
+@pytest.mark.parametrize('outcome', ['settled', 'timeout', 'route', 'manual', 'activated', 'replaced'])
+def test_disconnected_adapter_retries_dhcp_after_rollback(nm, monkeypatch, capsys, outcome):
+    get = nm.Get
+
+    def retry(interface, key):
+        if 'rollback' not in nm.events or (outcome == 'settled' and nm.seconds >= 180):
+            return get(interface, key)
+        return {'State': 100 if outcome == 'activated' else 70,
+                'ActiveConnection': '/auto', 'Connection': '/saved'}[key]
+
+    def sleep(seconds):
+        nm.seconds += seconds
+        if nm.seconds == 20:
+            if outcome == 'route':
+                nm.routes.append({'dev': 'eth0', 'dst': 'default'})
+            if outcome == 'replaced':
+                nm.GetDeviceByIpIface = lambda name: '/Devices/4'
+
+    nm.Get = retry
+    nm.GetSettings = lambda: {'connection': {'uuid': 'auto'},
+                              'ipv4': {'method': 'manual' if outcome == 'manual' else 'auto'}}
+    monkeypatch.setattr(net.time, 'sleep', sleep)
+    if outcome == 'settled':
+        net.run(nm)
+        assert nm.seconds == 180
+        assert 'Original connection and routes verified.' in capsys.readouterr().out
+    else:
+        with pytest.raises(RuntimeError, match='Restoration unconfirmed'):
+            net.run(nm)
+        assert nm.seconds == {'timeout': 210, 'route': 20, 'replaced': 20}.get(outcome, 12)
+        assert 'Original connection and routes verified.' not in capsys.readouterr().out
     assert nm.events == ['checkpoint', 'activate', 'rollback']
 
 

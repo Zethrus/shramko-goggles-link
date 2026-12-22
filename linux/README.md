@@ -62,7 +62,7 @@ It does not read the installed firmware version.
 |---|---|---|
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
-| USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
+| USB networking with temporary IPv4 | The N3 answered 12 of 12 pings across a [five-minute Liftoff test](#check-n3-connectivity-during-a-simulator-flight). The original state was verified separately after DHCP retries. | Video receiver availability and display recovery after a stream |
 | [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether the N3 decoder and display work on `0600` |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
@@ -172,8 +172,11 @@ connection during authorization can require a retry.
 The test creates a temporary profile for `192.168.60.1/24`, checks the connected route and
 default routes, then immediately rolls back. No profile is saved to disk. NetworkManager drops
 the temporary profile when the helper disconnects and has a 90-second checkpoint rollback timer
-if the helper is killed. If restoration is unconfirmed, check the adapter in NetworkManager
-and run `--hardware` again before retrying. The test never starts ADB or streams to the N3.
+if the helper is killed. If an initially disconnected adapter starts trying DHCP
+after rollback, leave it connected. The helper can wait up to 210 seconds for
+NetworkManager to return it to the disconnected state. It never forces a disconnect.
+If restoration is unconfirmed, check the adapter in NetworkManager and run
+`--hardware` again before retrying. The test never starts ADB or streams to the N3.
 
 ### Check whether the N3 replies
 
@@ -211,6 +214,43 @@ every 30 seconds before renewing the same 90-second checkpoint. If video stalls,
 renewals stop. Ctrl+C requests early cleanup. A pass requires successful local
 decoding, checkpoint renewal and verified rollback. If restoration is unconfirmed,
 check NetworkManager and rerun `--hardware` before another test.
+
+### Check N3 connectivity during a simulator flight
+
+After `--ping-test` and `--network-endurance` pass, leave only the powered-on N3
+connected among DJI devices and load a Liftoff flight. Use the same temporary
+IPv4 setup and the [desktop endurance benchmark](#five-minute-endurance-benchmark)
+together with this explicit command.
+
+```bash
+python linux/n3_linux.py --flight-test
+```
+
+Approve NetworkManager if prompted, choose the game monitor and fly normally
+for about five minutes. The entire selected monitor, including notifications,
+is captured in memory. Video stays on localhost. Leave the N3 connected until
+the helper confirms restoration. Ctrl+C ends the test early.
+
+The helper verifies the direct route and sends one ICMP echo to `192.168.60.2`
+bound to the N3 adapter before sharing, at each checkpoint renewal (about
+every 30 seconds) and after sharing stops. A failed check ends the test and
+triggers rollback. These checks run on the sender thread and can delay a frame.
+They sample reachability only. They cannot rule out short outages between
+samples or measure USB video throughput or headset latency.
+
+The first Omarchy run with Liftoff received and decoded all 18,000 frames
+locally. First to last arrival took 299.7 seconds. The N3 answered 12 of 12
+echo requests (0.193–0.372 ms, mean 0.255 ms) across 10 checkpoint renewals.
+The command exited with a rollback verification error. NetworkManager had removed
+the temporary address, profile, route and checkpoint but began trying DHCP
+on the previously disconnected adapter. After the retries ended, a separate
+check matched the initial state, active and saved profile IDs and default routes.
+
+The original 12-second check ended before the detailed frame report printed.
+Repeat counts and the largest frame gap are unknown for this run. The helper
+now prints timing before rollback and reserves the final pass for verified
+restoration. The longer DHCP wait has been tested with a simulated clock.
+Verification on the physical adapter is pending.
 
 ### N3 addressing observations
 
@@ -341,7 +381,7 @@ network settings and cannot confirm a picture on firmware `01.00.0600`.
 #### Simulate a flight beyond the network timeout
 
 The live `--network-test` and `--ping-test` commands still use a single 90-second
-checkpoint. The simulation and `--network-endurance` connect frame progress to renewal.
+checkpoint. The simulation, `--network-endurance` and `--flight-test` connect frame progress to renewal.
 [NetworkManager's checkpoint API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.html)
 sets the new deadline relative to the time of each adjustment. The simulation
 checks the adapter, active connection and routes every 30 seconds during video

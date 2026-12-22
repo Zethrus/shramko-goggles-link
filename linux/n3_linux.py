@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local N3 video and hardware tests. Only --ping-test sends ICMP to the N3.
+"""Local N3 video and hardware tests. Only --ping-test and --flight-test send ICMP to the N3.
 
 Part of Shramko Goggles Link (AGPL-3.0-or-later).
 """
@@ -785,6 +785,31 @@ def menu(version):
         return 0
 
 
+@contextmanager
+def share_monitor(sample_frames=None):
+    with tempfile.TemporaryDirectory() as folder:
+        portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
+        if sample_frames:
+            portal.cmd.extend(['--rate-sample', str(sample_frames)])
+        try:
+            print('Choose a monitor to share for the local test.', flush=True)
+            started = time.monotonic()
+            width, height = portal.start()
+            print('First frame at %dx%d after %.2f s including monitor selection' %
+                  (width, height, time.monotonic() - started), flush=True)
+            yield portal
+        finally:
+            portal.stop()
+
+
+def report_rate(portal):
+    if portal.rate_counts is not None:
+        print('GStreamer videorate  %d in  %d out  %d repeated  %d dropped' % portal.rate_counts)
+        _, outputs, repeats, _ = portal.rate_counts
+        if repeats * 2 >= outputs:
+            print('WARNING  At least half the output frames were repeats. Check the capture source.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -795,6 +820,8 @@ def main(argv=None):
                       help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
     mode.add_argument('--network-endurance', action='store_const', dest='network', const='--network-endurance',
                       help='test temporary N3 IPv4 for five minutes with generated video on localhost, then roll back')
+    mode.add_argument('--flight-test', action='store_const', dest='network', const='--flight-test',
+                      help='share a monitor locally for five minutes and ping the N3 via temporary IPv4, then roll back')
     mode.add_argument('--ping-test', action='store_const', dest='network', const='--ping-test',
                       help='temporarily configure missing N3 host IPv4, ping the N3 three times and roll back')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
@@ -841,32 +868,17 @@ def main(argv=None):
             print('PASS  Wayland dependencies, FFprobe and NVENC')
             return 0
         if args.desktop or profiled:
-            with tempfile.TemporaryDirectory() as folder:
-                portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
+            with share_monitor(frames if profiled else None) as portal:
                 if profiled:
-                    portal.cmd.extend(['--rate-sample', str(frames)])
-                try:
-                    print('Choose a monitor to share for the local test.', flush=True)
                     started = time.monotonic()
-                    width, height = portal.start()
-                    print('First frame at %dx%d after %.2f s including monitor selection' %
-                          (width, height, time.monotonic() - started), flush=True)
-                    if profiled:
-                        started = time.monotonic()
-                        result = recovery_stream(portal, frames, endurance=args.desktop_endurance)
-                        streamed = time.monotonic()
-                    else:
-                        data = loopback(portal, frames)
-                finally:
-                    portal.stop()
+                    result = recovery_stream(portal, frames, endurance=args.desktop_endurance)
+                    streamed = time.monotonic()
+                else:
+                    data = loopback(portal, frames)
             if profiled:
                 print('Live test including setup  %.3f s  |  Share cleanup  %.3f s' %
                       (streamed - started, time.monotonic() - streamed))
-                if portal.rate_counts is not None:
-                    print('GStreamer videorate  %d in  %d out  %d repeated  %d dropped' % portal.rate_counts)
-                    _, outputs, repeats, _ = portal.rate_counts
-                    if repeats * 2 >= outputs:
-                        print('WARNING  At least half the output frames were repeats. Check the capture source.')
+                report_rate(portal)
                 if args.desktop_endurance:
                     result.report(portal.capture_gaps)
                     print(f'PASS  Decoded {frames} 1080p frames on one localhost connection with no encoder restarts.')
