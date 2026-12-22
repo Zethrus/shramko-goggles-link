@@ -1300,6 +1300,23 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
 def test_pipewire_requested_idr(tmp_path, stream_receiver, encoder, monkeypatch, freeze):
     from test_linux_n3_pipewire import generated_monitor
 
+    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
+        pauses = watched_idr_trial(tmp_path, stream_receiver, portal, freeze)
+        if not freeze:
+            assert len(pauses) >= 9, pauses
+
+
+@pytest.mark.skipif(os.getenv('N3_TEST_SHARED_MONITOR') != '1', reason='requires explicit monitor sharing')
+@pytest.mark.parametrize('encoder', ['pipewire'])
+def test_shared_monitor_requested_idr(tmp_path, stream_receiver, encoder):
+    """Opt-in 30-second local test. Never freeze the receiver during a real share."""
+    with tempfile.TemporaryDirectory() as folder:
+        portal = n3.capture.PortalCapture(n3.FPS, Path(folder) / 'token', wait_s=65)
+        watched_idr_trial(tmp_path, stream_receiver, portal, False)
+        n3.report_rate(portal)
+
+
+def watched_idr_trial(tmp_path, stream_receiver, portal, freeze):
     frames = 30 * n3.FPS
     display = Display()
     returns = []
@@ -1332,11 +1349,10 @@ def test_pipewire_requested_idr(tmp_path, stream_receiver, encoder, monkeypatch,
             assert reason == 'receiver exited' and display.child.returncode == 0
             report.extend(line for line in log if line[:1].isdigit())
 
-    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
-        with pytest.raises((ConnectionError, TimeoutError)) if freeze else nullcontext():
-            decoded = run_idr_trial(tmp_path, stream_receiver, 'h264_nvenc', True, frames, portal=portal, watch=watch)
-        assert portal.proc.poll() is not None and portal.stdout.closed
-        assert display.state == 'running' and display.attempts == 1 and not display.lock.locked()
+    with pytest.raises((ConnectionError, TimeoutError)) if freeze else nullcontext():
+        decoded = run_idr_trial(tmp_path, stream_receiver, 'h264_nvenc', True, frames, portal=portal, watch=watch)
+    assert portal.proc.poll() is not None and portal.stdout.closed
+    assert display.state == 'running' and display.attempts == 1 and not display.lock.locked()
     assert frozen == freeze
     if freeze:
         assert reason == 'frames stalled' and display.child.returncode == -signal.SIGKILL
@@ -1348,8 +1364,9 @@ def test_pipewire_requested_idr(tmp_path, stream_receiver, encoder, monkeypatch,
     source = [end for stage, _, end in portal.capture_gaps if stage == 'source']
     pauses = [(b - a) * 1000 for a, b in zip(returns, returns[1:])
               if b - a > .050 and any(a < end <= b for end in source)]
-    assert len(pauses) >= 9, pauses
-    print(f'{decoded} frame returns, {repeats} repeats, matched source pauses (ms) {[round(p) for p in pauses]}')
+    print(f'{decoded} frame returns, {repeats} repeats, matched source pauses (ms) {[round(p) for p in pauses]}',
+          f'of {sum(b - a > .050 for a, b in zip(returns, returns[1:]))} gaps over 50 ms')
+    return pauses
 
 
 @contextmanager

@@ -1090,18 +1090,20 @@ def run_idr_trial(tmp_path, stream_receiver, encoder, respond, frames, *, portal
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
                    N3_AUTO_RECOVERY='1', N3_REFUSAL_INTERVAL=str(interval))
+        if portal:
+            # Monitor selection must finish before starting the watchdog or encoder timeout.
+            portal.cmd.extend(['--rate-sample', str(frames)])
+            stack.callback(portal.stop)
+            assert portal.start() == n3.SIZE
+            raw = bytearray(raw_size)
+            print('Capture ready at 1920x1080', flush=True)
         if watch:
             report = stack.enter_context(watch(listener, env))
         else:
             receiver = launch([stream_receiver], listener, env)
         worker = launch([exe, encoder, 'nv12'] if portal else [exe, encoder], subprocess.PIPE)
         packets = hevc.packets(worker.stdout)
-        if portal:
-            portal.cmd.extend(['--rate-sample', str(frames)])
-            stack.callback(portal.stop)
-            assert portal.start() == n3.SIZE
-            raw = bytearray(raw_size)
-        else:
+        if not portal:
             source = [*FF, *n3.synthetic_input(), '-frames:v', str(frames),
                       '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
             generator = launch(source, subprocess.DEVNULL)
@@ -1143,6 +1145,8 @@ def run_idr_trial(tmp_path, stream_receiver, encoder, respond, frames, *, portal
             assert receiver.wait(timeout=3) == 0
             report = receiver.stdout.read().splitlines()
     *timings, stats = report
+    if portal:
+        print('Capture stopped. Checking recovered pictures.', flush=True)
     clean, decoded, gated = map(int, stats.split())
     losses = list(range(warmup + 1, frames, interval))
     assert requests and clean == warmup and decoded == frames - gated - len(losses)

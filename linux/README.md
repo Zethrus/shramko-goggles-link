@@ -846,6 +846,30 @@ Both cases verified that the simulated display restarted once, the session
 lock was released and the capture helper exited. This does not establish
 how the actual DJI display behaves on firmware 01.00.0600.
 
+#### Check immediate H.264 recovery during a Liftoff flight
+
+This opt-in test opens the monitor picker. Choose the 1920×1080 game monitor
+and fly normally until capture stops, about 30 seconds. The whole monitor,
+including notifications, is captured in memory on this PC. No video is saved.
+The receiver runs on localhost. Leave the goggles disconnected.
+
+```bash
+N3_TEST_SHARED_MONITOR=1 .venv/bin/python -m pytest -q -s --tb=short tests/test_linux_n3_watchdog.py::test_shared_monitor_requested_idr
+```
+
+The watchdog and encoder start after monitor selection. The test uses the same
+reconnect and six decoder refusals as the generated run. It sends no game input,
+inserts no capture pauses and leaves the receiver running through the flight.
+
+On Omarchy with the RTX 3060, the simulated display returned 1,793 of 1,800
+pictures. The receiver refused six deliberately and withheld one dependent
+picture while waiting for a keyframe. All six recovered pictures matched the
+independent decode. Median refusal-to-display time was 27.51 ms and the slowest
+was 28.71 ms. The only gap over 50 ms between buffer returns was 53 ms and
+overlapped a PipeWire source pause. Separately, GStreamer reported 23 repeats
+and four drops during rate conversion. The watchdog confirmed one simulated
+display restart, and the capture helper exited and released the share.
+
 ### Desktop and simulator tests
 
 For a **real monitor share**, launch Liftoff or Uncrashed and run the following separately for each game.
