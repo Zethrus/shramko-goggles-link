@@ -13,15 +13,17 @@ static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
+              COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY, DRAINED_ERROR } callback_case;
 static display_desc_t copies[10];
+static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
 
 static int single_test(void)
 {
-    return callback_case == SINGLE || callback_case == SINGLE_MISSING || callback_case == SINGLE_FROZEN;
+    return callback_case >= SINGLE && callback_case < RELEASE;
 }
 
 static int release_test(void)
@@ -42,6 +44,12 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
     if (!strcmp(progress, "single-frozen")) callback_case = SINGLE_FROZEN;
+    if (!strcmp(progress, "single-copy")) callback_case = COPY;
+    if (!strcmp(progress, "single-copy-alloc")) callback_case = COPY_ALLOC;
+    if (!strcmp(progress, "single-copy-push")) callback_case = COPY_PUSH;
+    if (!strcmp(progress, "single-copy-no-source")) callback_case = COPY_NO_SOURCE;
+    if (!strcmp(progress, "single-copy-missing")) callback_case = COPY_MISSING;
+    if (!strcmp(progress, "single-copy-error")) callback_case = COPY_ERROR;
     if (single_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
@@ -79,6 +87,11 @@ static int dispatch_batch(return_batch_t batch, int failed)
     for (unsigned n = 0; n < batch.count; n++) {
         void *handle;
         memcpy(&handle, (uint8_t *)batch.frames[n] + 0x20, sizeof handle);
+        if (handle == &last.pixels) {
+            assert(last.pixels);
+            indices[n] = -1;
+            continue;
+        }
         int i = 0;
         while (i < 8 && ctx->frm_mem[i] != handle) i++;
         assert(i < 8 && *(void **)handle == ctx->frm_va[i]);
@@ -87,6 +100,11 @@ static int dispatch_batch(return_batch_t batch, int failed)
     if (failed) return -1; // Release can fail after the batch has been read.
     int accepted = 0;
     for (unsigned n = 0; n < batch.count; n++) {
+        if (indices[n] < 0) {
+            // A display-only frame never enters the decoder return queue.
+            if (batch.frames[n] == last.desc.bytes) last.held = 0;
+            continue;
+        }
         if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n])) continue;
         accepted++;
         // The release test reports the first return once the mailbox is full.
@@ -95,13 +113,20 @@ static int dispatch_batch(return_batch_t batch, int failed)
     return accepted;
 }
 
-static uint32_t nv12_sum(int i)
+static uint32_t nv12_sum(const uint8_t *row)
 {
-    const uint8_t *row = ctx->frm_va[i];
     uint32_t sum = 1;
     for (int y = 0; y < 1080 + 540; y++, row += ctx->stride)
         sum = av_adler32_update(sum, row, 1920);
     return sum;
+}
+
+static uint32_t last_frame_sum(void)
+{
+    void **handle;
+    memcpy(&handle, last.desc.bytes + 0x20, sizeof handle);
+    assert(handle == &last.pixels && *handle != ctx->frm_va[0]);
+    return nv12_sum(*handle);
 }
 
 static int return_display_frame(void *dev, int8_t plane, void *desc)
@@ -117,6 +142,13 @@ static int return_display_frame(void *dev, int8_t plane, void *desc)
 
 static int display(void *dev, int8_t plane, void *desc)
 {
+    if (desc == last.desc.bytes) {
+        assert(dev == ctx->disp_inst && plane == ctx->plane && !last.held);
+        assert(last_frame_sum() == first_sums[0]);
+        if (callback_case == COPY_PUSH) return -1;
+        last.held = 1;
+        return 0;
+    }
     int i = find_frm_idx(ctx, desc);
     assert(dev == ctx->disp_inst && i >= 0 && plane == 4);
     assert(GET_U32(desc, 0x50) == 2048 * 1080 && GET_U32(desc, 0x60) == GET_U32(desc, 0x50));
@@ -124,7 +156,7 @@ static int display(void *dev, int8_t plane, void *desc)
     if (callback_case != PINNED) {
         if (single_test()) {
             assert(i == 0 && ctx->st_decoded == 1);
-            first_sums[0] = nv12_sum(i);
+            first_sums[0] = nv12_sum(ctx->frm_va[i]);
             assert(write(STDOUT_FILENO, "0", 1) == 1);
             if (callback_case == SINGLE_FROZEN) raise(SIGSTOP);
             return 0;
@@ -157,7 +189,7 @@ static int display(void *dev, int8_t plane, void *desc)
         uint64_t displayed = now_us();
         uint32_t sum = 1;
         if (ctx->st_decoded <= 5) {
-            sum = nv12_sum(i);
+            sum = nv12_sum(ctx->frm_va[i]);
             first_sums[ctx->st_decoded - 1] = sum;
         }
         if (!watchdog) printf("%llu %u\n", (unsigned long long)displayed, sum);
@@ -227,7 +259,7 @@ static int decode(void *dev, void *req[2])
                      0, 1080, dst, strides) == 1080);
     // After the refusal, the scripted client replays the first five pictures from an IDR.
     if (recovery && !automatic && attempts >= 3)
-        assert(attempts <= 7 && nv12_sum(i) == first_sums[attempts - 3]);
+        assert(attempts <= 7 && nv12_sum(ctx->frm_va[i]) == first_sums[attempts - 3]);
     // The 0600 decoder writes plane extents, including the first extent as the UV offset.
     PUT_U32(desc, 0x50, strides[0] * picture->height);
     PUT_U32(desc, 0x60, GET_U32(desc, 0x50));
@@ -334,6 +366,50 @@ static void release_plane(void)
     assert(ctx->st_decoded == 5 && !ctx->st_reclaimed && !ctx->st_errors);
 }
 
+static void replace_last_frame(void *original)
+{
+    // The mock display verified both padded plane extents before holding this frame.
+    size_t bytes = GET_U32(original, 0x60) + GET_U32(original, 0x6c);
+    assert(bytes == 3317760 && !ctx->st_popped);
+    last.pixels = callback_case == COPY_ALLOC ? NULL : malloc(bytes);
+    if (!last.pixels) {
+        fprintf(stderr, "release unconfirmed: last frame allocation failed\n");
+        _Exit(4);
+    }
+    memcpy(last.pixels, ctx->frm_va[0], bytes);
+    memcpy(last.desc.bytes, original, FRM_DESC_SZ);
+    void *handle = &last.pixels;
+    memcpy(last.desc.bytes + 0x20, &handle, sizeof handle);
+    if (ctx->sym.disp_push(ctx->disp_inst, ctx->plane, last.desc.bytes)) {
+        fprintf(stderr, "release unconfirmed: last frame push failed\n");
+        _Exit(4);
+    }
+    assert(last.held && !ctx->st_popped && sem_trywait(&available[0]) == -1 && errno == EAGAIN);
+}
+
+static void release_last_frame(void)
+{
+    // Only after the worker hands back slot 0 can the decoder overwrite it.
+    assert(last.held && ctx->st_popped == 1);
+    memset(ctx->frm_va[0], 0xa5, 3317760);
+    assert(nv12_sum(ctx->frm_va[0]) != first_sums[0]);
+    uint32_t sum = last_frame_sum();
+    assert(sum == first_sums[0]);
+    fprintf(stderr, "independent NV12 checksum %u\n", sum);
+
+    // A stale source and a byte-identical descriptor at a different address cannot release the copy.
+    copies[0] = last.desc;
+    return_batch_t batch = {callback_case == COPY_MISSING ? 2 : 4,
+                            {ctx->frm_desc[0], copies[0].bytes, last.desc.bytes, last.desc.bytes}};
+    int result = dispatch_batch(batch, callback_case == COPY_ERROR);
+    assert(ctx->st_popped == 1);
+    if (result < 0 || last.held) {
+        fprintf(stderr, "release unconfirmed: last frame %s\n", result < 0 ? "release failed" : "still held");
+        _Exit(4);
+    }
+    assert(result == 0);
+}
+
 static void check_stream(void)
 {
     decoder = avcodec_alloc_context3(NULL);
@@ -379,10 +455,12 @@ static void check_stream(void)
         if (single_test()) {
             assert(ctx->st_submitted == 1 && ctx->st_pushed == 1 && !ctx->st_popped && !ctx->st_reclaimed);
             assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
-            assert(nv12_sum(0) == first_sums[0]);
+            assert(nv12_sum(ctx->frm_va[0]) == first_sums[0]);
             fprintf(stderr, "single NV12 checksum %u\n", first_sums[0]);
             void *original = ctx->frm_desc[0];
-            return_batch_t batch = {callback_case == SINGLE ? 2 : 0, {original, original}};
+            if (callback_case >= COPY) replace_last_frame(original);
+            int missing = callback_case == SINGLE_MISSING || callback_case == COPY_NO_SOURCE;
+            return_batch_t batch = {missing ? 0 : 2, {original, original}};
             if (!dispatch_batch(batch, 0)) {
                 assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
                 fprintf(stderr, "release unconfirmed: frame 0 still held\n");
@@ -398,7 +476,10 @@ static void check_stream(void)
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
-            if (single_test()) return;
+            if (single_test()) {
+                if (last.pixels) release_last_frame();
+                return;
+            }
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
         }
     }
@@ -419,6 +500,8 @@ static void check_stream(void)
 
 static void close_stream(void)
 {
+    assert(!last.held);
+    free(last.pixels);
     for (int i = 0; i < MAX_HELD_SLOTS; i++) assert(!ctx->held[i].in_use);
     for (int i = 0; i < 8; i++) {
         assert(!ctx->strm_busy[i]);

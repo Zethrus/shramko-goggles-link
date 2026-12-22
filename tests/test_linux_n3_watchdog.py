@@ -519,7 +519,13 @@ def five_packets(encoder):
 
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'lost confirmation')
-SINGLE_CASES = ('single', 'single-leftover', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
+# Receiver exit and decoder completions are independent when the display holds its own copy.
+SINGLE_RESULTS = {
+    'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
+    'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
+    'single-copy-no-source': (4, 0), 'single-copy-missing': (4, 1), 'single-copy-error': (4, 1),
+}
+SINGLE_CASES = (*SINGLE_RESULTS, 'single-frozen', 'single-partial')
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 
 
@@ -592,7 +598,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                         if release:
                             env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
                         if single:
-                            env['N3_WATCHDOG_PROGRESS'] = fault if fault in ('single-missing', 'single-frozen') else 'single'
+                            env['N3_WATCHDOG_PROGRESS'] = (
+                                'single' if fault in ('single-leftover', 'single-partial', 'single-eof') else fault)
                         env.pop('N3_AUTO_RECOVERY', None)
                         child = spawn(receiver, stdin=listener, env=env, stderr=log_fd)
                         control.send(('listen', listener.getsockname()))
@@ -1022,7 +1029,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault in ('late-reader', 'single', 'single-leftover')
+    confirmed = fault == 'late-reader' or SINGLE_RESULTS.get(fault) == (0, 1)
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
@@ -1063,8 +1070,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             else:
                 assert receive()[0] == 'restart'
                 if fault in SINGLE_CASES:
-                    code = {'single': 0, 'single-leftover': 0, 'single-missing': 4, 'single-eof': 5}[fault]
-                    assert receive() == ('single exit', 'receiver exited', code, int(confirmed))
+                    assert receive() == ('single exit', 'receiver exited', *SINGLE_RESULTS[fault])
                 else:
                     assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
@@ -1075,7 +1081,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             assert os.path.samestat(startup, log.stat())
             contents = log.read_bytes()
             assert b'vdec: started' in contents
-            if fault in ('single', 'single-leftover', 'single-missing'):
+            if fault in SINGLE_RESULTS and fault != 'single-eof':
                 assert b'single NV12 checksum' in contents[startup.st_size:]
             if fault != 'single-leftover':
                 log.unlink()

@@ -897,8 +897,16 @@ def reference_nv12(encoded):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('mode, packets', [('single', 1), ('single-missing', 1), ('single', 2)])
-def test_single_picture_release(stream_receiver, encoder, mode, packets):
+@pytest.mark.parametrize('mode, packets, returns, failure', [
+    ('single', 1, b'A', None), ('single-missing', 1, b'', 'frame 0 still held'), ('single', 2, b'A', None),
+    ('single-copy', 1, b'A', None), ('single-copy', 2, b'A', None),
+    ('single-copy-alloc', 1, b'', 'last frame allocation failed'),
+    ('single-copy-push', 1, b'', 'last frame push failed'),
+    ('single-copy-no-source', 1, b'', 'frame 0 still held'),
+    ('single-copy-missing', 1, b'A', 'last frame still held'),
+    ('single-copy-error', 1, b'A', 'last frame release failed'),
+])
+def test_single_picture_release(stream_receiver, encoder, mode, packets, returns, failure):
     cmd = x264_command(1) if encoder == 'x264' else n3.command(frames=1)
     encoded = subprocess.check_output(cmd, timeout=20)
     picture, = n3.video.split_aus(bytearray(encoded), flush=True)
@@ -922,15 +930,19 @@ def test_single_picture_release(stream_receiver, encoder, mode, packets):
                 assert os.read(receiver.stdout.fileno(), 1) == b'0'
                 if packets == 1:
                     client.shutdown(socket.SHUT_WR)
-                returns, log = receiver.communicate(timeout=4)
+                progress, log = receiver.communicate(timeout=4)
             finally:
                 if receiver.poll() is None:
                     receiver.kill()
     assert f'single NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
-    if mode == 'single':
-        assert receiver.returncode == 0 and returns == b'A'
+    assert progress == returns
+    assert receiver.returncode == (4 if failure else 0)
+    if failure:
+        assert f'release unconfirmed: {failure}\n'.encode() in log
+    if mode.startswith('single-copy') and returns:
+        assert f'independent NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
     else:
-        assert receiver.returncode == 4 and not returns and b'frame 0 still held' in log
+        assert b'independent NV12 checksum' not in log
 
 
 @pytest.mark.parametrize('encoder', [

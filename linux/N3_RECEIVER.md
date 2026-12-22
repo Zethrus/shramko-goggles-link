@@ -761,8 +761,10 @@ driver access to the underlying memory unresolved.
 In `libOmxLiveDispSink.so`, the path through `_returnLastHoldBuffer`
 (0x19970) with a held picture allocates an internal frame and copies the
 pixels (0x19b04). It waits for sync **before** pushing that frame
-(0x19cc8–0x19cd8). The PC descriptor copy still shares the original
-pixels. Neither the sync wait nor a successful push confirms their return.
+(0x19cc8–0x19cd8). The [descriptor copies](#duplicate-callbacks-after-buffer-reuse)
+share the original pixels. The [last-frame test](#dedicated-last-frame-buffer)
+copies both planes. Neither the sync wait nor a successful push confirms
+their return.
 
 The sink registers the callback at 0x17110 via 0x16b38. It forwards the
 HAL's third argument unchanged to `frameReturnCallback`. The comparison
@@ -1219,6 +1221,39 @@ on the headset active before display handoff, and evidence that it can
 [release the last frame](#does-display-close-wait-for-callbacks). The
 physical decoder may also buffer the first input without producing a picture.
 
+### Dedicated last-frame buffer
+
+The [PC receiver](../tests/n3_receiver_stream.h) can now replace the
+single decoded picture with a display-only copy during shutdown. It copies
+3,317,760 bytes of NV12 data (2,048 bytes per row, 1,080 Y and 540 UV rows)
+and gives the replacement its own descriptor and memory handle. This
+models the ownership change in [DJI's live sink](#what-happens-to-the-last-frame-in-djis-0600-software).
+It uses host memory and scripted callbacks. It does not model hardware
+sync timing, cache coherency or when the driver stops reading either buffer.
+
+The simulated push leaves decoder slot 0 held. Only a matching callback
+and the return worker make that slot available. The test then overwrites
+both original planes and reads the replacement through its own handle.
+The visible pixels still match the checksum from a separate FFmpeg decode.
+The replacement never enters the decoder pool or reports a second decoder
+completion to the watchdog.
+
+| x264 loopback case | Observed result |
+|---|---|
+| One keyframe or two queued together | One picture decoded. Duplicate returns of each descriptor counted once. A clean guarded session allowed a retry. |
+| Allocation failed, push failed or the original callback never arrived | No decoder completion or overwrite. The receiver exited with code 4. |
+| Only the stale original and a different descriptor sharing the replacement handle came back | The original had completed. The replacement stayed held and the receiver exited with code 4. |
+| Release failed after reading the replacement handle | The receiver exited with code 4 despite the original completion. |
+
+The [session guard](../tests/test_linux_n3_watchdog.py) refused a retry
+in all five failure cases. The receiver frees the replacement on clean
+shutdown after the return worker joins. Unconfirmed cases end the PC
+process without explicitly freeing held buffers.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'single-copy and x264'
+```
+
 ### Shutdown with outstanding frames
 
 The [shutdown tests](../tests/test_linux_n3_watchdog.py) use FFmpeg to
@@ -1603,8 +1638,10 @@ the profile IDs, active devices and default routes to the pre-test snapshot.
 Carrier stayed up with no temporary address, subnet route, profile or
 checkpoint left. No video was sent to the goggles.
 
-The [one-picture test](#one-picture-without-buffer-reuse) removes frame
-reuse from the first PC experiment. The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
+The [one-picture test](#one-picture-without-buffer-reuse) avoids reusing
+the original frame. The [separate copy test](#dedicated-last-frame-buffer)
+checks that the display copy survives reuse after a simulated return.
+The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
 checks descriptor identity, but its callback cannot prove that the kernel
 has stopped reading the last frame. The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
