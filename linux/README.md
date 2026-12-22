@@ -459,13 +459,15 @@ The first run sends 105 seconds of generated 1080p60 video over localhost.
 The second freezes the receiver after the first checkpoint renewal. Both
 inject capture pauses, an encoder exit, a disconnect and a decoder refusal.
 The next two runs [kill the sender process](N3_RECEIVER.md#sender-process-failure)
-after renewal with a responsive or suspended receiver. The last two
+after renewal with a responsive or suspended receiver. Two more
 [kill both the watchdog and sender](N3_RECEIVER.md#simultaneous-watchdog-and-sender-failure).
 The surviving parent must restore the simulated display, the capture and encoder
 processes must exit and the isolated network must return to its original state.
+The final two [kill the supervisor](N3_RECEIVER.md#recovery-after-supervisor-death)
+and require an independent process to hold the session lock through network rollback.
 
-Use `-k watchdog_session_sender_crash` for the four crash cases or
-`-k 'watchdog_session_sender_crash and both'` for the final pair.
+Use `-k watchdog_session_sender_crash` for the four sender crashes or
+`-k watchdog_session_supervisor_loss` for the two supervisor crashes.
 Omit `N3_TEST_ENDURANCE=1` for short runs that finish before renewal.
 The crash tests use Linux `/proc` and `os.pidfd_open` to track the video
 processes. They send signals only to their own test processes.

@@ -170,7 +170,7 @@ def _reap_adopted():
     return exits
 
 
-def guard_session(display, lease, run):
+def guard_session(display, lease, run, *, confirm_cleanup=None):
     """Run in a fresh, single-threaded test process, never in the pytest runner."""
     import ctypes
 
@@ -205,7 +205,9 @@ def guard_session(display, lease, run):
         if handoff.read(1) == b'S':
             with display.lock:
                 _recover(display, None)
-    # An unconfirmed exit or restart keeps the shared lock closed to new sessions.
+    # A restored display alone cannot authorize reuse of a still-active network session.
+    if confirm_cleanup is not None:
+        confirm_cleanup()
     lease.release()
     return status, exits
 
@@ -298,6 +300,9 @@ def supervise(display, host, launch, *, startup, idle, on_progress=None, monitor
 
 
 if __name__ == '__main__':
-    reason = _monitor(0, int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]),
-                      lambda count: os.write(1, b'.' * count))
-    os.write(1, reason.encode('ascii'))
+    try:
+        reason = _monitor(0, int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]),
+                          lambda count: os.write(1, b'.' * count))
+        os.write(1, reason.encode('ascii'))
+    except BrokenPipeError:
+        sys.exit(1)  # The supervisor died before it could read the result.

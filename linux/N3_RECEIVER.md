@@ -975,6 +975,18 @@ listener closes and a retry succeeds only after confirmed recovery.
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'test_guard_'
 ```
 
+The [complete session tests](README.md#test-the-watchdog-across-a-complete-session)
+also killed the supervisor after the first checkpoint renewal with a
+responsive receiver and a suspended one. Both runs used a private PipeWire
+source, NVENC and a NetworkManager instance isolated from the host network.
+The test sender refuses to reconnect once the supervisor's listener closes.
+Process descriptors confirmed that the capture helper, timeout and FFmpeg
+exited. The recovery process held the lock while the virtual adapter still
+had its temporary address. Both retries succeeded after the lab verified
+the original profiles, device state, addresses, routes and absence of
+checkpoints. A separate test withheld rollback confirmation and verified
+that another session could not acquire the lock.
+
 The recovery process must survive. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the
 N3 after physical USB loss or a visible return to the normal DJI screen.
@@ -1138,10 +1150,9 @@ a blocked worker and immediate restart on the PC. The [startup checks](#host-los
 bound display service waits. The [launcher tests](#host-loss-during-receiver-launch)
 cover host loss before, during and after process creation. The
 [independent recovery process](#recovery-after-supervisor-death) covers
-supervisor loss with generated H.264 on localhost. Next, interrupt a full
-generated PipeWire and NVENC session after NetworkManager checkpoint
-renewal. Verify sender shutdown, display recovery and network rollback
-together before allowing a retry.
+supervisor loss during a full local session after checkpoint renewal.
+Next, verify the host's own cleanup checks against the same failure cases
+before repeating the USB link check after the Assistant refresh.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB

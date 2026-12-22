@@ -518,7 +518,7 @@ def five_packets(encoder):
     return [n3.video.frame_au(unit) for unit in units]
 
 
-def guarded_run(lease, running, control, fault, receiver=None):
+def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
     """Only the simulated service state and the outer lock survive supervisor death."""
     display = Display()
     stop, restart = display.stop, display.restart
@@ -554,11 +554,12 @@ def guarded_run(lease, running, control, fault, receiver=None):
 
     def session():
         returned = 0
+        after_renewal = renewal is not None and os.getenv('N3_TEST_ENDURANCE') == '1'
 
         def progress(count, watchdog):
             nonlocal returned
             returned += count
-            if returned == 5:
+            if returned >= (5 if renewal is None else n3.FPS) and (not after_renewal or renewal.value):
                 crash(watchdog)
 
         with link() as (host, pc):
@@ -589,12 +590,18 @@ def guarded_run(lease, running, control, fault, receiver=None):
                 return
             if fault == 'clean':
                 pc.write(b'S')
-            reason = supervise(display, host, launch, startup=5, idle=5, monitor=process_monitor,
+            reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
                                on_progress=progress)
             assert reason == 'stop'
 
+    def confirm_cleanup():
+        control.send('awaiting rollback')
+        if not control.poll(20) or control.recv() != 'restored':
+            raise RuntimeError('network recovery unconfirmed')
+
     try:
-        control.send(guard_session(display, lease, session))
+        control.send(guard_session(display, lease, session,
+                                   confirm_cleanup=confirm_cleanup if renewal is not None else None))
     except RuntimeError as exc:
         control.send(str(exc))
     finally:
@@ -602,14 +609,14 @@ def guarded_run(lease, running, control, fault, receiver=None):
 
 
 @contextmanager
-def recovery_process(ctx, lease, running, fault, receiver=None):
+def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None):
     local, remote = ctx.Pipe()
-    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver))
+    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal))
     guard.start()
     remote.close()
 
-    def receive():
-        assert local.poll(5), 'no response from recovery process'
+    def receive(timeout=5):
+        assert local.poll(timeout), 'no response from recovery process'
         return local.recv()
 
     with local:
@@ -623,6 +630,20 @@ def recovery_process(ctx, lease, running, fault, receiver=None):
                 guard.join(2)
             assert guard.exitcode == 0
             guard.close()
+
+
+def test_guard_blocks_retry_after_unconfirmed_rollback():
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'startup', renewal=ctx.RawValue('i', 0)) as (owner, control, receive):
+        assert receive()[0] == 'armed'
+        control.send('crash')
+        assert receive() == ('restart', owner)
+        assert receive() == 'awaiting rollback' and running.value
+        control.send('unverified')
+        assert receive() == 'network recovery unconfirmed'
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        assert retry() == 'display busy'
 
 
 @pytest.mark.parametrize('fault', ['startup', 'creation', 'clean', 'already stopped'])
@@ -974,17 +995,45 @@ def isolated_sender(command, control, pc, client, address, renewal):
 
         yield 'n3lab0', lambda: lab_request(control, b'check') == b'active', maintain
 
+    class ReceiverGone(Exception):
+        pass
+
     def connect(timeout):
+        if pc is None and client.fileno() == -1:
+            # The dead supervisor owned the only authorized listener.
+            raise ReceiverGone
         client.settimeout(timeout)
         client.connect(address)
         return client
 
     def receiver(stream):
-        pc.sendall(b'L')
+        if pc is not None:
+            pc.sendall(b'L')
         return stream()
 
-    n3.run_offline_session(portal, frames, connect, network=network, receiver=receiver)
+    try:
+        n3.run_offline_session(portal, frames, connect, network=network, receiver=receiver)
+    except ReceiverGone:
+        assert portal.proc.poll() is not None
+        return
     raise AssertionError('The sender survived the crash test')
+
+
+def sender_helpers(sender, cleanup):
+    """Track only this sender's capture helper, timeout and FFmpeg across reparenting."""
+    def children(pid):
+        return Path(f'/proc/{pid}/task/{pid}/children').read_text().split()
+
+    direct = children(sender.pid)
+    encoder, = [child for pid in direct for child in children(pid)]
+    assert len(direct) == 2 and Path(f'/proc/{encoder}/comm').read_text().strip() == 'ffmpeg'
+    helpers = []
+    for pid in [*direct, encoder]:
+        fd = os.pidfd_open(int(pid))
+        cleanup.callback(os.close, fd)
+        helpers.append(fd)
+    assert not select.select(helpers, [], [], 0)[0]
+    return helpers
 
 
 @watchdog_session
@@ -1001,23 +1050,12 @@ def test_watchdog_session_sender_crash(stream_receiver, monkeypatch, frozen, bot
     returned = 0
     killed = None
 
-    def children(pid):
-        return Path(f'/proc/{pid}/task/{pid}/children').read_text().split()
-
     def progress(count, watchdog):
         nonlocal returned, killed
         returned += count
         if killed is not None or returned < n3.FPS or (after_renewal and not renewal.value):
             return
-        # Track only this sender's capture helper, timeout and FFmpeg across reparenting.
-        direct = children(sender.pid)
-        encoder, = [child for pid in direct for child in children(pid)]
-        assert len(direct) == 2 and Path(f'/proc/{encoder}/comm').read_text().strip() == 'ffmpeg'
-        for pid in [*direct, encoder]:
-            fd = os.pidfd_open(int(pid))
-            cleanup.callback(os.close, fd)
-            helpers.append(fd)
-        assert not select.select(helpers, [], [], 0)[0]
+        helpers.extend(sender_helpers(sender, cleanup))
         assert display.state == 'stopped' and display.child.poll() is None
         if frozen:
             display.child.send_signal(signal.SIGSTOP)
@@ -1074,3 +1112,58 @@ def test_watchdog_session_sender_crash(stream_receiver, monkeypatch, frozen, bot
     assert abs(renewal.value - 120) <= 2 if after_renewal else renewal.value == 0
     print(f'{returned} returns, frozen={frozen}, {reason}, renewed timeout {renewal.value} s, '
           f'simulated recovery {elapsed:.3f} s')
+
+
+@watchdog_session
+@pytest.mark.parametrize('encoder', ['pipewire'])
+@pytest.mark.parametrize('fault', ['responsive', 'suspended'])
+def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
+    from test_linux_n3_pipewire import generated_monitor
+
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    renewal = ctx.RawValue('i', 0)
+    after_renewal = os.getenv('N3_TEST_ENDURANCE') == '1'
+    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal, \
+            recovery_process(ctx, lease, running, fault, stream_receiver, renewal) as (owner, events, receive), \
+            ExitStack() as cleanup:
+        with network_lab() as control, socket.socket() as client:
+            control.settimeout(5)
+            client.bind(('127.0.0.1', 0))
+            events.send(client.getsockname()[1])
+            phase, address = receive()
+            assert phase == 'listen'
+            sender = ctx.Process(target=isolated_sender, args=(portal.cmd, control, None, client, address, renewal))
+            sender.start()
+            client.close()
+            try:
+                phase, supervisor, receiver, watchdog = receive(timeout=42 if after_renewal else 10)
+                assert phase == 'armed' and len({owner, supervisor, receiver, watchdog}) == 4
+                assert abs(renewal.value - 120) <= 2 if after_renewal else renewal.value == 0
+                helpers = sender_helpers(sender, cleanup)
+                assert not running.value
+                events.send('crash')
+                assert receive() == ('restart', owner)
+                assert receive() == 'awaiting rollback' and running.value
+                sender.join(6)
+                assert sender.exitcode == 0
+                for fd in helpers:
+                    assert select.select([fd], [], [], 1)[0], 'capture or encoder survived supervisor death'
+                with pytest.raises(ConnectionRefusedError):
+                    socket.create_connection(address, timeout=1).close()
+                assert lab_request(control, b'check') == b'active'
+                assert not lease.acquire(False)
+            finally:
+                if sender.is_alive():
+                    sender.kill()
+                    sender.join(3)
+                sender.close()
+        # Only a successful namespace exit confirms the original snapshot and no checkpoint.
+        events.send('restored')
+        status, exits = receive()
+        assert status == -signal.SIGKILL and watchdog in exits
+        assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
+
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        assert retry()[0] == 'restart' and retry() == (0, {})
+    print(f'Supervisor lost, receiver {fault}, renewed timeout {renewal.value} s, retry passed')
