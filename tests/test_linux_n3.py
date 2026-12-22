@@ -166,7 +166,7 @@ def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, in
 def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
     profile = n3.RecoveryProfile()
     for t in (0, .02, .1, 1, 1.02):
-        profile.record(t in (0, 1), t, t + .002, t + .005, t + .009)
+        profile.record(t in (0, 1), t, t + .002, t + .005, t + .009, .078 if t == .1 else 0)
         profile.arrivals.append(t + .010)
     profile.report()
     lines = capsys.readouterr().out.splitlines()
@@ -174,14 +174,53 @@ def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
     for label in ('PipeWire input gaps', 'Receiver gaps'):
         row = next(line for line in lines if line.startswith(label))
         assert '25.00 fps  over 50 ms 1' in row and '80.00' in row
-    for line, ms in zip(lines[-5:], (2, 3, 4, 7, 1), strict=True):
+    for line, ms in zip(lines[4:9], (2, 3, 4, 7, 1), strict=True):
         assert line.split()[-3:] == [f'{ms:.2f}'] * 3
+    assert '1 of 1 frames' in lines[-3]
+    assert lines[-1].split() == ['3', '3', '78.00'] + ['80.00'] * 5
     profile.arrivals.pop()
     with pytest.raises(ValueError, match='Incomplete'):
         profile.report()
     profile.arrivals.append(profile.arrivals[0])
     with pytest.raises(ValueError, match='Invalid desktop timing'):
         profile.report()
+
+
+def test_gap_report_distinguishes_transfer_and_receiver_pauses(capsys):
+    profile = n3.RecoveryProfile()
+    for first, start, end, tag, send, received in (
+        (True, 0, .002, .005, .006, .007),
+        (True, 1, 1.002, 1.100, 1.101, 1.102),
+        (False, 1.010, 1.099, 1.110, 1.111, 1.112),
+        (False, 1.100, 1.102, 1.120, 1.121, 1.122),
+        (False, 1.110, 1.112, 1.130, 1.131, 1.220),
+    ):
+        profile.record(first, start, end, tag, send, 0)
+        profile.arrivals.append(received)
+    profile.report_gaps()
+    assert [row.split() for row in capsys.readouterr().out.splitlines()[2:]] == [
+        ['3', '2', '0.00', '10.00', '97.00', '10.00', '10.00', '10.00'],
+        ['4', '3', '0.00', '90.00', '3.00', '10.00', '10.00', '10.00'],
+        ['5', '4', '0.00', '10.00', '10.00', '10.00', '10.00', '98.00'],
+    ]
+
+
+def test_gap_report_keeps_twenty_largest_receiver_gaps(capsys):
+    profile = n3.RecoveryProfile()
+    for i in range(2):
+        t = i * .016
+        profile.record(i == 0, t, t, t, t, 0)
+        profile.arrivals.append(t)
+    profile.report_gaps()
+    assert not capsys.readouterr().out
+    for i in range(21):
+        t = .1 + i * .1
+        profile.record(False, t, t, t, t, 0)
+        profile.arrivals.append(t)
+    profile.report_gaps()
+    lines = capsys.readouterr().out.splitlines()
+    assert '20 of 21 frames' in lines[0]
+    assert [int(line.split()[0]) for line in lines[2:]] == list(range(4, 24))
 
 
 def test_receiver_checks_framing_and_first_keyframe():

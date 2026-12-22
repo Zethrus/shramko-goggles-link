@@ -493,12 +493,33 @@ The median wait after reading encoded data fell from 16.67–16.83 ms to 0.05 ms
 Delivery averaged 60.50 fps over 29.734 s from first to last frame, including recovery.
 GStreamer counted 1,716 inputs, 150 repeats (8.3% of output) and 66 drops.
 Outside restarts, ten input gaps and four receiver gaps exceeded 50 ms.
-The summaries do not identify which frames stalled or what caused the pauses.
+That run recorded only summary statistics, so the cause of those pauses remains open.
+
+#### Reading the frame gap report
+
+`--desktop-recovery` now lists frames where any checkpoint had a gap over 50 ms.
+It skips comparisons across encoder restarts. If more than 20 frames qualify, it
+shows the 20 with the largest receiver gaps in frame order.
+
+- `Frame` counts from one for the whole test. `In run` starts over at one each time
+  FFmpeg starts.
+- `Wait ms` measures time in `select` watching the capture pipe before the first
+  bytes of that frame move. Scheduling delays can contribute to this time.
+- The remaining columns show milliseconds since the previous picture reached
+  the same checkpoint. `Start` and `Filled` mark the first and last raw transfers
+  into FFmpeg. `Tag` marks the first read of encoded data, `Send` the start of the
+  socket write and `Receive` the completed read on localhost.
+
+A long `Start` gap with little `Wait ms` can follow a slow transfer of the previous
+frame. Check whether the gap persists through `Receive` before treating it as a
+playback interruption. A long wait that also appears at the receiver points to
+delayed input. These measurements alone cannot distinguish game rendering,
+compositor scheduling and capture delays.
 
 ### Measuring the sender with generated video
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
-server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
+server and runs two generated GStreamer sources. It needs NVENC, `pipewire`,
 `pw-dump`, `pw-link`, `gst-launch-1.0` and the portal helper's GStreamer dependencies.
 It substitutes the private video node for the desktop picker and adds a one-frame
 queue before `videorate` to keep the generator moving during encoder restarts.
@@ -508,7 +529,25 @@ It rejects runs where at least half the generated output consists of repeats.
 N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_pipewire.py
 ```
 
-The comparison below uses one baseline and two FLV runs on the same RTX 3060.
+Use `-k scaled` for just the 2560×1600 scaling test or `-k pauses` for the
+1920×1080 test with four input pauses before `videorate`.
+
+On the Omarchy PC, a continuous 1080p control run showed six input gaps over
+50 ms, all at frames two and four of the three encoder runs. No receiver gap
+exceeded 50 ms. Suppressing input at 2, 9, 18 and 24 seconds produced ten input
+gaps and four receiver gaps over 50 ms. All 1,800 frames decoded in each run.
+
+| Input suppressed for | Frame | Wait ms | Receiver gap |
+|---|---:|---:|---:|
+| 80 ms | 124 | 81.97 | 83.71 ms |
+| 125 ms | 544 | 131.94 | 133.98 ms |
+| 180 ms | 1,084 | 181.93 | 182.88 ms |
+| 290 ms | 1,444 | 298.63 | 301.10 ms |
+
+This reproduced the Liftoff gap counts with a known cause in the test. A new
+flight with the frame report is needed to see whether the same pattern occurs.
+
+The scaling comparison below uses one baseline and two FLV runs on the same RTX 3060.
 All three runs decoded 1,800 frames at 1080p, recovered at frame
 301 and reconnected after frame 900.
 

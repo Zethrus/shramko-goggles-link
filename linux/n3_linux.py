@@ -169,6 +169,7 @@ class DesktopFeed:
         self.left = frames * self.size
         self.blocked = False
         self.inputs = []
+        self.source_wait = 0.0
 
     def wait(self, sock, proc):
         """Pump raw pictures until feedback, encoded bytes or an encoder timeout."""
@@ -181,10 +182,14 @@ class DesktopFeed:
                     writes.append(proc.stdin)
                 else:
                     reads.append(source)
-            timeout = deadline - time.monotonic()
+            before = time.monotonic()
+            timeout = deadline - before
             if timeout <= 0:
                 return []
             ready, writable, _ = select.select(reads, writes, [], timeout)
+            # FFmpeg output can wake select several times before the next raw frame arrives.
+            if self.offset == 0 and source in reads:
+                self.source_wait += time.monotonic() - before
             if sock in ready or proc.stdout in ready or not (ready or writable):
                 return ready
             if self.skip:
@@ -205,7 +210,8 @@ class DesktopFeed:
                 if self.offset == 0:
                     self.began = time.monotonic()
                 if self.offset + moved == self.size:
-                    self.inputs.append((self.began, time.monotonic()))
+                    self.inputs.append((self.began, time.monotonic(), self.source_wait))
+                    self.source_wait = 0.0
                 self.left -= moved
                 if not self.left:
                     proc.stdin.close()
@@ -295,8 +301,8 @@ def send_recovering(connect, frames, portal=None, profile=None):
                     # No B-frames or rate conversion. Input order matches output within this encoder run.
                     if feed is None or sent - base >= len(feed.inputs):
                         raise ValueError('Missing input timing for encoded frame')
-                    start, end = feed.inputs[sent - base]
-                    profile.record(first, start, end, pending or read_at, sending)
+                    start, end, wait = feed.inputs[sent - base]
+                    profile.record(first, start, end, pending or read_at, sending, wait)
                 pending = None
                 first = False
                 sent += 1
@@ -346,16 +352,18 @@ class RecoveryProfile:
     def __init__(self):
         self.restarts = set()
         self.inputs = []
+        self.source_waits = []
         self.handoff = []
         self.encode = []
         self.framing = []
         self.sends = []
         self.arrivals = []
 
-    def record(self, first, start, end, encoded, sending):
+    def record(self, first, start, end, encoded, sending, wait):
         if first:
             self.restarts.add(len(self.inputs))
         self.inputs.append(start)
+        self.source_waits.append(wait)
         self.handoff.append(end - start)
         self.encode.append(encoded - end)
         self.framing.append(sending - encoded)
@@ -390,6 +398,31 @@ class RecoveryProfile:
         line('First tag read to packet send', self.framing)
         line('FFmpeg input complete to send', [a + b for a, b in zip(self.encode, self.framing)])
         line('Packet send to localhost read', [b - a for a, b in zip(self.sends, self.arrivals)])
+        self.report_gaps()
+
+    def report_gaps(self):
+        """Compare consecutive frames at each checkpoint within one encoder run."""
+        rows = []
+        previous = None
+        base = 0
+        for i, start in enumerate(self.inputs):
+            end = start + self.handoff[i]
+            current = (start, end, end + self.encode[i], self.sends[i], self.arrivals[i])
+            if previous is None or i in self.restarts:
+                base = i
+            else:
+                gaps = [(a - b) * 1000 for a, b in zip(current, previous)]
+                if max(gaps) > 50:
+                    rows.append((i + 1, i + 1 - base, self.source_waits[i] * 1000, *gaps))
+            previous = current
+        if not rows:
+            return
+        # Keep the largest receiver gaps visible even when capture stalls repeatedly.
+        shown = sorted(rows, key=lambda row: row[-1], reverse=True)[:20]
+        print(f'Gaps over 50 ms at any stage ({len(shown)} of {len(rows)} frames, excluding restarts)')
+        print(' Frame  In run  Wait ms    Start   Filled      Tag     Send  Receive')
+        for row in sorted(shown):
+            print('%6d %7d %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f' % row)
 
 
 def recovery_stream(portal, frames):

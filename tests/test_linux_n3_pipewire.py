@@ -18,14 +18,14 @@ pytestmark = pytest.mark.skipif(sys.platform != 'linux' or os.getenv('N3_TEST_PI
 
 # Replace the screen picker with the private server's socket and generated video node.
 HELPER = """
-import os, socket, sys
+import os, socket, sys, time
 sys.path.insert(0, sys.argv[1])
 from linux import portal_capture as pc
 s = socket.socket(socket.AF_UNIX)
 s.connect(os.environ['PIPEWIRE_RUNTIME_DIR'] + '/pipewire-0')
 _, GLib, Gst = pc.load_gi()
-assert sys.argv[3] == '--rate-sample'
-pipeline = pc.GstPipeline(Gst, GLib, s.detach(), int(sys.argv[2]), 60, rate_sample=int(sys.argv[4]))
+assert sys.argv[4] == '--rate-sample'
+pipeline = pc.GstPipeline(Gst, GLib, s.detach(), int(sys.argv[2]), 60, rate_sample=int(sys.argv[5]))
 # Keep the private generator running while FFmpeg restarts.
 rate = pipeline.pipe.get_by_name('rate')
 upstream = rate.get_static_pad('sink').get_peer().get_parent_element()
@@ -36,6 +36,18 @@ pipeline.pipe.add(queue)
 upstream.unlink(rate)
 if not upstream.link(queue) or not queue.link(rate):
     raise RuntimeError('Could not link the private capture queue')
+if sys.argv[3] == 'pauses':
+    # Suppress input before rate conversion, away from both planned restarts.
+    started = None
+    def pause(pad, info):
+        global started
+        now = time.monotonic()
+        if started is None:
+            started = now
+        if any(t <= now - started < t + duration for t, duration in [(2, .080), (9, .125), (18, .180), (24, .290)]):
+            return Gst.PadProbeReturn.DROP
+        return Gst.PadProbeReturn.OK
+    rate.get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, pause)
 def header(w, h):
     pc.write_header(pc.HEADER % (w, h))
     return True
@@ -82,7 +94,8 @@ def link_source():
     subprocess.run(['pw-link', 'n3test:capture_1', wait_for(input_port)], check=True, timeout=3)
 
 
-def test_private_pipewire_recovery(monkeypatch):
+@pytest.mark.parametrize('mode, width, height', [('scaled', 2560, 1600), ('pauses', 1920, 1080)])
+def test_private_pipewire_recovery(monkeypatch, mode, width, height):
     with tempfile.TemporaryDirectory(dir='/tmp') as directory:
         for key in ('XDG_RUNTIME_DIR', 'PIPEWIRE_RUNTIME_DIR', 'XDG_CONFIG_HOME'):
             monkeypatch.setenv(key, directory)
@@ -92,17 +105,25 @@ def test_private_pipewire_recovery(monkeypatch):
         with service('pipewire', '-P', '{ module.portal = false }'):
             wait_for(Path(directory, 'pipewire-0').is_socket)
             with service('gst-launch-1.0', '-q', 'videotestsrc', 'is-live=true', 'pattern=smpte', '!',
-                         'video/x-raw,format=BGRx,width=2560,height=1600,framerate=60/1', '!',
+                         f'video/x-raw,format=BGRx,width={width},height={height},framerate=60/1', '!',
                          'pipewiresink', 'mode=provide', 'stream-properties=props,node.name=n3test,media.class=Video/Source'):
-                cmd = [n3.capture.system_python(), '-I', '-c', HELPER, str(n3.ROOT), str(wait_for(source_node))]
+                cmd = [n3.capture.system_python(), '-I', '-c', HELPER, str(n3.ROOT), str(wait_for(source_node)), mode]
                 portal = n3.capture.PortalCapture(60, 'unused', wait_s=12, command=cmd)
                 monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
+                profile = n3.RecoveryProfile()
+                monkeypatch.setattr(n3, 'RecoveryProfile', lambda: profile)
                 with ThreadPoolExecutor(1) as pool:
                     link = pool.submit(link_source)
                     status = n3.main(['--desktop-recovery'])
                     link.result()
-                assert status == 0 and portal.size == (2560, 1600)
+                assert status == 0 and portal.size == (width, height)
                 assert portal.rate_counts is not None
                 _, outputs, repeats, _ = portal.rate_counts
                 assert outputs == 1800 and repeats < outputs // 2
                 assert portal.proc.poll() is not None
+                if mode == 'pauses':
+                    arrivals = profile.arrivals
+                    stalls = [i for i in range(1, len(arrivals)) if i not in profile.restarts
+                              and profile.source_waits[i] > .050 and arrivals[i] - arrivals[i - 1] > .050]
+                    for second in (2, 9, 18, 24):
+                        assert any(abs(i / n3.FPS - second) < .5 for i in stalls), stalls
