@@ -3,6 +3,8 @@ import base64
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # the repo root, for shramko_goggles_link
 
 import device_profiles                                                       # noqa: E402
@@ -227,7 +229,8 @@ def test_stop_listener_runs_its_script():
     assert any(c.startswith('setsid sh %s' % path) for c in cmds)
 
 
-def test_stop_and_revert_kills_listener_and_restores_stock():
+def test_stop_and_revert_requests_cleanup_of_its_own_output(monkeypatch):
+    monkeypatch.setattr(n3_adb, 'ensure_host_ip', lambda **kw: None)
     cmds = []
     want = str(len(n3_adb.STOP_REVERT_SH.encode('utf-8')))
 
@@ -235,11 +238,48 @@ def test_stop_and_revert_kills_listener_and_restores_stock():
         cmds.append(cmd)
         return want if 'wc -c <' in cmd else 'started'
 
-    assert n3_adb.stop_and_revert(log=_log, one_shot=shot) == 0
+    messages = []
+    assert n3_adb.stop_and_revert(log=messages.append, one_shot=shot) == 0
+    assert 'remain unverified' in messages[-1]
     assert cmds[0] == 'id'                      # it checked the command channel first
     path = '%s/stop_revert.sh' % n3_adb.TMP
     assert any(path in c for c in cmds)
-    assert any(c.startswith('setsid sh %s' % path) for c in cmds)
+    launch, = (c for c in cmds if c.startswith('setsid sh %s' % path))
+    output = launch.split('>', 1)[1].split()[0]
+    assert output == path + '.out'
+    cleanup = n3_adb.STOP_REVERT_SH.replace('$D/', n3_adb.TMP + '/')
+    removed = {p for line in cleanup.splitlines() if line.startswith('rm -f ') for p in line.split()[2:]}
+    assert output in removed
+    assert n3_adb.TMP + '/stop_revert.out' not in removed
+    assert n3_adb.TMP + '/stop_revert.log' not in removed
+
+
+@pytest.mark.parametrize('reply', ['', 'not started', 'error\nstarted', 'started twice'])
+def test_stop_requires_an_unambiguous_launch_reply(monkeypatch, reply):
+    monkeypatch.setattr(n3_adb, 'ensure_host_ip', lambda **kw: None)
+    messages = []
+
+    def shot(cmd):
+        if 'wc -c <' in cmd:
+            return str(len(n3_adb.STOP_REVERT_SH.encode()))
+        return 'ok' if cmd == 'id' else reply
+
+    assert n3_adb.stop_and_revert(log=messages.append, one_shot=shot) == 1
+    assert any('Cleanup is unconfirmed' in m for m in messages)
+
+
+@pytest.mark.parametrize('stage', ['printf ', 'base64 -d ', 'setsid '])
+def test_stop_reports_interrupted_cleanup(monkeypatch, stage):
+    monkeypatch.setattr(n3_adb, 'ensure_host_ip', lambda **kw: None)
+    messages = []
+
+    def shot(cmd):
+        if cmd.startswith(stage):
+            raise ConnectionResetError
+        return str(len(n3_adb.STOP_REVERT_SH.encode())) if 'wc -c <' in cmd else 'ok'
+
+    assert n3_adb.stop_and_revert(log=messages.append, one_shot=shot) == 1
+    assert 'Cleanup is unconfirmed' in messages[-1]
 
 
 def test_stop_and_revert_reports_an_unreachable_listener(monkeypatch):

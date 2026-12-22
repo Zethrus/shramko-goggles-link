@@ -84,8 +84,8 @@ sleep 1
 if [ "$(getprop init.svc.dji_glasses)" != "running" ]; then
     echo "the DJI screen did not come back; switch the goggles off and on" >> $D/stop_revert.log
 fi
-# leave no helper files behind (larynai's test-2 report): everything the activation pushed
-rm -f $D/stop_root.sh $D/stop_root.sh.b64 $D/stop_revert.sh.b64 $D/stop_revert.out
+# run_detached appends .out to the full script name. Keep the failure report.
+rm -f $D/stop_root.sh $D/stop_root.sh.b64 $D/stop_revert.sh.b64 $D/stop_revert.sh.out
 rm -f $D/stop_revert.sh
 """ % TMP
 
@@ -211,7 +211,7 @@ def run_detached(path, log=say, one_shot=None):
     shot = one_shot or globals()['one_shot']
     out = shot('setsid sh %s >%s.out 2>&1 < /dev/null & sleep 1; echo started' % (path, path))
     log('[n3] %s: %s' % (path, out or 'no reply'))
-    return 'started' in out
+    return out.strip() == 'started'
 
 
 # fw 06 does not DHCP the host, so the goggles' RNDIS link stays at APIPA (169.254.x.x) and
@@ -366,24 +366,24 @@ def stop_listener(log=say, connector=None, one_shot=None):
 
 
 def stop_and_revert(log=say, connector=None, one_shot=None):
-    """--stop: kill the command listener and restore the stock USB composition.
-
-    Goes over the command listener (TCP), not the DUML port: after a successful
-    activation the goggles are already in the adb composition, where open_link()
-    refuses to run. An unreachable listener leaves cleanup unconfirmed.
-    """
+    """Request session cleanup. Acknowledgment only covers dispatch of the helper."""
     ensure_host_ip(log=log)
     shot = one_shot or (lambda c: globals()['one_shot'](c, connector=connector))
     try:
         who = shot('id')
+        log('[n3] command channel: %s' % (who.splitlines()[0] if who else 'no reply'))
+        if push_script('stop_revert.sh', STOP_REVERT_SH, log=log, one_shot=shot) is None:
+            log('[n3] Stop helper transfer failed. Cleanup is unconfirmed.')
+            return 1
+        acknowledged = run_detached('%s/stop_revert.sh' % TMP, log=log, one_shot=shot)
     except OSError as exc:
-        log('[n3] command listener not reachable (%s). Cleanup is unconfirmed. '
-            'Switch the goggles off and on to be sure.' % type(exc).__name__)
+        log('[n3] Stop request interrupted (%s). Cleanup is unconfirmed. '
+            'Switch the goggles off and on and check the DJI screen. Files may remain.' % type(exc).__name__)
         return 1
-    log('[n3] command channel: %s' % (who.splitlines()[0] if who else 'no reply'))
-    if push_script('stop_revert.sh', STOP_REVERT_SH, log=log, one_shot=shot) is None:
+    if not acknowledged:
+        log('[n3] No clear reply to the stop request. Cleanup is unconfirmed.')
         return 1
-    run_detached('%s/stop_revert.sh' % TMP, log=log, one_shot=shot)
+    log('[n3] Stop request acknowledged. File removal and screen recovery remain unverified.')
     return 0
 
 

@@ -1,7 +1,8 @@
-"""Read only pinned plaintext N3 system updates. No mount or target execution."""
+"""Read only pinned plaintext N3 update images. No mount or target execution."""
 import hashlib
 import io
 import json
+import mmap
 import os
 import subprocess
 import tarfile
@@ -50,7 +51,7 @@ def _write_image(output, transfer, data, size):
             raise ValueError('unsupported transfer command')
         for start, end in zip(ends[::2], ends[1::2]):
             if not 0 <= start < end <= size // BLOCK:
-                raise ValueError('block outside system image')
+                raise ValueError('block outside partition image')
             # This fresh, sparse file already reads as zero in unwritten ranges.
             if op == 'new':
                 length = (end - start) * BLOCK
@@ -59,6 +60,15 @@ def _write_image(output, transfer, data, size):
                 cursor += length
     if cursor != len(data):
         raise ValueError('transfer length mismatch')
+
+
+def _reconstruct(target, image, transfer, compressed):
+    data = subprocess.check_output(['brotli', '-dc'], input=compressed)
+    assert len(data) == image['new_bytes']
+    with target.open('x+b') as output:
+        _write_image(output, transfer, data, image['image_bytes'])
+        output.seek(0)
+        assert hashlib.file_digest(output, 'sha256').hexdigest() == image['sha256']
 
 
 def _system_image(package, target):
@@ -94,15 +104,14 @@ def _system_image(package, target):
             with ota.open('normal.img') as boot:
                 assert hashlib.file_digest(boot, 'sha256').hexdigest() == (
                     '1d3f93d7205ff5fcf926bc0b895d3eb3660876073720def7b24fb4a1e6080ac7')
+            record = json.loads((RECORDS / 'n3-firmware-0600-evidence.json').read_text(encoding='utf-8'))
+            vendor, = (i for i in record['reconstructed_images'] if i['partition'] == 'vendor')
+            _reconstruct(target.with_name('vendor.img'), vendor, ota.read('vendor.transfer.list').decode('ascii'),
+                         ota.read('vendor.new.dat.br'))
         transfer = ota.read('system.transfer.list').decode('ascii')
         compressed = ota.read('system.new.dat.br')
     del payload
-    data = subprocess.check_output(['brotli', '-dc'], input=compressed)
-    assert len(data) == image['new_bytes']
-    with target.open('x+b') as output:
-        _write_image(output, transfer, data, image['image_bytes'])
-        output.seek(0)
-        assert hashlib.file_digest(output, 'sha256').hexdigest() == image['sha256']
+    _reconstruct(target, image, transfer, compressed)
     print(version, 'archive SHA-256', digest, 'system SHA-256', image['sha256'])
     return version
 
@@ -164,6 +173,18 @@ def _check_display_boot(extract):
         'on property:dji.glasses_service=0 stop dji_glasses')
 
 
+def _check_session_paths(system, vendor):
+    """Check the stock mount entry and direct references, without inferring runtime cleanup."""
+    fstab = subprocess.check_output(['debugfs', '-R', 'cat /etc/fstab.e3t', vendor], text=True)
+    data, = (row.split() for row in fstab.splitlines() if row.split()[1:2] == ['/data'])
+    assert data[:3] == ['/dev/block/by-name/userdata', '/data', 'ext4']
+    for path in (system, vendor):
+        with path.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            assert image.find(b'/data/local/tmp') >= 0
+            for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so'):
+                assert image.find(name) == -1, (path.name, name)
+
+
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
@@ -184,6 +205,7 @@ def test_n3_archive():
             check_runtime_exports(extract)
             _check_display_headers(extract)
             _check_display_boot(extract)
+            _check_session_paths(system, system.with_name('vendor.img'))
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):

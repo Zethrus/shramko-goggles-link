@@ -510,8 +510,10 @@ N3_FIRMWARE_ARCHIVE=/path/to/V01.00.0600_zv300_dji_system.bin \
 ```
 
 The test checks archive size and SHA-256 before parsing. It verifies the embedded
-ZIP digest, reconstructs only the system image in a private temporary directory
-and checks its hash before reading the HAL, wrapper and decoder with `debugfs`. Each library
+ZIP digest and reconstructs the system image in a private temporary directory.
+For 0600 it also reconstructs the vendor image for the
+[session file checks](#what-could-survive-a-power-cycle-on-0600).
+It verifies each image hash before using `debugfs`. Each library
 must match its recorded firmware hash before ELF inspection. Nothing is mounted
 or executed from the archive. The temporary directory is removed on normal
 completion and test failure. Matching the research hashes establishes consistency
@@ -822,6 +824,38 @@ For a future controlled test, record separately whether the screen and buttons
 recover while powered, whether a full power-off and normal startup restores
 them with USB disconnected, and whether any settings or files remain changed.
 A stock boot alone cannot verify recovery after interrupted playback.
+
+### What could survive a power cycle on 0600?
+
+**Treat session files as persistent.** The [offline cache test](#verified-0600-assistant-cache)
+also reconstructs the vendor image and verifies its SHA-256 before reading
+`/etc/fstab.e3t`. It maps `/data` to the ext4 userdata partition. The
+[archived filesystem check](../docs/research/n3/n3-firmware-0600-evidence.json#L120-L126)
+reported an inode bitmap padding issue. The test reads the image without repairs.
+
+Both stock images contain `/data/local/tmp`. Neither contains a literal
+`shramko-n3`, `n3_video0_rx`, `stop_revert.sh`, `/odji` or `mod_n3_menu.so`.
+I found no stock startup reference to the receiver. This check cannot rule
+out dynamically constructed paths, separate mounts, changes in live userdata
+or behavior in the encrypted boot image.
+
+The Linux tests use a simulated display. The following file effects come
+from reviewing the existing experimental launcher and bundled receiver.
+
+| Event | Possible leftovers under `/data/local/tmp` |
+|---|---|
+| [Transfer interrupted](../orchestrator/n3_video0.py#L209-L249) | The `shramko-n3` directory, a partial `n3_video0_rx.b64` or the decoded receiver. The host has yet to request a screen change. |
+| PC crash or USB loss after launch | The receiver and `shramko-n3/v0.log`. The [receiver's recovery helper](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1191-L1242) requests the UI without removing these files. |
+| [Normal stop](../orchestrator/n3_video0.py#L313-L328) | The host requests removal of its receiver folder. A running service gives no evidence of deletion. |
+| [Final cleanup](../orchestrator/n3_adb.py#L57-L90) | An interruption can leave the stop script, encoded copy or `stop_revert.sh.out`. The script keeps `stop_revert.log` if the service check fails. Acknowledgment covers dispatch only. |
+
+The pinned receiver can also create or remove `odji/glasses_start` when a
+compatible menu supervisor is already active. The [launcher's Analog Keep
+check](../shramko_goggles_link.py#L3932-L3945) can return an empty list when
+it cannot check. A future Linux hardware test needs positive confirmation
+that the scratch directory is safe to use and no conflicting menu is active.
+Preserve any pre-existing files. Verify file cleanup independently of the
+screen and button checks before calling a session fully reversed.
 
 ### Display recovery during startup
 

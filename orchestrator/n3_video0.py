@@ -8,9 +8,9 @@ order, with the same settings:
 
   1. push a small standalone receiver `n3_video0_rx` to OUR OWN folder
      `/data/local/tmp/shramko-n3/` (not OpenN3Display's `odji`, lead decision 4
-     review 39, so a separately installed OpenN3Display is never touched)
-     (chmod 755, SHA-256 verified against the pinned constant). It writes NOTHING
-     to /vendor, /system or /cache and nothing starts it at boot: a power-cycle is stock.
+     review 39, chmod 755, SHA-256 verified against the pinned constant).
+     The host targets /data. Files can survive a power cycle. The receiver's
+     recovery helper can signal an existing OpenN3Display menu supervisor.
   2. stop the DJI screen (`setprop dji.glasses_service 0`, wait for it to stop).
   3. launch the receiver: `n3_video0_rx --port 5572 --width W --height H
      --nframes 8 --max-queued 3`. It listens on TCP 5572.
@@ -420,13 +420,16 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
         if not ffmpeg:
             log('[n3] ffmpeg was not found; set SHRAMKO_FFMPEG. Nothing was sent to the goggles.')
             return 1
-    if not push_receiver(shot, log=log):
-        return 1
-    # Lead decision 2 (review 39): check the file on the goggles against the pinned SHA-256 once more,
-    # right before anything is launched. A mismatch deletes it and launches nothing. This is a read
-    # (sha256sum): the DJI screen is still up, so no restore is owed yet.
-    if not verify_device_receiver(shot, log=log):
-        shot('rm -f %s' % DEVICE_RX)
+    try:
+        if not push_receiver(shot, log=log):
+            return 1
+        # Recheck the pinned digest before the first display change.
+        if not verify_device_receiver(shot, log=log):
+            shot('rm -f %s' % DEVICE_RX)
+            return 1
+    except OSError as exc:
+        log('[n3] Receiver preparation interrupted (%s). The screen was not stopped. '
+            'Receiver files may remain.' % type(exc).__name__)
         return 1
     # A lost reply to the first display change leaves the screen state unknown. Always try to restore.
     try:

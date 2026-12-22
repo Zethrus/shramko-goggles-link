@@ -290,6 +290,22 @@ def test_a_damaged_bundled_receiver_is_refused_before_any_push(monkeypatch, tmp_
     assert not any("setprop dji.glasses_service 0" in c for c in shot.cmds)
 
 
+@pytest.mark.parametrize("stage", ["printf ", "base64 -d ", "verify"])
+def test_receiver_transfer_interruption_leaves_screen_alone(stage):
+    rec = _Recorder(verify_sha=_real_receiver_sha())
+    messages = []
+
+    def shot(cmd):
+        reply = rec(cmd)
+        if cmd.startswith(stage) or (stage == "verify" and cmd.startswith("sha256sum") and len(rec.cmds) > 1):
+            raise ConnectionResetError
+        return reply
+
+    assert n3_video0.run(one_shot=shot, log=messages.append, ffmpeg="ffmpeg") == 1
+    assert "files may remain" in messages[-1]
+    assert "setprop" not in rec.joined() and "nohup" not in rec.joined()
+
+
 def test_a_damaged_device_receiver_is_not_launched(monkeypatch):
     # The bundled file matches the pin (real binary), so the push succeeds, but the file that ends up on
     # the goggles hashes to something else: the before-launch check (lead decision 2) stops the launch,
