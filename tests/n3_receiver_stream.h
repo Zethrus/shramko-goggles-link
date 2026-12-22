@@ -12,12 +12,17 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING,
+static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY } callback_case;
 static display_desc_t copies[10];
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
+
+static int single_test(void)
+{
+    return callback_case == SINGLE || callback_case == SINGLE_MISSING || callback_case == SINGLE_FROZEN;
+}
 
 static int release_test(void)
 {
@@ -36,6 +41,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "stale-only")) callback_case = STALE_ONLY;
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
+    if (!strcmp(progress, "single-frozen")) callback_case = SINGLE_FROZEN;
+    if (single_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
@@ -114,11 +121,11 @@ static int display(void *dev, int8_t plane, void *desc)
     assert(GET_U32(desc, 0x50) == 2048 * 1080 && GET_U32(desc, 0x60) == GET_U32(desc, 0x50));
     assert(GET_U32(desc, 0x6c) == 2048 * 540);
     if (callback_case != PINNED) {
-        if (callback_case == SINGLE || callback_case == SINGLE_MISSING) {
-            // Keep the original descriptor outstanding until the sender ends the test.
+        if (single_test()) {
             assert(i == 0 && ctx->st_decoded == 1);
             first_sums[0] = nv12_sum(i);
             assert(write(STDOUT_FILENO, "0", 1) == 1);
+            if (callback_case == SINGLE_FROZEN) raise(SIGSTOP);
             return 0;
         }
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
@@ -179,6 +186,9 @@ static int decode(void *dev, void *req[2])
         assert(i >= 0 && sem_post(&available[i]) == 0);
         return 0;
     }
+    // Close admission at the first decoder submission, before any display callback.
+    // The stop pipe wakes the packet reader without shutting down the return worker.
+    if (single_test()) assert(write(g_sig_pipe[1], "S", 1) == 1);
     static uint64_t last_pts;
     uint64_t pts;
     memcpy(&pts, (uint8_t *)req[1] + 0x1c0, sizeof pts);
@@ -344,9 +354,19 @@ static void check_stream(void)
         assert(ntohs(peer.sin_port) == atoi(getenv(recovery ? "N3_SECOND" : "N3_FIRST")));
         output_index = 0;
         serve_client(ctx, client, -1, t0);
+        if (single_test()) {
+            if (!ctx->st_submitted) {
+                fprintf(stderr, "no complete picture submitted\n");
+                _Exit(5);
+            }
+            // EOF or extra data ends the hold early. Never wait for a sender to disconnect.
+            struct pollfd peer_state = {.fd = client, .events = POLLIN};
+            assert(poll(&peer_state, 1, 250) >= 0);
+            close(g_sig_pipe[0]);
+            close(g_sig_pipe[1]);
+        }
         close(client);
-        int single = callback_case == SINGLE || callback_case == SINGLE_MISSING;
-        if (single) {
+        if (single_test()) {
             assert(ctx->st_submitted == 1 && ctx->st_pushed == 1 && !ctx->st_popped && !ctx->st_reclaimed);
             assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
             assert(nv12_sum(0) == first_sums[0]);
@@ -368,7 +388,7 @@ static void check_stream(void)
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
-            if (single) return;
+            if (single_test()) return;
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
         }
     }

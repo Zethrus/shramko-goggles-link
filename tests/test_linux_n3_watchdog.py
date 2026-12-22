@@ -519,6 +519,7 @@ def five_packets(encoder):
 
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'lost confirmation')
+SINGLE_CASES = ('single', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
 
 
 def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
@@ -526,6 +527,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
+    single = fault in SINGLE_CASES
 
     def crash(watchdog=None):
         child = display.child
@@ -563,6 +565,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
         def progress(count, watchdog):
             nonlocal returned
             returned += count
+            if single:
+                return  # The receiver must stop independently of the host and its control pipe.
             if release:
                 pc.write(b'S')
             elif returned >= (5 if renewal is None else n3.FPS) and (not after_renewal or renewal.value):
@@ -577,9 +581,16 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
                         env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
                         if release:
                             env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
+                        if single:
+                            env['N3_WATCHDOG_PROGRESS'] = fault if fault in ('single-missing', 'single-frozen') else 'single'
                         env.pop('N3_AUTO_RECOVERY', None)
                         child = spawn(receiver, stdin=listener, env=env)
                         control.send(('listen', listener.getsockname()))
+                        if fault == 'single-frozen':
+                            stopped = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
+                            assert stopped.si_status == signal.SIGSTOP
+                            control.send(('frozen', os.getpid(), child.pid))
+                            os.kill(os.getpid(), signal.SIGSTOP)
                         return child
                 return spawn(sys.executable, '-I', '-c', 'import signal; signal.pause()')
 
@@ -600,6 +611,11 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
                 pc.write(b'S')
             reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
                                on_progress=progress)
+            if single:
+                control.send(('single exit', reason, display.child.returncode, returned))
+                if reason != 'receiver exited' or returned != 1:
+                    raise RuntimeError('single picture unconfirmed')
+                return
             assert reason == 'stop'
             if release:
                 control.send(('receiver exit', display.child.returncode))
@@ -612,7 +628,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
             raise RuntimeError('network recovery unconfirmed')
 
     try:
-        control.send(guard_session(display, lease, session, require_release=release,
+        control.send(guard_session(display, lease, session, require_release=release or single,
+                                   supervisor_timeout=3 if single else None,
                                    confirm_cleanup=confirm_cleanup if renewal is not None else None))
     except RuntimeError as exc:
         control.send(str(exc))
@@ -728,13 +745,17 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', RELEASE_CASES)
+@pytest.mark.parametrize('fault', RELEASE_CASES + SINGLE_CASES)
 def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
-    video = b''.join(five_packets(encoder))
+    packets = five_packets(encoder)
+    video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
+    if fault in ('single-partial', 'single-eof'):
+        video = video[:len(video) // 2]
+    confirmed = fault in ('late-reader', 'single')
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
-    with recovery_process(ctx, lease, running, fault, stream_receiver, ctx.RawValue('i', 0)) as (_, control, receive):
+    with recovery_process(ctx, lease, running, fault, stream_receiver, ctx.RawValue('i', 0)) as (owner, control, receive):
         with lab as network, socket.socket() as client:
             client.settimeout(3)
             client.bind(('127.0.0.1', 0))
@@ -744,16 +765,39 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
             client.connect(address)
             assert n3.feedback(client) == b'N3H\x01'
             client.sendall(video)
-            assert receive()[0] == 'restart'
-            assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
+            if fault == 'single-eof':
+                client.shutdown(socket.SHUT_WR)
+            if fault == 'single-partial':
+                # No FIN or control message. The independent deadline must beat the 10 s read timeout.
+                assert receive() == ('restart', owner)
+                with pytest.raises(ConnectionRefusedError):
+                    socket.create_connection(address, timeout=1).close()
+            elif fault == 'single-frozen':
+                phase, supervisor, receiver = receive()
+                assert phase == 'frozen'
+                with ExitStack() as cleanup:
+                    fds = []
+                    for pid in (supervisor, receiver):
+                        fds.append(os.pidfd_open(pid))
+                        cleanup.callback(os.close, fds[-1])
+                    assert not select.select(fds, [], [], 0)[0]
+                    assert receive() == ('restart', owner)
+                    assert len(select.select(fds, [], [], 0)[0]) == 2
+            else:
+                assert receive()[0] == 'restart'
+                if fault in SINGLE_CASES:
+                    code = {'single': 0, 'single-missing': 4, 'single-eof': 5}[fault]
+                    assert receive() == ('single exit', 'receiver exited', code, int(confirmed))
+                else:
+                    assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
                 assert lab_request(network, b'check') == b'active'
         control.send('restored')
-        assert receive() == ((0, {}) if fault == 'late-reader' else 'receiver release unconfirmed')
+        assert receive() == ((0, {}) if confirmed else 'receiver release unconfirmed')
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault == 'late-reader':
+        if confirmed:
             assert retry()[0] == 'restart' and retry() == (0, {})
         else:
             assert retry() == 'display busy'

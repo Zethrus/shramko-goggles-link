@@ -170,7 +170,7 @@ def _reap_adopted():
     return exits
 
 
-def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=False):
+def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=False, supervisor_timeout=None):
     """Run in a fresh, single-threaded test process, never in the pytest runner."""
     import ctypes
 
@@ -201,7 +201,22 @@ def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=
             os._exit(1)
         os._exit(0)
     os.close(marker)
+    expired = False
     with os.fdopen(changed, 'rb') as handoff:
+        if supervisor_timeout is not None:
+            # A suspended supervisor cannot run its own idle timer or reap the receiver.
+            fd = os.pidfd_open(pid)
+            try:
+                if not select.select([fd], [], [], supervisor_timeout)[0]:
+                    expired = True
+                    try:
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    if not select.select([fd], [], [], 1)[0]:
+                        raise RuntimeError('supervisor exit unconfirmed')
+            finally:
+                os.close(fd)
         status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
         exits = _reap_adopted()
         # Never restart a display that was already stopped before this session.
@@ -212,7 +227,7 @@ def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=
     # A restored display alone cannot authorize reuse of a still-active network session.
     if confirm_cleanup is not None:
         confirm_cleanup()
-    if require_release and (status != 0 or markers != b'SR'):
+    if expired or (require_release and (status != 0 or markers != b'SR')):
         raise RuntimeError('receiver release unconfirmed')
     lease.release()
     return status, exits

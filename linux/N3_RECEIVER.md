@@ -971,22 +971,46 @@ The [single-picture test](../tests/test_linux_n3_video.py) sends one
 generated 1920×1080 H.264 keyframe over localhost. It waits for a submission
 to the simulated display while the socket is still open. No second picture
 or end-of-stream signal is needed to make the software decoder produce
-that first frame. The visible NV12 rows match a separate FFmpeg decode
-by Adler-32, including after the sender ends the stream.
+that first frame. The visible NV12 rows keep the same Adler-32 checksum
+through simulated release and match a separate FFmpeg decode.
 
-This case holds the original decoder descriptor until simulated plane
-release. The sender never submits a second picture. Returning the original
-address twice produces just one completion. An empty release batch leaves
-the buffer unavailable and the process exits with code 4. Both paths use
-the receiver's real packet reader and return thread on the PC.
+The [PC receiver](../tests/n3_receiver_stream.h) signals the packet reader's
+stop pipe on the first decoder submission, before display callbacks. The
+return worker stays alive. Even two keyframes in the same write produce
+one submission. With a complete picture the model holds the original
+descriptor for up to 250 ms after the reader stops. Extra input or a
+disconnect ends this wait early. No second client is accepted.
+
+The [independent recovery process](../tests/n3_display_watchdog.py) gives
+the one-picture supervisor three seconds, including startup. Only a clean
+receiver exit with one observed return, a restored simulated service and
+confirmed network rollback allows another session. These are PC test
+deadlines, not measurements of headset latency.
+
+| Test with x264 and NVENC | Result |
+|---|---|
+| Sender keeps the video and control connections open | The receiver initiates release. Returning the original address twice counts once. A retry succeeds. |
+| Release supplies no frame addresses | Buffer 0 stays held. The receiver exits with code 4 and the next session is refused. |
+| Sender disconnects halfway through the keyframe | No picture is submitted. The receiver exits with code 5 and the next session is refused. |
+| Half a keyframe arrives and the socket stays open | The independent deadline ends the session before the reader's ten-second idle timeout. The listener closes and the next session is refused. |
+| Receiver and supervisor both freeze while holding the picture | The recovery process waits for both exits before restarting the simulated display. The missing release confirmation prevents a retry. |
+
+Run with a generated source, localhost video and isolated NetworkManager on Omarchy.
 
 ```bash
-N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k single_picture_release
+N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q \
+  tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k single
 ```
 
-The physical decoder may buffer the first frame. A single picture avoids
-reuse during playback but still needs [confirmed shutdown](#does-display-close-wait-for-callbacks)
-and recovery of the DJI screen. This is a PC test only.
+**Hardware decision for 0600.** Keep the physical test disabled. The
+[bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1043-L1113)
+still admits further pictures. Its [startup and exit paths](#display-recovery-during-startup)
+cannot guarantee recovery if USB disappears while the stock screen is
+stopped. The PC recovery process cannot take over after that loss. A
+hardware candidate needs its own one-picture limit, a recovery mechanism
+on the headset active before display handoff, and evidence that it can
+[release the last frame](#does-display-close-wait-for-callbacks). The
+physical decoder may also buffer the first input without producing a picture.
 
 ### Shutdown with outstanding frames
 

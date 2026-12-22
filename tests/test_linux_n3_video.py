@@ -897,8 +897,8 @@ def reference_nv12(encoded):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('mode', ['single', 'single-missing'])
-def test_single_picture_release(stream_receiver, encoder, mode):
+@pytest.mark.parametrize('mode, packets', [('single', 1), ('single-missing', 1), ('single', 2)])
+def test_single_picture_release(stream_receiver, encoder, mode, packets):
     cmd = x264_command(1) if encoder == 'x264' else n3.command(frames=1)
     encoded = subprocess.check_output(cmd, timeout=20)
     picture, = n3.video.split_aus(bytearray(encoded), flush=True)
@@ -916,11 +916,12 @@ def test_single_picture_release(stream_receiver, encoder, mode):
             try:
                 client.connect(listener.getsockname())
                 assert n3.feedback(client) == b'N3H\x01'
-                client.sendall(n3.video.frame_au(picture))
-                # The first picture must reach the display without another packet or EOF.
+                client.sendall(n3.video.frame_au(picture) * packets)
+                # The receiver must submit once even with a second IDR already queued.
                 assert select.select([receiver.stdout], [], [], 4)[0]
                 assert os.read(receiver.stdout.fileno(), 1) == b'0'
-                client.shutdown(socket.SHUT_WR)
+                if packets == 1:
+                    client.shutdown(socket.SHUT_WR)
                 returns, log = receiver.communicate(timeout=4)
             finally:
                 if receiver.poll() is None:
