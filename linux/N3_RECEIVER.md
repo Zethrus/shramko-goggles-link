@@ -660,11 +660,56 @@ out picture nine. Both paths restored the simulated service.
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'receiver_frame_ownership or stale'
 ```
 
-This experiment assumes the display accepts a copied descriptor and returns
-its exact address. Neither behavior has been established on 0600. The copy
-still references the same pixel memory. Safe release of that memory and
-the point at which all callbacks have ceased remain open. The bundled
-receiver and firmware restrictions are unchanged.
+### Descriptor identity through the 0600 display library
+
+**Partially confirmed.** The user-space library passes the descriptor
+address to the driver and passes each address the driver returns to the
+registered callback. Whether the driver accepts a copied descriptor and
+returns the original address remains open. The copy still references the
+same pixel memory.
+
+Static checks used the [verified 0600 cache](#verified-0600-assistant-cache)
+and the [pinned HAL digest](../tests/test_linux_n3_hal.py). Addresses below
+are ELF virtual addresses before Ghidra's 0x100000 rebase.
+
+| Path | Observed in `libduml_hal.so` |
+|---|---|
+| Dispatch | The public release, push and callback registration functions at 0x64840, 0x648d0 and 0x64900 use table offsets 0xa0, 0xb8 and 0xc0. `platform_disp_hal_class_get` at 0xc8fd0 populates them with `display_release_plane`, `display_push_frame` and `display_register_frame_cycle_callback`. |
+| Submission | At 0xc3cd4 the descriptor becomes the fourth argument of `ioctl_disp_vop_push_frame`. The helper reads the memory handle at descriptor offset 0x20 and stores the descriptor pointer itself at request offset 0x90 (0xcc1cc) before calling the driver at 0xcc344. |
+| Normal completion | `ioctl_disp_vop_pop_frame` checks the returned count at 0xcc478 and copies the 56-byte result at 0xcc4e0. The dispatch loop loads each address into the callback's third argument at 0xc1d84 and calls at 0xc1d94. |
+| Plane release | `ioctl_disp_vop_release_plane` checks the count at 0xccb60 and copies the same layout at 0xccbc4. On success, the release loop loads each address at 0xc3be4 and calls at 0xc3bf4. A failure after the copy at 0xccc84 can propagate through 0xc3a68 and skip callback delivery. |
+
+Both paths accept up to six addresses starting eight bytes into the
+result. Before dispatch, both read the memory handle at offset 0x20 of
+**every** returned descriptor (0xcc53c–0xcc548 and 0xccc18–0xccc24).
+Consequently even an ignored duplicate needs a valid descriptor and
+handle during that read. Filtering stale callbacks alone cannot make
+early deallocation safe. Callback order, uniqueness and the last possible
+driver access remain unknown.
+
+**Kernel interface cross-check.** The [archive test](../tests/test_linux_n3_archive.py)
+reads the header archive embedded in the pinned 0600 `lib/modules/kheaders.ko`.
+The 64-bit layout in `include/uapi/dji/display/dji_framebuffer_base.h` puts
+`user_ctx` at byte 120 of `dji_frame_buffer_info`, after four plane records
+and the pixel format. The union in `include/uapi/video/dji_display.h` begins
+at byte 24. Their sum matches the observed pointer store at byte 144.
+The same header declares `dji_display_recycle_group` with an integer count
+and six pointers, matching the 56-byte layout in the PC model.
+
+The headers declare a place for the pointer in each direction.
+`include/video/dji_dss.h` declares the push and pop operations without
+showing how the driver fills the return array. A search of the 54
+hash-verified system modules found no defined function names containing
+`vop`, `display`, `disp_`, `push_frame`, `pop_frame` or `release_plane`.
+That search cannot rule out a built-in driver or differently named code.
+
+REA/Ghidra evidence for the public functions, table and call paths,
+respectively, was recorded as
+`ev_cf84eb73fe26526e580cff0b9795a41f8c1edac0963f27da8e1556d2209ef3bd`,
+`ev_589e26866961ecf2bb45beb8d81784873b555c33c5e3d6ba8e732ea0a490fabf`
+and `ev_41ec77eb616ec57e77d9d75e36568b8f24c7a563f0a29454bc8f4c0a2f141ad8`.
+The argument and offset checks also used AArch64 disassembly. No firmware
+code ran on the PC or the N3.
 
 ### Would updating the receiver help on 0600?
 
@@ -870,9 +915,11 @@ the harness joins the worker before destroying semaphores or decoder state.
 
 | Trigger | Observed result |
 |---|---|
-| Stop request | Buffers 3, 1 and 2 returned out of order. The duplicate callback for 3 and a callback for the waiting picture were ignored. |
+| Stop request | The six-entry batch contained 3, 1, 3, 0, 1 and 2. Only 3, 1 and 2 were newly completed. A separate callback for the waiting picture was ignored. |
 | Host control pipe closed with the video socket still open | The watchdog detected link loss. The receiver drained the same buffers and exited cleanly. |
 | Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
+| Release fails after reading all six handles | No release callbacks were delivered. The receiver retained all three outstanding buffers and exited with code 4. |
+| Reported count of seven | The model rejected the result before reading any handles and reported unconfirmed release. |
 
 Each case starts a fresh receiver process immediately after the simulated
 service reports running. The first session's late completions remain
@@ -1202,10 +1249,12 @@ the profile IDs, active devices and default routes to the pre-test snapshot.
 Carrier stayed up with no temporary address, subnet route, profile or
 checkpoint left. No video was sent to the goggles.
 
-The next offline question is whether the 0600 display interface preserves
-the submitted descriptor address through both normal completion and plane
-release. The [duplicate callback tests](#duplicate-callbacks-after-buffer-reuse)
-depend on that property. The network result provides no evidence about it.
+The [0600 display trace](#descriptor-identity-through-the-0600-display-library)
+ends at the kernel driver boundary. Next, check whether a matching 0600
+kernel image or driver source is available to verify how `user_ctx` reaches
+the return array and when the driver stops using the frame. Until then,
+keep descriptor copies confined to the PC model and retain the memory
+they reference.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB

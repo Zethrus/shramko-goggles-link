@@ -101,6 +101,24 @@ def _system_image(package, target):
     return version
 
 
+def _check_display_headers(module):
+    """Read the pinned 0600 kernel declarations without loading the module or compiling its headers."""
+    data = module.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == 'e7ce123e87928c50f3484a966609f38a0b87922bc721902868ffdf99dd8aee4b'
+    start = data.index(b'\xfd7zXZ\x00')
+    display = './include/uapi/video/dji_display.h'
+    frame = './include/uapi/dji/display/dji_framebuffer_base.h'
+    with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
+        headers = {member.name: ' '.join(archive.extractfile(member).read().decode().split())
+                   for member in archive if member.isfile() and member.name in (display, frame)}
+    assert '#define MAX_NUM_RECYCLE_FRAME_GROUP 6' in headers[display]
+    assert ('struct dji_display_recycle_group { int num_frames; void *frame_info[MAX_NUM_RECYCLE_FRAME_GROUP]; };'
+            in headers[display])
+    assert 'struct dji_display_recycle_group recycle_group;' in headers[display]
+    assert '#define DJI_FRGAME_MAX_PLANES 4' in headers[frame]
+    assert 'enum dji_pixel_fmt pixel_format; void *user_ctx; unsigned long long ion_handle;' in headers[frame]
+
+
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
@@ -119,6 +137,7 @@ def test_n3_archive():
         if version == '0600':
             check_runtime_exports(extract)
             check_stock_interfaces(extract)
+            _check_display_headers(extract('kheaders.ko', 'lib/modules'))
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):

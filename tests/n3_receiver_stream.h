@@ -12,13 +12,16 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, RELEASE, INCOMPLETE, STALE, STALE_ONLY } callback_case;
+static enum { PINNED, DELAYED, MISSING, BLOCKED, RELEASE, INCOMPLETE, STALE, STALE_ONLY,
+              RELEASE_ERROR, OVERSIZED } callback_case;
+static display_desc_t copies[10];
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
 
 static int release_test(void)
 {
-    return callback_case == RELEASE || callback_case == INCOMPLETE;
+    return callback_case == RELEASE || callback_case == INCOMPLETE ||
+           callback_case == RELEASE_ERROR || callback_case == OVERSIZED;
 }
 
 static void prepare_stream(void)
@@ -33,6 +36,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "stale-only")) callback_case = STALE_ONLY;
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
+    if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
+    if (!strcmp(progress, "oversized")) callback_case = OVERSIZED;
     if (release_test()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
@@ -42,12 +47,38 @@ static void prepare_stream(void)
     }
 }
 
-static void report_completion(int i, void *desc)
+static void notify_completion(int i)
 {
-    assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, desc));
     // The watchdog can close its progress pipe before the final callbacks arrive.
     if (write(STDOUT_FILENO, &"ABCDEFGH"[i], 1) < 0)
         assert(release_test() && errno == EPIPE);
+}
+
+// The 0600 HAL reads all handles before invoking any callbacks. Only test-owned pointers enter here.
+typedef struct { uint32_t count; void *frames[6]; } return_batch_t;
+_Static_assert(sizeof(return_batch_t) == 56 && offsetof(return_batch_t, frames) == 8, "0600 return batch");
+
+static int dispatch_batch(return_batch_t batch, int failed)
+{
+    if (batch.count > 6) return -1;
+    int indices[6];
+    for (unsigned n = 0; n < batch.count; n++) {
+        void *handle;
+        memcpy(&handle, (uint8_t *)batch.frames[n] + 0x20, sizeof handle);
+        int i = 0;
+        while (i < 8 && ctx->frm_mem[i] != handle) i++;
+        assert(i < 8 && *(void **)handle == ctx->frm_va[i]);
+        indices[n] = i;
+    }
+    if (failed) return -1; // Release can fail after the batch has been read.
+    int accepted = 0;
+    for (unsigned n = 0; n < batch.count; n++) {
+        if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n])) continue;
+        accepted++;
+        // The release test reports the first return once the mailbox is full.
+        if (!release_test() || indices[n] != 0) notify_completion(indices[n]);
+    }
+    return accepted;
 }
 
 static uint32_t nv12_sum(int i)
@@ -78,24 +109,22 @@ static int display(void *dev, int8_t plane, void *desc)
     assert(GET_U32(desc, 0x6c) == 2048 * 540);
     if (callback_case != PINNED) {
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
-        if (release_test()) {
-            if (i == 0) assert(complete_frame(ctx, dev, plane, desc));
-            return 0;
-        }
-        if (callback_case == STALE || callback_case == STALE_ONLY) {
-            static display_desc_t copies[10];
+        if (release_test() || callback_case == STALE || callback_case == STALE_ONLY) {
             desc = display_copy(ctx, desc, copies, 10);
             assert(desc && !memcmp(desc, ctx->frm_desc[i], FRM_DESC_SZ));
+            if (release_test() && i != 0) return 0;
             if (ctx->st_decoded == 9) {
-                assert(i == 0 && !complete_frame(ctx, dev, plane, copies[0].bytes));
+                assert(i == 0 && dispatch_batch((return_batch_t){1, {copies[0].bytes}}, 0) == 0);
                 assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
                 fprintf(stderr, "ignored duplicate for picture 1 during picture 9\n");
                 if (callback_case == STALE_ONLY) return 0;
             }
-        } else if (ctx->st_decoded == 1 && callback_case != BLOCKED) {
+            assert(dispatch_batch((return_batch_t){1, {desc}}, 0) == 1);
             return 0;
         }
-        report_completion(i, desc);
+        if (ctx->st_decoded == 1 && callback_case != BLOCKED) return 0;
+        assert(complete_frame(ctx, dev, plane, desc));
+        notify_completion(i);
         return 0;
     }
     if (automatic) {
@@ -123,7 +152,8 @@ static int decode(void *dev, void *req[2])
         // Only the return thread executes this branch.
         static int released;
         if (callback_case == DELAYED && i == 4 && !released) {
-            report_completion(0, ctx->frm_desc[0]);
+            assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0]));
+            notify_completion(0);
             released = 1;
         }
         if (i == 0 && (callback_case == DELAYED || callback_case == MISSING || callback_case == BLOCKED)) {
@@ -201,11 +231,13 @@ static void release_plane(void)
     pthread_mutex_unlock(&ctx->present_mtx);
     assert(parked == 4);
     enqueue_return(ctx, parked);
-    report_completion(3, ctx->frm_desc[3]);
-    report_completion(1, ctx->frm_desc[1]);
-    assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[3]));
+    return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
+                                copies[0].bytes, copies[1].bytes, copies[2].bytes}};
+    if (callback_case == INCOMPLETE) batch.count = 5;
+    if (callback_case == OVERSIZED) batch.count = 7;
+    int returned = dispatch_batch(batch, callback_case == RELEASE_ERROR);
+    assert(returned == (callback_case == RELEASE ? 3 : callback_case == INCOMPLETE ? 2 : -1));
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
-    if (callback_case == RELEASE) report_completion(2, ctx->frm_desc[2]);
 
     struct timespec limit;
     assert(clock_gettime(CLOCK_MONOTONIC, &limit) == 0);
@@ -214,9 +246,10 @@ static void release_plane(void)
     limit.tv_nsec %= 1000000000;
     for (int i = 0; i < 8; i++) {
         if (sem_clockwait(&available[i], CLOCK_MONOTONIC, &limit) != 0) {
-            assert(errno == ETIMEDOUT && callback_case == INCOMPLETE && i == 2);
-            assert(ctx->st_popped == 3 && ctx->st_pushed == 4 && !ctx->st_reclaimed);
-            fprintf(stderr, "release unconfirmed: frame 2 still held\n");
+            assert(errno == ETIMEDOUT && callback_case != RELEASE);
+            assert(i == (returned < 0 ? 1 : 2));
+            assert(ctx->st_popped == (returned < 0 ? 1 : 3) && ctx->st_pushed == 4 && !ctx->st_reclaimed);
+            fprintf(stderr, "release unconfirmed: frame %d still held\n", i);
             _Exit(4); // Discard this process without recycling or freeing the held frame.
         }
         assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);

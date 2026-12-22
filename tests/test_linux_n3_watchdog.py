@@ -716,8 +716,11 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ['stop', 'link lost', 'incomplete'])
-def test_watchdog_h264_release(stream_receiver, encoder, fault, capfd):
+@pytest.mark.parametrize('fault, completions, held', [
+    ('stop', b'DBC', None), ('link lost', b'DBC', None), ('incomplete', b'DB', 2),
+    ('release-error', b'', 1), ('oversized', b'', 1),
+])
+def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, held, capfd):
     video = b''.join(five_packets(encoder))
     display = Display()
     with ExitStack() as pipes, ThreadPoolExecutor(1) as pool:
@@ -731,7 +734,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, capfd):
                 client.bind(('127.0.0.1', 0))
                 client.settimeout(3)
                 env = dict(os.environ, N3_FIRST=str(client.getsockname()[1]),
-                           N3_WATCHDOG_PROGRESS='incomplete' if event == 'incomplete' else 'release')
+                           N3_WATCHDOG_PROGRESS='release' if event in ('stop', 'link lost') else event)
                 env.pop('N3_AUTO_RECOVERY', None)
 
                 def launch(spawn):
@@ -756,10 +759,13 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, capfd):
                     pc.close()  # Lose the host without a TCP FIN.
                 assert task.result(timeout=4) == ('stop' if event == 'stop' else 'link lost')
                 assert not progress.acquire(blocking=False)
-                assert display.child.returncode == (4 if event == 'incomplete' else 0)
+                assert display.child.returncode == (4 if attempt == 1 and held is not None else 0)
                 assert display.attempts == attempt and display.state == 'running'
-        assert late.read() == (b'DB' if fault == 'incomplete' else b'DBC')
-    assert capfd.readouterr().err.count('release unconfirmed: frame 2 still held') == int(fault == 'incomplete')
+        assert late.read() == completions
+    log = capfd.readouterr().err
+    assert log.count('release unconfirmed') == int(held is not None)
+    if held is not None:
+        assert f'release unconfirmed: frame {held} still held' in log
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
