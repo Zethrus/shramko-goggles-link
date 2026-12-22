@@ -134,7 +134,7 @@ def test_desktop_reports_input_size_and_stops_before_decode(monkeypatch, capsys)
 
 
 @pytest.mark.parametrize('interrupted', [False, True])
-def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, interrupted):
+def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, interrupted, capsys):
     portal = n3.capture.PortalCapture(60, 'unused')
     events = []
     monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
@@ -144,9 +144,11 @@ def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, in
 
     def send(source, frames):
         assert source is portal and frames == 1800
+        assert source.cmd[-2:] == ['--rate-sample', '1800']
         if interrupted:
             raise KeyboardInterrupt
-        return frames, [(b'first', 13), (b'second', frames - 13)]
+        source.rate_counts = (900, 1800, 900, 0)
+        return frames, [(b'first', 13), (b'second', frames - 13)], None
 
     monkeypatch.setattr(n3, 'recovery_stream', send)
     if interrupted:
@@ -155,7 +157,29 @@ def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, in
         assert events == ['start', 'stop']
     else:
         assert n3.main(['--desktop-recovery']) == 0
+        assert 'At least half the output frames were repeats' in capsys.readouterr().out
         assert events == ['start', 'stop', (b'first', 13), (b'second', 1787)]
+
+
+def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
+    profile = n3.RecoveryProfile()
+    for t in (0, .02, .1, 1, 1.02):
+        profile.record(t in (0, 1), t, t + .002, t + .005, t + .009)
+        profile.arrivals.append(t + .010)
+    profile.report()
+    lines = capsys.readouterr().out.splitlines()
+    assert '1.020 s  3.92 fps' in lines[0]  # Four intervals include the 900 ms recovery.
+    for label in ('PipeWire input gaps', 'Receiver gaps'):
+        row = next(line for line in lines if line.startswith(label))
+        assert '25.00 fps  over 50 ms 1' in row and '80.00' in row
+    for line, ms in zip(lines[-4:], (2, 3, 4, 1), strict=True):
+        assert line.split()[-3:] == [f'{ms:.2f}'] * 3
+    profile.arrivals.pop()
+    with pytest.raises(ValueError, match='Incomplete'):
+        profile.report()
+    profile.arrivals.append(profile.arrivals[0])
+    with pytest.raises(ValueError, match='Invalid desktop timing'):
+        profile.report()
 
 
 def test_receiver_checks_framing_and_first_keyframe():

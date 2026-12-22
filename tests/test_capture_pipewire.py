@@ -480,6 +480,24 @@ def _portal(script, **kw):
 
 
 @POSIX_ONLY
+def test_helper_rate_sample_keeps_diagnostics_separate():
+    cap = _portal("""
+        import sys
+        print('portal_capture: share stopped', file=sys.stderr)
+        print('SGL-RATE 2001 1800 12 212', file=sys.stderr)
+        print('SGL-RATE 1 2 3 broken', file=sys.stderr)
+        print('SGL-PIPEWIRE 64x32')
+    """)
+    try:
+        assert cap.start() == (64, 32)
+        assert cap.wait(3) == 0
+        assert cap.rate_counts == (2001, 1800, 12, 212)
+        assert cap.reason() == 'share stopped'
+    finally:
+        cap.stop()
+
+
+@POSIX_ONLY
 def test_sender_reads_the_size_and_hands_the_pictures_to_ffmpeg():
     cap = _portal("""
         import os, time

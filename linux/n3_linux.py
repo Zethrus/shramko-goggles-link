@@ -165,6 +165,7 @@ class DesktopFeed:
         self.skip = (-self.offset) % self.size
         self.left = frames * self.size
         self.blocked = False
+        self.inputs = []
 
     def wait(self, sock, proc):
         """Pump raw pictures until feedback, encoded bytes or an encoder timeout."""
@@ -188,7 +189,7 @@ class DesktopFeed:
                 self.skip -= moved
             else:
                 try:
-                    moved = os.splice(source.fileno(), proc.stdin.fileno(), self.left,
+                    moved = os.splice(source.fileno(), proc.stdin.fileno(), self.size - self.offset,
                                       flags=os.SPLICE_F_NONBLOCK)
                 except BlockingIOError:
                     # Only one of the two pipes was ready. Wait for the other end.
@@ -198,6 +199,10 @@ class DesktopFeed:
                     proc.stdin.close()
                     continue
                 self.blocked = False
+                if self.offset == 0:
+                    self.began = time.monotonic()
+                if self.offset + moved == self.size:
+                    self.inputs.append((self.began, time.monotonic()))
                 self.left -= moved
                 if not self.left:
                     proc.stdin.close()
@@ -243,7 +248,7 @@ def feedback(sock):
     return message
 
 
-def send_recovering(connect, frames, portal=None):
+def send_recovering(connect, frames, portal=None, profile=None):
     """Send a bounded stream. Only the local test supplies a connection."""
     feed = DesktopFeed(portal) if portal else None
     sock = None
@@ -253,6 +258,8 @@ def send_recovering(connect, frames, portal=None):
         nonlocal sent
         buf = bytearray()
         first = True
+        pending = None
+        base = sent
         if feed:
             feed.start(frames - sent)
         while sent < frames:
@@ -265,6 +272,7 @@ def send_recovering(connect, frames, portal=None):
                     raise ValueError('Invalid N3 keyframe request')
                 return f'keyframe request {message[3]}'
             chunk = os.read(proc.stdout.fileno(), 65536)
+            read_at = time.monotonic()
             if not chunk:
                 # Only flush a final partial buffer on a clean encoder exit.
                 try:
@@ -277,13 +285,25 @@ def send_recovering(connect, frames, portal=None):
             for au in video.split_aus(buf, flush=not chunk):
                 if first and not video.analyze_au(au)[1]:
                     raise ValueError('Encoder did not start with an IDR')
+                packet = video.frame_au(au)
+                sending = time.monotonic()
+                sock.sendall(packet)
+                if profile is not None:
+                    # No B-frames or rate conversion. Input order matches output within this encoder run.
+                    if feed is None or sent - base >= len(feed.inputs):
+                        raise ValueError('Missing input timing for encoded frame')
+                    start, end = feed.inputs[sent - base]
+                    profile.record(first, start, end, pending or read_at, sending)
+                pending = None
                 first = False
-                sock.sendall(video.frame_au(au))
                 sent += 1
                 if sent == frames:
                     return
             if not chunk:
                 return 'encoder ended early'
+            # split_aus holds the last AU until the next delimiter or EOF.
+            if pending is None and buf.startswith(video.AUD):
+                pending = read_at
 
     try:
         for attempt in range(4):
@@ -315,12 +335,64 @@ def send_recovering(connect, frames, portal=None):
             sock.close()
 
 
+class RecoveryProfile:
+    """Host observations on a single monotonic clock. No frame data is retained here."""
+
+    def __init__(self):
+        self.restarts = set()
+        self.inputs = []
+        self.handoff = []
+        self.encode = []
+        self.framing = []
+        self.sends = []
+        self.arrivals = []
+
+    def record(self, first, start, end, encoded, sending):
+        if first:
+            self.restarts.add(len(self.inputs))
+        self.inputs.append(start)
+        self.handoff.append(end - start)
+        self.encode.append(encoded - end)
+        self.framing.append(sending - encoded)
+        self.sends.append(sending)
+
+    def report(self):
+        if len(self.arrivals) != len(self.inputs) or len(self.arrivals) < 2:
+            raise ValueError('Incomplete desktop timing samples')
+        elapsed = self.arrivals[-1] - self.arrivals[0]
+        if elapsed <= 0:
+            raise ValueError('Invalid desktop timing interval')
+        print('First to last received frame, including recovery  %.3f s  %.2f fps' %
+              (elapsed, (len(self.arrivals) - 1) / elapsed))
+        print('Between encoder restarts (ms)          median      p95      max')
+
+        def line(label, values, rate=False):
+            if not values:
+                return
+            ms = [v * 1000 for v in values]
+            extra = ''
+            if rate and sum(ms) > 0:
+                extra = '  %.2f fps  over 50 ms %d' % (1000 / statistics.mean(ms), sum(v > 50 for v in ms))
+            print('%-36s %7.2f %8.2f %8.2f%s' %
+                  (label, statistics.median(ms), statistics.quantiles(ms, n=100, method='inclusive')[94]
+                   if len(ms) > 1 else ms[0], max(ms), extra))
+
+        for label, times in [('PipeWire input gaps', self.inputs), ('Receiver gaps', self.arrivals)]:
+            gaps = [times[i] - times[i - 1] for i in range(1, len(times)) if i not in self.restarts]
+            line(label, gaps, rate=True)
+        line('Raw frame transfer to FFmpeg', self.handoff)
+        line('FFmpeg input complete to H.264', self.encode)
+        line('H.264 delimiter to packet send', self.framing)
+        line('Packet send to localhost read', [b - a for a, b in zip(self.sends, self.arrivals)])
+
+
 def recovery_stream(portal, frames):
     """Request an early IDR, disconnect after it and check both TCP streams independently."""
     request_at = FPS * 5 if portal else 12
     next_idr = ((request_at - 1) // video.DEFAULT_GOP + 1) * video.DEFAULT_GOP + 1
     disconnect_at = frames // 2 if portal else request_at + 1
     disconnected = None
+    profile = RecoveryProfile() if portal else None
 
     def receiver(sock, interrupt):
         nonlocal disconnected
@@ -331,6 +403,8 @@ def recovery_stream(portal, frames):
             sock.sendall(b'N3H\x01')
             requested = None
             while (au := read_frame(stream)) is not None:
+                if profile is not None:
+                    profile.arrivals.append(time.monotonic())
                 key = video.analyze_au(au)[1]
                 if not count and not key:
                     raise ValueError('Missing keyframe on connection')
@@ -375,11 +449,12 @@ def recovery_stream(portal, frames):
                 sender.close()
                 raise
 
-        sent = send_recovering(connect, frames, portal)
-    return sent, [session.result() for session in sessions]
+        sent = send_recovering(connect, frames, portal, profile)
+    return sent, [session.result() for session in sessions], profile
 
 
-def check_recovery(sent, sessions):
+def check_recovery(sent, sessions, profile=None):
+    started = time.monotonic()
     received = 0
     for data, count in sessions:
         if not count:
@@ -390,6 +465,9 @@ def check_recovery(sent, sessions):
         raise ValueError('Expected exactly one reconnect')
     if sent != received:
         raise ValueError(f'Decoded {received} of {sent} sent frames across reconnect')
+    if profile is not None:
+        print('Offline FFprobe decode and verification  %.3f s' % (time.monotonic() - started))
+        profile.report()
     print(f'PASS  Early IDR and reconnect. Decoded {received} of {sent} sent frames on localhost.')
 
 
@@ -644,6 +722,8 @@ def main(argv=None):
         if args.desktop or args.desktop_recovery:
             with tempfile.TemporaryDirectory() as folder:
                 portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
+                if args.desktop_recovery:
+                    portal.cmd.extend(['--rate-sample', str(frames)])
                 try:
                     print('Choose a monitor to share for the local test.', flush=True)
                     started = time.monotonic()
@@ -653,11 +733,19 @@ def main(argv=None):
                     if args.desktop_recovery:
                         started = time.monotonic()
                         result = recovery_stream(portal, frames)
+                        streamed = time.monotonic()
                     else:
                         data = loopback(portal, frames)
                 finally:
                     portal.stop()
             if args.desktop_recovery:
+                print('Live test including setup and recovery  %.3f s  |  Share cleanup  %.3f s' %
+                      (streamed - started, time.monotonic() - streamed))
+                if portal.rate_counts is not None:
+                    print('GStreamer videorate  %d in  %d out  %d repeated  %d dropped' % portal.rate_counts)
+                    _, outputs, repeats, _ = portal.rate_counts
+                    if repeats * 2 >= outputs:
+                        print('WARNING  At least half the output frames were repeats. Check the capture source.')
                 check_recovery(*result)
                 print('Desktop test finished in %.2f s after sharing, including recovery and verification.' %
                       (time.monotonic() - started))

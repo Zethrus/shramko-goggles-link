@@ -113,12 +113,18 @@ class PortalCapture:
         self.wait_s, self.log, self.popen = wait_s, log, popen
         self.proc = None
         self.size = None
+        self.rate_counts = None
         self._lines = []
         self._drain = None
 
     def _read_stderr(self):
         for raw in iter(self.proc.stderr.readline, b''):
             line = raw.decode('utf-8', 'replace').strip()
+            if line.startswith('SGL-RATE '):
+                fields = line.split()[1:]
+                if len(fields) == 4 and all(s.isdecimal() and len(s) <= 20 for s in fields):
+                    self.rate_counts = tuple(map(int, fields))
+                continue
             if line:
                 self._lines.append(line)
                 del self._lines[:-20]

@@ -59,7 +59,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Two Liftoff flights each delivered 1,800 decodable 1080p H.264 frames to localhost. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Two [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in 30.15 seconds. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -429,11 +429,47 @@ offline decoding. It cannot establish sustained frame rate.
 | Liftoff | 1920×1080 | 1,800 / 1,800 | 445.9 ms | 530.1 ms | 41.32 s |
 | Liftoff | 1920×1080 | 1,800 / 1,800 | 399.3 ms | 552.8 ms | 41.40 s |
 
+Two more Liftoff flights on the same Omarchy PC (Hyprland, 1920×1080, RTX 3060)
+measured live delivery and offline verification separately. Both decoded all 1,800
+frames, with a keyframe at frame 301 and another on reconnect.
+
+| Measurement | Flight A | Flight B |
+|---|---:|---:|
+| Live test after monitor selection, including setup and recovery | 30.150 s | 30.150 s |
+| Share cleanup | 0.007 s | 0.007 s |
+| Offline decode and verification | 9.799 s | 9.805 s |
+| First to last received frame, including recovery | 29.906 s | 29.921 s |
+| Average delivery rate across all 1,799 intervals | 60.15 fps | 60.13 fps |
+| Requested keyframe delay | 415.4 ms | 388.4 ms |
+| First keyframe after disconnect | 550.9 ms | 545.9 ms |
+| GStreamer input / output frames | 1,748 / 1,800 | 1,727 / 1,800 |
+| GStreamer repeats / drops | 95 / 42 | 102 / 29 |
+| Receiver gaps over 50 ms excluding restarts | 1 | 1 |
+| Receiver gap p95 / maximum excluding restarts | 24.36 / 142.31 ms | 22.98 / 148.01 ms |
+
+GStreamer's `videorate` adjusts capture to 60 fps. Its counters are sampled at output
+frame 1,800, upstream of encoder restarts. Repeats accounted for 5.3% and 5.7% of
+that output. These counts cannot establish how many distinct pictures the game
+rendered. Drops here occur before transmission. The receiver gap statistics include
+the final frame, which may wait for FFmpeg to exit.
+
+| Median host timing per frame | Flight A | Flight B |
+|---|---:|---:|
+| Raw frame transfer into FFmpeg | 1.19 ms | 1.33 ms |
+| End of transfer to first H.264 delimiter read | 3.75 ms | 3.12 ms |
+| Delimiter read to packet send | 16.67 ms | 16.83 ms |
+| Packet send to localhost read | 0.10 ms | 0.10 ms |
+
+The FFmpeg interval includes scaling, encoding and pipe delivery. The sender waits
+for the next delimiter or end of stream to identify a complete picture, which took
+about one frame interval in both flights.
+
 To test without sharing a screen, the following opt-in check starts a private PipeWire
 server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
 `pw-dump`, `pw-link`, `gst-launch-1.0` and the portal helper's GStreamer dependencies.
-It substitutes the private video node for the desktop picker and exercises the same
-capture pipeline, scaling, recovery and decode checks.
+It substitutes the private video node for the desktop picker and adds a one-frame
+queue before `videorate` to keep the generator moving during encoder restarts.
+It rejects runs where at least half the generated output consists of repeats.
 
 ```bash
 N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q tests/test_linux_n3_pipewire.py

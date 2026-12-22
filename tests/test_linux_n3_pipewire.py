@@ -24,7 +24,18 @@ from linux import portal_capture as pc
 s = socket.socket(socket.AF_UNIX)
 s.connect(os.environ['PIPEWIRE_RUNTIME_DIR'] + '/pipewire-0')
 _, GLib, Gst = pc.load_gi()
-pipeline = pc.GstPipeline(Gst, GLib, s.detach(), int(sys.argv[2]), 60)
+assert sys.argv[3] == '--rate-sample'
+pipeline = pc.GstPipeline(Gst, GLib, s.detach(), int(sys.argv[2]), 60, rate_sample=int(sys.argv[4]))
+# Keep the private generator running while FFmpeg restarts.
+rate = pipeline.pipe.get_by_name('rate')
+upstream = rate.get_static_pad('sink').get_peer().get_parent_element()
+queue = Gst.ElementFactory.make('queue')
+queue.set_property('max-size-buffers', 1)
+queue.set_property('leaky', 2)  # downstream
+pipeline.pipe.add(queue)
+upstream.unlink(rate)
+if not upstream.link(queue) or not queue.link(rate):
+    raise RuntimeError('Could not link the private capture queue')
 def header(w, h):
     pc.write_header(pc.HEADER % (w, h))
     return True
@@ -81,7 +92,7 @@ def test_private_pipewire_recovery(monkeypatch):
         with service('pipewire', '-P', '{ module.portal = false }'):
             wait_for(Path(directory, 'pipewire-0').is_socket)
             with service('gst-launch-1.0', '-q', 'videotestsrc', 'is-live=true', 'pattern=smpte', '!',
-                         'video/x-raw,format=NV12,width=2560,height=1600,framerate=60/1', '!',
+                         'video/x-raw,format=BGRx,width=2560,height=1600,framerate=60/1', '!',
                          'pipewiresink', 'mode=provide', 'stream-properties=props,node.name=n3test,media.class=Video/Source'):
                 cmd = [n3.capture.system_python(), '-I', '-c', HELPER, str(n3.ROOT), str(wait_for(source_node))]
                 portal = n3.capture.PortalCapture(60, 'unused', wait_s=12, command=cmd)
@@ -91,4 +102,7 @@ def test_private_pipewire_recovery(monkeypatch):
                     status = n3.main(['--desktop-recovery'])
                     link.result()
                 assert status == 0 and portal.size == (2560, 1600)
+                assert portal.rate_counts is not None
+                _, outputs, repeats, _ = portal.rate_counts
+                assert outputs == 1800 and repeats < outputs // 2
                 assert portal.proc.poll() is not None

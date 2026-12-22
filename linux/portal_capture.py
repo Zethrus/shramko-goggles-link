@@ -296,13 +296,14 @@ class DBusPortal:
 class GstPipeline:
     """pipewiresrc ! videoconvert ! NV12 ! videorate ! fdsink fd=1, run on the portal's main loop."""
 
-    def __init__(self, Gst, GLib, pw_fd, node, fps, out_fd=1):
+    def __init__(self, Gst, GLib, pw_fd, node, fps, out_fd=1, rate_sample=0):
         Gst.init(None)
         self.Gst, self.GLib = Gst, GLib
         self.pipe = Gst.parse_launch(
             'pipewiresrc name=src fd=%d path=%d do-timestamp=true keepalive-time=1000 ! videoconvert ! '
-            'video/x-raw,format=NV12 ! videorate ! video/x-raw,framerate=%d/1 ! '
+            'video/x-raw,format=NV12 ! videorate name=rate ! video/x-raw,framerate=%d/1 ! '
             'fdsink name=out fd=%d sync=false' % (pw_fd, node, fps, out_fd))
+        self.rate_sample = rate_sample
 
     def run(self, on_size):
         Gst, GLib = self.Gst, self.GLib
@@ -315,6 +316,12 @@ class GstPipeline:
             loop.quit()
 
         def on_buffer(pad, _info):
+            if self.rate_sample:
+                self.rate_sample -= 1
+                if self.rate_sample == 0:
+                    rate = self.pipe.get_by_name('rate')
+                    print('SGL-RATE', *rate.get_properties('in', 'out', 'duplicate', 'drop'),
+                          file=sys.stderr, flush=True)
             caps = pad.get_current_caps()
             s = caps.get_structure(0) if caps else None
             wh = (s.get_value('width'), s.get_value('height')) if s else None
@@ -468,6 +475,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--check', action='store_true', help='name what is missing for --capture pipewire, install nothing')
     p.add_argument('--fps', type=int, default=60)
+    p.add_argument('--rate-sample', type=int, default=0, help='report videorate counters at this output frame')
     p.add_argument('--token-file')
     args = p.parse_args(argv)
     if args.check:
@@ -489,8 +497,8 @@ def main(argv=None):
     except PortalMissing as e:
         say(TEXT[str(e)])
         return EXIT_NO_PORTAL
-    code = capture(portal, lambda fd, node, fps: GstPipeline(Gst, GLib, fd, node, fps), args.token_file, args.fps,
-                   write_header)
+    code = capture(portal, lambda fd, node, fps: GstPipeline(Gst, GLib, fd, node, fps, rate_sample=args.rate_sample),
+                   args.token_file, args.fps, write_header)
     sys.stderr.flush()
     os._exit(code)      # no interpreter teardown: GStreamer's threads may still be blocked on the pipe
 
