@@ -275,17 +275,35 @@ An invalid greeting or request stops the test. Ctrl+C ends the test and closes t
 encoder and local sockets. This mode uses only 127.0.0.1 and generated frames.
 It leaves the desktop capture, network settings and firmware checks unchanged.
 
-For the [simulated display](#run-the-n3-stream-through-a-simulated-display), run
+### Simulate a complete N3 session
+
+Keep the goggles disconnected. Use the [simulated display build tools](#run-the-n3-stream-through-a-simulated-display).
+The first command runs the CPU session and failure cases. The second runs one minute
+of generated 1080p60 video on the NVIDIA encoder.
 
 ```bash
-N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k automatic_recovery
+.venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k 'offline_session or (automatic_recovery and x264)'
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k 'automatic_recovery and nvenc'
 ```
 
-This runs a short CPU case and one minute of NVIDIA video at 1080p60. The test forces
-an encoder exit, closes TCP during playback and refuses one decoder submission. The
-pinned receiver requests an IDR. The test checks the replacement arrives before the
-scheduled keyframe and counts rejected frames, frames withheld while waiting for
-the IDR and any frames lost in transit at disconnect separately.
+The [session test](../tests/test_linux_n3_video.py) uses a fake USB adapter,
+NetworkManager and DJI command replies. It verifies the temporary address and
+route, simulates receiver startup, then runs FFmpeg and the bundled C receiver
+on localhost. It forces an encoder exit, a TCP disconnect and a decoder rejection.
+The sender reconnects and answers the receiver's request for a fresh keyframe.
+The host checks the simulated DJI screen service before rolling back the address
+and verifying the original connection and routes.
+
+On each of two RTX 3060 runs, 3,598 of 3,600 pictures reached the simulated display.
+The decoder deliberately refused one and the receiver withheld one while waiting
+for the keyframe. No further pictures were lost in transit. Counts can vary with
+the number of frames in flight when TCP closes.
+
+Separate cases cover a route conflict, failed startup, stream loss, Ctrl+C,
+failed display restoration, failed network rollback and an unplugged adapter.
+Unplugging leaves both restorations unconfirmed. The simulation changes no real
+network settings. It does not test the 90-second NetworkManager timer, the N3
+hardware decoder or a visible picture on firmware `01.00.0600`.
 
 ### Offline codec comparison and recovery
 

@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 if __package__:
@@ -53,7 +54,8 @@ def wait_for(condition, message):
     raise ValueError(message)
 
 
-def temporary(manager, device, path, settings, nic, before, original, same_device, ping):
+@contextmanager
+def temporary(manager, device, path, settings, nic, before, original, same_device):
     """NetworkManager keeps the checkpoint if the process dies mid-test."""
     print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
     checkpoint = manager.CheckpointCreate([path], 90, 0, timeout=120)
@@ -95,21 +97,7 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
 
         wait_for(configured, 'NetworkManager did not install the expected connected route.')
         print(f'Verified {HOST} and the local route on {nic}. Default routes unchanged.', flush=True)
-        if ping:
-            peer = n3.video.RX_HOST
-            route = ip('-4', 'route', 'get', peer, 'oif', nic)
-            if (len(route) != 1 or route[0].get('dev') != nic or route[0].get('gateway')
-                    or route[0].get('prefsrc') != str(HOST.ip) or not configured()):
-                raise ValueError('No direct route to the N3 through the temporary address. Skipping ping.')
-            result = subprocess.run(['ping', '-4', '-n', '-I', nic, '-c', '3', '-W', '1', peer], timeout=8)
-            if not configured():
-                raise ValueError('The N3 connection changed during ping.')
-            if result.returncode == 1:
-                neighbors = ip('-4', 'neigh', 'show', 'to', peer, 'dev', nic)
-                states = [state for row in neighbors for state in row.get('state', [])]
-                raise ValueError('No ICMP reply. Neighbor state: ' + (', '.join(states) or 'unknown'))
-            result.check_returncode()
-            print('Received an ICMP reply. Video support is untested.', flush=True)
+        yield nic, configured
     finally:
         try:
             result = manager.CheckpointRollback(checkpoint, timeout=60)
@@ -122,15 +110,13 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
         print('Original connection and routes verified.', flush=True)
 
 
-def run(dbus, ping=False):
+def temporary_address(dbus):
+    """Return a bounded address check. An existing address never authorizes traffic."""
     nic, addresses, number, product, pid = n3.inspect_adapter()
     if pid != f'{n3.duml.PID:04x}' or not re.fullmatch(r'(?:DJI[ _]*)?Goggles[ _]*N3(?:[ _-].*)?', product, re.I):
         raise ValueError('Unrecognized N3 USB identity. No changes made.')
     if any(not a.ip.is_link_local for a in addresses):
-        if ping:
-            raise ValueError('Existing IPv4 configuration left unchanged. Temporary ping test skipped.')
-        print('Existing IPv4 configuration left unchanged.')
-        return
+        return nullcontext()
     name = nic.name
     idx = (nic / 'ifindex').read_text()
     dev = nic.parents[2]
@@ -180,7 +166,33 @@ def run(dbus, ping=False):
     def original():
         return profile() == saved
 
-    temporary(manager, props, path, settings, name, defaults, original, same_device, ping)
+    return temporary(manager, props, path, settings, name, defaults, original, same_device)
+
+
+def run(dbus, ping=False):
+    with temporary_address(dbus) as link:
+        if link is None:
+            if ping:
+                raise ValueError('Existing IPv4 configuration left unchanged. Temporary ping test skipped.')
+            print('Existing IPv4 configuration left unchanged.')
+            return
+        if not ping:
+            return
+        nic, configured = link
+        peer = n3.video.RX_HOST
+        route = ip('-4', 'route', 'get', peer, 'oif', nic)
+        if (len(route) != 1 or route[0].get('dev') != nic or route[0].get('gateway')
+                or route[0].get('prefsrc') != str(HOST.ip) or not configured()):
+            raise ValueError('No direct route to the N3 through the temporary address. Skipping ping.')
+        result = subprocess.run(['ping', '-4', '-n', '-I', nic, '-c', '3', '-W', '1', peer], timeout=8)
+        if not configured():
+            raise ValueError('The N3 connection changed during ping.')
+        if result.returncode == 1:
+            neighbors = ip('-4', 'neigh', 'show', 'to', peer, 'dev', nic)
+            states = [state for row in neighbors for state in row.get('state', [])]
+            raise ValueError('No ICMP reply. Neighbor state: ' + (', '.join(states) or 'unknown'))
+        result.check_returncode()
+        print('Received an ICMP reply. Video support is untested.', flush=True)
 
 
 if __name__ == '__main__':

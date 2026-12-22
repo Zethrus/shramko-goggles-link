@@ -1,4 +1,5 @@
 """NetworkManager and kernel snapshots are faked. No live changes, even on Linux."""
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -14,8 +15,8 @@ def nm(tmp_path, monkeypatch):
     (dev / 'devnum').write_text('14')
     (nic / 'ifindex').write_text('20')
     monkeypatch.setattr(net.n3, 'inspect_adapter', lambda: (nic, [], 14, 'Goggles_N3 -PRIVATE', '0020'))
-    monkeypatch.setattr(net.time, 'sleep', lambda _: None)
-    state = SimpleNamespace(active=False, events=[], routes=[], addresses=[], rollback=0,
+    monkeypatch.setattr(net, 'time', SimpleNamespace(sleep=lambda _: None))
+    state = SimpleNamespace(active=False, events=[], messages=[], routes=[], addresses=[], rollback=0,
                             route={'dev': 'usb0', 'prefsrc': '192.168.60.1'})
     path = '/Devices/3'
 
@@ -60,7 +61,9 @@ def nm(tmp_path, monkeypatch):
         return {'State': 100 if state.active else 30, 'ActiveConnection': '/active'}[key]
 
     monkeypatch.setattr(net, 'ip', ip)
-    monkeypatch.setattr(net.subprocess, 'run', lambda *a, **kw: pytest.fail('unexpected subprocess'))
+    # Keep the network fake isolated so the loopback test can run FFmpeg.
+    monkeypatch.setattr(net, 'subprocess', SimpleNamespace(
+        DEVNULL=subprocess.DEVNULL, run=lambda *a, **kw: pytest.fail('unexpected network subprocess')))
     state.Get = get
     state.GetDeviceByIpIface = lambda name: path
     state.CheckpointCreate = checkpoint
@@ -87,8 +90,8 @@ def test_ping_is_bound_to_n3_and_always_rolls_back(nm, monkeypatch, outcome):
         assert cmd == ['ping', '-4', '-n', '-I', 'usb0', '-c', '3', '-W', '1', '192.168.60.2']
         nm.events.append('ping')
         if outcome == 'timeout':
-            raise net.subprocess.TimeoutExpired(cmd, timeout)
-        return net.subprocess.CompletedProcess(cmd, outcome)
+            raise subprocess.TimeoutExpired(cmd, timeout)
+        return subprocess.CompletedProcess(cmd, outcome)
 
     monkeypatch.setattr(net.subprocess, 'run', ping)
     if outcome == 0:
@@ -97,7 +100,7 @@ def test_ping_is_bound_to_n3_and_always_rolls_back(nm, monkeypatch, outcome):
         with pytest.raises(ValueError, match='No ICMP reply.*FAILED'):
             net.run(nm, ping=True)
     else:
-        with pytest.raises(net.subprocess.SubprocessError):
+        with pytest.raises(subprocess.SubprocessError):
             net.run(nm, ping=True)
     assert nm.events == ['checkpoint', 'activate', 'ping', 'rollback']
 

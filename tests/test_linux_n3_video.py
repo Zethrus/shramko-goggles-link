@@ -11,12 +11,16 @@ import sys
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
 import test_flvdemux as flv
+from test_linux_n3_network import nm as nm
+from test_n3_video0 import _Recorder
 
 from linux import n3_linux as n3
+from linux import n3_network as net
 
 
 def test_codec_trials_share_input_and_profile_without_opening_a_socket(monkeypatch):
@@ -398,8 +402,95 @@ def stream_receiver(tmp_path, encoder):
     return build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
 
 
+def offline_session(nm, monkeypatch, send, *, fault=None):
+    """Keep the simulated USB link active until the host has checked display restoration."""
+    # Capture the real helper's desktop approval prompt and rollback result inside the test.
+    monkeypatch.setattr(net, 'print', lambda text, **kw: nm.messages.append(text), raising=False)
+    device = _Recorder(verify_sha=n3.video.RECEIVER_SHA256)
+    with net.temporary_address(nm) as (nic, configured):
+        assert nic == 'usb0' and configured()
+
+        def shot(cmd):
+            assert nm.active
+            reply = device(cmd)
+            if 'setprop dji.glasses_service 0' in cmd:
+                nm.events.append('stop display')
+            elif 'n3_video0_rx --port' in cmd:
+                nm.events.append('launch')
+                if fault == 'startup':
+                    raise ConnectionResetError
+            elif 'setprop dji.glasses_service 1' in cmd:
+                nm.events.append('restore')
+                if fault in ('restore', 'unplug'):
+                    raise ConnectionResetError
+            elif cmd.startswith('sleep 1; getprop'):
+                nm.events.append('check display')
+            return reply
+
+        def stream(*args, **kwargs):
+            assert configured()
+            nm.events.append('stream')
+            return send()
+
+        monkeypatch.setattr(n3.video, 'stream', stream)
+        return n3.video.run(one_shot=shot, ffmpeg='ffmpeg', log=nm.messages.append,
+                            connector=lambda *a, **kw: pytest.fail('unexpected device connection'))
+
+
+@pytest.mark.parametrize('fault', ['startup', 'disconnect', 'interrupt', 'restore', 'rollback', 'unplug'])
+def test_offline_session_failure(nm, monkeypatch, fault):
+    def send():
+        if fault == 'interrupt':
+            raise KeyboardInterrupt
+        if fault == 'unplug':
+            nm.GetDeviceByIpIface = lambda name: None
+        if fault in ('disconnect', 'unplug'):
+            raise ConnectionResetError
+        return 60
+
+    expected = nullcontext()
+    if fault == 'rollback':
+        nm.rollback = 1
+        expected = pytest.raises(RuntimeError, match='Restoration unconfirmed.*rollback failure')
+    elif fault == 'unplug':
+        expected = pytest.raises(RuntimeError, match='Restoration unconfirmed.*could not be verified')
+    elif fault == 'interrupt':
+        expected = pytest.raises(KeyboardInterrupt)
+    with expected:
+        assert offline_session(nm, monkeypatch, send, fault=fault) == 1
+    events = ['checkpoint', 'activate', 'stop display', 'launch']
+    if fault != 'startup':
+        events.append('stream')
+    events.append('restore')
+    lost_display = fault in ('restore', 'unplug')
+    if not lost_display:
+        events.append('check display')
+    assert nm.events == events + ['rollback']
+    assert any('off and on' in line for line in nm.messages) == lost_display
+    assert ('Original connection and routes verified.' in nm.messages) == (fault not in ('rollback', 'unplug'))
+
+
+def test_offline_session_rejects_route_conflict_before_startup(nm, monkeypatch):
+    nm.routes.append({'dev': 'eth0', 'dst': '192.168.60.0/24'})
+    with pytest.raises(ValueError, match='overlaps'):
+        offline_session(nm, monkeypatch, lambda: pytest.fail('unexpected video'))
+    assert not nm.events and not nm.messages
+
+
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
+def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys, nm):
+    def send():
+        return recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm)
+
+    assert offline_session(nm, monkeypatch, send) == 0
+    assert nm.events == ['checkpoint', 'activate', 'stop display', 'launch', 'stream', 'connect',
+                         'connect', 'restore', 'check display', 'rollback']
+    assert not nm.active and any('service is running' in line for line in nm.messages)
+    assert nm.messages[-1] == 'Original connection and routes verified.'
+    print('Simulated session:', ' -> '.join(nm.events))
+
+
+def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm):
     original = n3.command
     starts = []
 
@@ -424,6 +515,8 @@ def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
         clients = iter((first, second))
 
         def connect():
+            assert nm.active
+            nm.events.append('connect')
             sock = next(clients)
             sock.settimeout(2)
             sock.connect(listener.getsockname())
@@ -446,6 +539,7 @@ def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
     output = capsys.readouterr().out
     assert 'code 7' in output and 'keyframe request 4' in output
     print(f'{decoded}/{frames} displayed, {gated} waiting for IDR, 1 rejected, {frames - starts[2] - clean} in flight')
+    return decoded
 
 
 def send_pipewire_resets(monkeypatch, first, frames):
