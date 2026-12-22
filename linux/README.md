@@ -149,13 +149,17 @@ belonging to the N3. It omits the headset serial number. It never opens the USB 
 packets to the goggles, starts capture or changes network settings. USB write permission is
 informational and isn't required for this check.
 
-If the N3 exposes a USB storage interface, the check prints a reminder to
-unmount any mounted N3 volumes before disconnecting or powering off. The
-interface alone does not tell you whether a card is mounted. Check your
-file manager for mounted volumes. On [one 0600 headset](N3_RECEIVER.md#stock-playback-on-the-owners-n3),
-the owner explicitly enabled OTG. Album stayed greyed out over USB even after
-unmounting the card. Playback returned after unplugging USB while the
-red OTG text was still visible. The network adapter had no IPv4 address.
+If the N3 exposes USB storage, the check compares its disk and partition
+numbers with `/proc/self/mountinfo`. It reports direct mounts visible to
+the current process without opening files on the card or printing mount
+paths. A missing mount in this view cannot rule out other mount namespaces,
+indirect mounts or a later automount. Check your file manager and unmount
+any N3 volumes before disconnecting or powering off.
+
+On [one 0600 headset](N3_RECEIVER.md#stock-playback-on-the-owners-n3),
+the RNDIS link came up without manually enabling OTG. Album stayed greyed
+out over USB even after unmounting the card, both with and without the
+red OTG text. The adapter had no IPv4 address in either test.
 
 If the driver is `rndis_host` and carrier is up, allow automatic addressing to finish and rerun
 the check. On our Omarchy setup with reported firmware `01.00.0600`, the link came up without an

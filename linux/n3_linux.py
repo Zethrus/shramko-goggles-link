@@ -37,6 +37,29 @@ RECONNECT_SECONDS = 3  # GRACE_MS_DEFAULT in the pinned VIDEO0 receiver.
 SIZE = (video.DEFAULT_WIDTH, video.DEFAULT_HEIGHT)
 
 
+def storage_status(dev, mountinfo=Path('/proc/self/mountinfo')):
+    """Match direct mounts by device number without reading the card or printing paths."""
+    try:
+        numbers = set()
+        for disk in dev.glob(f'{dev.name}:*/host*/target*/*/block/*'):
+            numbers.add((disk / 'dev').read_bytes().strip())
+            numbers.update((p.parent / 'dev').read_bytes().strip() for p in disk.glob('*/partition'))
+        if numbers:
+            rows = mountinfo.read_bytes().splitlines()
+            if not rows:
+                return 'mount status unknown'
+            modes = {row[5].split(b',')[0] for row in map(bytes.split, rows) if row[2] in numbers}
+            if not modes:
+                return 'no direct mount visible here'
+            if b'rw' in modes:
+                return 'mounted read/write'
+            if modes == {b'ro'}:
+                return 'mounted read-only'
+    except (OSError, IndexError):
+        pass
+    return 'mount status unknown'
+
+
 def inspect_adapter(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
     """Inspect only kernel metadata for the single named N3 and its own network adapter."""
     devices = [p.parent for p in usb.glob('*/idVendor') if p.read_text().strip() == f'{duml.VID:04x}']
@@ -53,7 +76,7 @@ def inspect_adapter(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')
     count = (dev / 'bNumInterfaces').read_text().strip()
     print(f'DJI Goggles N3 (zv300)  USB {duml.VID:04x}:{pid}  port {dev.name}  {speed} Mbit/s  {count} interfaces')
     if any(p.read_text().strip() == '08' for p in dev.glob(f'{dev.name}:*/bInterfaceClass')):
-        print('USB storage interface present. Album may be unavailable over USB. '
+        print(f'USB storage interface present, {storage_status(dev)}. Album may be unavailable over USB. '
               'Unmount any mounted N3 storage before unplugging or powering off.')
     bus, number = (int((dev / key).read_text()) for key in ('busnum', 'devnum'))
     node = nodes / f'{bus:03d}' / f'{number:03d}'

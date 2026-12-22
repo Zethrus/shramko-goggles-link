@@ -1423,8 +1423,22 @@ detection and ability to play video as separate observations.
 Before the final power cycle, the owner selected **Exit** under **About →
 OTG Wired Connection to Computer**. After restart the red text was gone
 and Album and the controls worked. We did not check the text between Exit
-and shutdown or test USB with OTG left off. This run cannot isolate which
-step cleared the text or whether an ordinary USB connection disables Album.
+and shutdown, so we cannot isolate which step cleared it.
+
+**USB comparison without manually enabling OTG.** The owner left the OTG
+setting untouched after startup and used the same cable and port. Linux
+again identified the N3 at 480 Mbit/s with eight interfaces, RNDIS carrier
+up, no host IPv4 address and one read/write exFAT mount. Album was greyed
+out without any red OTG text. We unmounted only the N3 volume and verified
+that it remained unmounted while the link stayed up. The owner reopened
+the menu and Album was still greyed out. After unplugging, Linux no longer
+detected the N3. Album returned, the same recording played and the controls
+worked without a restart.
+
+On this headset manual OTG selection was unnecessary for RNDIS carrier.
+Neither wired run allowed Album playback. Both exposed USB storage, so
+these tests cannot separate the effect of USB attachment from the effect
+of the goggles presenting the card to the host.
 
 The recording stayed on the goggles. Its codec, resolution and frame rate
 were not measured. This checks the built-in player and controls. It leaves

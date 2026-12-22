@@ -318,9 +318,28 @@ def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address
     out = capsys.readouterr().out
     assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
     assert ('Unmount any mounted N3 storage' in out) == storage
+    assert ('mount status unknown' in out) == storage
     assert ('--network-test' in out) == bool(code)
     assert ('ping tests will skip' in out) == (code == 0)
     assert (address or 'none') in out
+
+
+def test_n3_storage_checks_direct_disk_and_partition_mounts(n3_usb, tmp_path):
+    disk = n3_usb / '3-4:1.2/host6/target6:0:0/6:0:0:0/block/sda'
+    part = disk / 'sda1'
+    part.mkdir(parents=True)
+    (disk / 'dev').write_text('8:0\n')
+    (part / 'partition').write_text('1\n')
+    (part / 'dev').write_text('8:1\n')
+    table = tmp_path / 'mountinfo'
+    assert n3.storage_status(n3_usb, table) == 'mount status unknown'
+    unrelated = b'29 1 8:16 / /other rw - exfat /dev/sdb rw\n'
+    table.write_bytes(unrelated)
+    assert n3.storage_status(n3_usb, table) == 'no direct mount visible here'
+    table.write_bytes(unrelated + b'30 1 8:1 / /private ro,nosuid - exfat /dev/sda1 ro\n')
+    assert n3.storage_status(n3_usb, table) == 'mounted read-only'
+    table.write_bytes(unrelated + b'31 1 8:0 / /private rw,nosuid - exfat /dev/sda rw\n')
+    assert n3.storage_status(n3_usb, table) == 'mounted read/write'
 
 
 def test_hardware_refuses_missing_other_and_multiple_devices(n3_usb, tmp_path, monkeypatch):
