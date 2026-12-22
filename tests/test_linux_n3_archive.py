@@ -15,8 +15,8 @@ from test_linux_n3_hal import DECODER, check_library, check_runtime_exports, che
 
 RECORDS = Path(__file__).resolve().parents[1] / 'docs/research/n3'
 BLOCK = 4096
-# Assistant 2 stores the 0600 system module separately from the full update.
-CACHE_0600 = {'bytes': 212161280, 'payload_offset': 608,
+# The older record omits the complete module digest. Pin the verified Assistant copy.
+CACHE_0600 = {'bytes': 212161280,
               'sha256': '3ebd6b272b0ae7164f394ea1fc8779501ccac01c27530b07d54c0e5848ee3ca2'}
 KERNEL_0600 = '5.4.123-rt59-g3dd1c5c18648-ab24631'
 
@@ -32,8 +32,9 @@ def _records():
             source, modules, image = record['provenance'], record['modules'], record['reconstruction']
         module, = (m for m in modules if m['chunks'][0]['id'] == '2805')
         yield version, source, module, image
-        if version == '0600':
-            yield version, CACHE_0600, module, image
+        # Assistant can cache the signed 2805 member separately from the outer tar.
+        cache = CACHE_0600 if version == '0600' else module
+        yield version, dict(cache, standalone=True), module, image
 
 
 def _write_image(output, transfer, data, size):
@@ -72,17 +73,16 @@ def _system_image(package, target):
             raise ValueError('unknown N3 archive SHA-256')
         version, source, module, image = record
         archive.seek(0)
-        if 'payload_offset' in source:
+        if source.get('standalone'):
             body = archive.read()
-            start = source['payload_offset']
-            if hashlib.sha256(memoryview(body)[start:]).hexdigest() != module['payload_sha256']:
-                raise ValueError('unexpected N3 cache payload SHA-256')
         else:
             with tarfile.open(fileobj=archive, mode='r:') as tar:
                 member = tar.getmember(module['member'])
                 assert member.isfile()
                 body = tar.extractfile(member).read()
-            start = body.index(b'PK\x03\x04')
+        start = body.index(b'PK\x03\x04')
+        if hashlib.sha256(memoryview(body)[start:]).hexdigest() != module['payload_sha256']:
+            raise ValueError('unexpected N3 cache payload SHA-256')
     chunk = module['chunks'][0]
     payload = body[start:start + (chunk.get('bytes') or chunk['size'])]
     if hashlib.sha256(payload).hexdigest() != chunk['sha256']:
@@ -143,7 +143,7 @@ def _check_display_headers(extract):
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
-        pytest.skip('set N3_FIRMWARE_ARCHIVE to the 0600 cache or a recorded 0600, 0900 or 1000 update')
+        pytest.skip('set N3_FIRMWARE_ARCHIVE to a recorded 0600, 0900 or 1000 update or system module')
     with tempfile.TemporaryDirectory() as folder:
         system = Path(folder) / 'system.img'
         version = _system_image(Path(filename), system)
@@ -155,9 +155,9 @@ def test_n3_archive():
 
         check_library(extract('libduml_hal.so'), version)
         check_library(extract('libduml_vcodec.so'), version, decoder=extract(DECODER))
+        check_stock_interfaces(extract, version)
         if version == '0600':
             check_runtime_exports(extract)
-            check_stock_interfaces(extract)
             _check_display_headers(extract)
 
 
@@ -172,11 +172,25 @@ def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):
     assert not (tmp_path / 'system.img').exists()
 
 
+@pytest.mark.parametrize('version,size', [('0600', 212161280), ('0900', 222053376), ('1000', 222314976)])
+def test_n3_standalone_module(tmp_path, monkeypatch, version, size):
+    (_, source, module, _), = (r for r in _records() if r[0] == version and r[1].get('standalone'))
+    assert source['bytes'] == size
+    if version != '0600':
+        assert source['sha256'] == module['sha256']
+    monkeypatch.setattr(__name__ + '._records', lambda: [(version, source, module, {})])
+    package = tmp_path / 'module.cache'
+    package.write_bytes(b'wrong bytes')
+    source['bytes'] = package.stat().st_size
+    with pytest.raises(ValueError, match='archive SHA-256'):
+        _system_image(package, tmp_path / 'system.img')
+
+
 def test_n3_cache_checks_payload_before_zip(tmp_path, monkeypatch):
     data = b'header' + b'PK\x03\x04fake' + bytes(3)
     package = tmp_path / '0600.cache'
     package.write_bytes(data)
-    source = dict(CACHE_0600, bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), payload_offset=6)
+    source = dict(standalone=True, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
     module = {'payload_sha256': '0' * 64, 'chunks': [{'bytes': 8, 'sha256': '0' * 64}]}
     monkeypatch.setattr(__name__ + '._records', lambda: [('0600', source, module, {})])
     target = tmp_path / 'system.img'

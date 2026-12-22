@@ -13,7 +13,8 @@ static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY,
-              RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER } callback_case;
+              RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
+              CLOSE_ONLY } callback_case;
 static display_desc_t copies[10];
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
@@ -40,6 +41,7 @@ static void prepare_stream(void)
     if (!strcmp(progress, "rewritten")) callback_case = REWRITTEN;
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
     if (!strcmp(progress, "blocked-reader")) callback_case = BLOCKED_READER;
+    if (!strcmp(progress, "close-only")) callback_case = CLOSE_ONLY;
     if (release_test()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
@@ -262,9 +264,15 @@ static void release_plane(void)
         assert(!memcmp(ctx->frm_desc[2], copies[2].bytes, FRM_DESC_SZ));
         batch.frames[5] = ctx->frm_desc[2];
     }
-    int returned = dispatch_batch(batch, callback_case == RELEASE_ERROR);
-    assert(returned == (callback_case == RELEASE || reading ? 3 :
-                        callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
+    int returned = 0;
+    if (callback_case == CLOSE_ONLY) {
+        // The 0600 close fallback supplies no result buffer and ignores the helper error.
+        fprintf(stderr, "display close returned zero without release callbacks\n");
+    } else {
+        returned = dispatch_batch(batch, callback_case == RELEASE_ERROR);
+        assert(returned == (callback_case == RELEASE || reading ? 3 :
+                            callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
+    }
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
 
     struct timespec limit;
@@ -275,8 +283,8 @@ static void release_plane(void)
     for (int i = 0; i < 8; i++) {
         if (sem_clockwait(&available[i], CLOCK_MONOTONIC, &limit) != 0) {
             assert(errno == ETIMEDOUT && returned != 3);
-            assert(i == (returned < 0 ? 1 : 2));
-            assert(ctx->st_popped == (returned < 0 ? 1 : 3) && ctx->st_pushed == 4 && !ctx->st_reclaimed);
+            assert(i == (returned <= 0 ? 1 : 2));
+            assert(ctx->st_popped == (returned <= 0 ? 1 : 3) && ctx->st_pushed == 4 && !ctx->st_reclaimed);
             fprintf(stderr, "release unconfirmed: frame %d still held\n", i);
             _Exit(4); // Discard this process without recycling or freeing the held frame.
         }

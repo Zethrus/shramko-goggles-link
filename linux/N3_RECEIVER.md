@@ -475,7 +475,9 @@ N3_FIRMWARE_ARCHIVE="$HOME/Downloads/N3-0600.cache" \
   .venv/bin/python -m pytest -q -s tests/test_linux_n3_archive.py::test_n3_archive
 ```
 
-The test prints the dependency lists and matching names. It neither loads
+The test also checks the task library and the display functions used in
+the [shutdown analysis](#does-display-close-wait-for-callbacks).
+It prints the dependency lists and matching names. It neither loads
 firmware code nor accesses the headset. Matching the archived image does
 not authenticate DJI signatures or measure the installed system.
 
@@ -491,6 +493,12 @@ accepts the three exact files below. Only the offline test accepts these inputs.
 | `V01.00.0600_zv300_dji_system.bin` | 24631 | 212,264,960 |
 | `V01.00.0900_zv300_dji_system.bin` | 29024 | 222,156,800 |
 | `V01.00.1000_zv300_dji_system.bin` | 32056 | 222,412,800 |
+
+The same check accepts a standalone system module (2805) if its complete
+digest matches the recorded member. The 0900 and 1000 members are
+222,053,376 and 222,314,976 bytes respectively. Only the 0600 Assistant
+copy has been tested here. Keep the N3 on 0600. The inventory and
+function-index comparisons need no firmware change or newer cache.
 
 Use Python 3.11 or later with pytest, `brotli`, `debugfs` and GNU `readelf`.
 Keep the input outside the checkout. No device, elevated privileges, network
@@ -709,6 +717,38 @@ respectively, was recorded as
 and `ev_41ec77eb616ec57e77d9d75e36568b8f24c7a563f0a29454bc8f4c0a2f141ad8`.
 The argument and offset checks also used AArch64 disassembly. No firmware
 code ran on the PC or the N3.
+
+### Does display close wait for callbacks?
+
+**The 0600 library attempts to join the return thread on final close.**
+It can also report success without doing that work. A successful close
+cannot confirm that every frame was returned.
+
+| Path | Static observation in the verified 0600 files, using ELF addresses |
+|---|---|
+| Open and normal returns | `display_open` sets the worker entry to 0xc18f0, clears the stop flag at offset 0x1068 and creates a task at 0xc183c with handle slot 0x1030. The worker reads that flag at 0xc1930 and 0xc19e4. It can finish a pass over nine planes before checking again. |
+| Explicit release | `display_release_plane` passes a result buffer at 0xc3a48. Its callback at 0xc3bf4 runs between locking the display mutex at 0xc3a28 and unlocking at 0xc3c68. A callback must avoid re-entering operations that take this lock. |
+| Close with another reference | The reference decrement at 0xc0f8c can branch to 0xc1304, unlock and return zero without stopping the worker. |
+| Close with plane 4 still acquired | The fallback passes a null result pointer at 0xc104c. The release helper rejects it at 0xcca38 and returns −1001 at 0xccb28–0xccb5c. Close proceeds without checking the result. This path supplies no release callbacks. |
+| Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
+
+The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
+nine exported display functions. The 0600 and 0900 indexes agree on
+their addresses, sizes and normalized signatures. Both inventories give
+the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
+those nine functions. These comparisons cannot establish kernel behavior
+or identical display timing across releases.
+
+The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
+plane release, frame accounting and reader completion separate. The
+physical driver may still hold memory after a user-space join.
+
+REA records for close, explicit release, the worker and the task join
+respectively are `ev_e7b36f1f362ee2cf2f7223c869d49139418b6e9568ea9e8dee7c5e8f0cd663e2`,
+`ev_056afede72cff18711863cbf2caaf04161727a4958d1330900fb72302ff7f623`,
+`ev_e5f256440375c17ae86e24a4abf46b4b9691bcf4ed90b67a059b5568691c5da2`
+and `ev_b926325f0c53d0a9f78e81ea7bcf65ac395d9f39c508c37fc67fa3efa8ded98d`.
+The null argument and error path were checked in AArch64 disassembly.
 
 ### Which kernel contains the 0600 display driver?
 
@@ -943,6 +983,7 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Host control pipe closed with the video socket still open | The watchdog detected link loss. The receiver drained the same buffers and exited cleanly. |
 | Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
 | Release fails after reading all six handles | No release callbacks were delivered. The receiver retained all three outstanding buffers and exited with code 4. |
+| Close reports success without explicit release or further normal callbacks | No held buffer was recycled. The receiver exited with code 4 and the shared session lock prevented a retry. |
 | Reported count of seven | The model rejected the result before reading any handles and reported unconfirmed release. |
 | Original decoder address returned instead of the submitted copy | The bytes and memory handle matched, but the address differed. Buffer 2 stayed held. |
 | Normal return overlaps release | A separate thread held three addresses across release. After all buffers came back it read the three handles and delivered no duplicate completions. The receiver joined it before freeing memory. |
@@ -1112,6 +1153,7 @@ when the confirmation is missing.
 | Late reader finished and receiver exited cleanly | Allowed |
 | Reader still active after all returns | Refused |
 | Matching memory handle at a different address | Refused |
+| Close alone with three frames still held | Refused |
 | Supervisor died after clean receiver exit, before confirmation | Refused |
 
 The [tests](../tests/test_linux_n3_watchdog.py) simulate rollback by default.

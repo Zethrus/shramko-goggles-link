@@ -15,6 +15,15 @@ from pathlib import Path
 import pytest
 
 DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
+OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
+# ELF address and size for each 0600 display function traced through the HAL.
+DISPLAY_FUNCTIONS = {
+    'display_open': (0xc1510, 984), 'display_close': (0xc0f30, 1256),
+    'display_push_frame': (0xc3ca0, 300), 'display_release_plane': (0xc3900, 884),
+    'display_register_frame_cycle_callback': (0xc3f70, 312),
+    'ioctl_disp_vop_close': (0xca910, 280), 'ioctl_disp_vop_push_frame': (0xcbea0, 1352),
+    'ioctl_disp_vop_pop_frame': (0xcc3f0, 480), 'ioctl_disp_vop_release_plane': (0xcca00, 732),
+}
 LIBRARY_HASHES = {
     '0e3e489bbb69cc24662c6ff7b27914985b89f82672f4b093082ed74cfb02c9f4': ('0600', 'hal'),
     '3df35f7d26cfa6db2a18d8db5291bfecd341833c7eb001819ede14aa33b6ef41': ('0900/1000', 'hal'),
@@ -139,13 +148,20 @@ def check_runtime_exports(extract):
         print(name, 'LIBC imports matched', count)
 
 
-def check_stock_interfaces(extract):
-    """Pin the two 0600 ABI examples and compare imports without running either."""
+def check_stock_interfaces(extract, version):
+    """Compare stock examples and the task provider without running any of them."""
+    osal = extract('libduml_osal.so')
+    assert hashlib.sha256(osal.read_bytes()).hexdigest() == OSAL_SHA256
+    report, _, _ = _elf(osal)
+    assert {'duss_osal_task_create', 'duss_osal_task_join', 'duss_osal_task_free'} <= _exports(report)
+    assert re.search(r'FUNC +GLOBAL +DEFAULT +UND +pthread_join@LIBC\b', report)
+    display_hash = ('ee5a1471965fc527a43a2dd6500bb9eb497ee6a670160154a118ee170873035c' if version == '0600'
+                    else '8bfa943e665f12d5be692b9f013441ff8dd0e1fa3fcb55106c44d0d016c852ab')
     lookups, _ = _loader()
     for name, role, digest, cleanup in [
         ('test_vdec', 'vc', 'd1648730902e4c82ef2c90fdf5cc71b0a139fbe655e79d5e98034ada72b826cf',
          {'device_stop', 'device_close', 'mem_free', 'deinitialize'}),
-        ('test_disp', 'hal', 'ee5a1471965fc527a43a2dd6500bb9eb497ee6a670160154a118ee170873035c',
+        ('test_disp', 'hal', display_hash,
          {'display_release_plane', 'display_close', 'mem_unmap', 'mem_free', 'deinitialize'}),
     ]:
         path = extract(name, 'bin')
@@ -193,6 +209,12 @@ def check_library(path, version=None, decoder=None):
                         'DecSetPictureBuffers', 'DWLMallocLinear'} <= matches
     lookups, required = _loader()
     exports = _exports(report)
+    if handle == 'hal':
+        assert {'duss_hal_display_close', 'duss_hal_display_release_plane'} <= exports
+        assert 'libduml_osal.so' in needed
+        symbols = re.findall(r'([0-9a-f]+) +(\d+) FUNC +GLOBAL +DEFAULT +\d+ +(\w+)', report)
+        display = {name: (int(addr, 16), int(size)) for addr, size, name in symbols if name in DISPLAY_FUNCTIONS}
+        assert display == DISPLAY_FUNCTIONS
     requested = {name for _, lib, name in lookups if lib == handle}
     assert len(requested) == (14 if handle == 'hal' else 3)
     print('direct exports', sorted(requested & exports))
@@ -215,6 +237,8 @@ def test_n3_library_sources():
     if not directory or not (Path(directory) / 'n3-1000.csv').exists():
         pytest.skip('set N3_INVENTORY_DIR to all eight N3 inventories')
     files = {v: _inventory(v) for v in INVENTORIES}
+    for version in ('0600', '0900', '1000'):
+        assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
     names = {'hal': 'libduml_hal.so', 'vc': 'libduml_vcodec.so'}
     targets = {digest: (versions, names[role]) for digest, (versions, role) in LIBRARY_HASHES.items()}
     targets.update({digest: (versions, DECODER) for digest, versions in DECODER_HASHES.items()})
@@ -314,16 +338,21 @@ def test_n3_hal_function_indexes():
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
         large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
+        display = {}
         with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
             reader = csv.reader(stream)
             assert next(reader) == ['binary', 'addr', 'addr_hex', 'size', 'hash', 'name']
             for library, address, _, size, signature, name in reader:
+                if library == 'libduml_hal.so' and name in DISPLAY_FUNCTIONS and int(size) > 16:
+                    # The index uses Ghidra's image base and includes same-name import stubs.
+                    display[name] = int(address) - 0x100000, int(size)
                 if library in large and int(size) > 16:
                     large[library].append((int(address), name, int(size), signature))
                 if library.endswith('.ko') and library not in rows:
                     rows[library] = Counter()
                 if library in rows:
                     rows[library][name, int(size), signature] += 1
+        assert display == DISPLAY_FUNCTIONS
         _check_candidates(rows, data)
         return rows, large
 

@@ -518,11 +518,14 @@ def five_packets(encoder):
     return [n3.video.frame_au(unit) for unit in units]
 
 
+RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'lost confirmation')
+
+
 def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
     """Only the simulated service state and the outer lock survive supervisor death."""
     display = Display()
     stop, restart = display.stop, display.restart
-    release = fault in ('late-reader', 'blocked-reader', 'rewritten', 'lost confirmation')
+    release = fault in RELEASE_CASES
 
     def crash(watchdog=None):
         child = display.child
@@ -725,7 +728,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ['late-reader', 'blocked-reader', 'rewritten', 'lost confirmation'])
+@pytest.mark.parametrize('fault', RELEASE_CASES)
 def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
@@ -742,7 +745,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
             assert n3.feedback(client) == b'N3H\x01'
             client.sendall(video)
             assert receive()[0] == 'restart'
-            assert receive() == ('receiver exit', 4 if fault in ('blocked-reader', 'rewritten') else 0)
+            assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
@@ -761,6 +764,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
     ('stop', b'DBC', None), ('link lost', b'DBC', None), ('late-reader', b'DBC', None),
     ('incomplete', b'DB', 'frame 2 still held'), ('rewritten', b'DB', 'frame 2 still held'),
     ('release-error', b'', 'frame 1 still held'), ('oversized', b'', 'frame 1 still held'),
+    ('close-only', b'', 'frame 1 still held'),
     ('blocked-reader', b'DBC', 'pop reader still active'),
 ])
 def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, failure, capfd):
@@ -807,6 +811,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
         assert late.read() == completions
     log = capfd.readouterr().err
     assert log.count('late pop read three handles') == int(fault == 'late-reader')
+    assert log.count('display close returned zero') == int(fault == 'close-only')
     assert log.count('release unconfirmed') == int(failure is not None)
     if failure:
         assert f'release unconfirmed: {failure}' in log
