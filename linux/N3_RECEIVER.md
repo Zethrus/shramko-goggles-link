@@ -1447,7 +1447,8 @@ the experimental receiver unverified.
 
 ### Can 0600 present USB networking without storage?
 
-**No network-only option was found in the stock N3 startup rules.** The
+**The tested N3 advertised one configuration, combining networking and
+storage.** This matches the stock N3 startup rules. The
 [archive check](../tests/test_linux_n3_archive.py) reads the verified 0600
 system image. The [inventory comparison](../tests/test_linux_n3_hal.py)
 matches the sizes and SHA-256 digests of the following three files across
@@ -1464,17 +1465,64 @@ It appears in USB property tables and in AC103 code. Neither N3 setup file
 defines a matching profile. The label alone cannot establish that the N3
 can select it or that it would hide the storage interface.
 
-The [two wired trials](#stock-playback-on-the-owners-n3) fit the volume
-manager's event handling. Unmounting the filesystem on Linux left USB
-configured. Unplugging restored Album. The event handler does not establish
-which condition the UI checks. We did not execute any firmware or change
-the USB configuration during this review.
+On 2026-12-22 the owner left OTG untouched and connected the same N3 to
+Omarchy. The [host diagnostic](README.md#read-only-n3-hardware-diagnostics)
+at `97248fc0` reported one advertised configuration, active value 1,
+at 480 Mbit/s. A separate read of Linux's cached USB descriptors matched
+the active interfaces. Each interface listed only alternate setting 0.
 
-The earlier trials recorded interface counts only. The [host diagnostic](README.md#read-only-n3-hardware-diagnostics)
-now reads the advertised configuration count and active value separately.
-One advertised configuration would rule out an alternative configuration
-selectable by the host during that connection. The goggles could still
-advertise different profiles on a later connection.
+| Interface | USB class (hex) | Linux driver |
+|---|---|---|
+| 0 and 1 | `e0` and `0a` | `rndis_host` |
+| 2 | `08` | `usb-storage` |
+| 3–7 | `ff` | Unbound |
+
+The same configuration and interface settings remained after a normal
+unmount of the N3's read/write exFAT volume. Carrier stayed up without a
+host IPv4 address. This explains the diagnostic's exit code 1. Linux had
+no second configuration or alternate storage setting to select during
+this connection. We did not change USB modes, assign an address or send
+video. Another firmware or connection mode could advertise a different set.
+
+### Why did Album stay grey after unmounting on Linux?
+
+**The goggles manage their own access to the card.** Unmounting on Omarchy
+stopped Linux using the filesystem. It left the USB connection configured.
+On both [wired trials](#stock-playback-on-the-owners-n3), unplugging the
+cable restored Album without a restart.
+
+The verified 0600 system image contains two parts of an explanation.
+Addresses below are ELF virtual addresses before relocation.
+
+1. **Card handoff.** In `vold`, the ordinary `VolumeBase::attachPC` path
+   calls `unmount` on the goggles at `0xbd428` before `exportPC` at
+   `0xbd434`. If export fails, it releases the export information and tries
+   to mount again at `0xbd448`. On detach, `VolumeBase::detachPC` releases
+   the export information at `0xbeb50` and calls `mount` at `0xbeb58`.
+2. **Button availability.** In `libew_gls.so`, `DuGalleryMenuG_Init`
+   (`0x5547490`) requires the card to be reported inserted, its status to
+   be one of `0, 3, 8, 9` and recording state to be outside `3, 2, 4`.
+   The Album entry at `0x5599450` combines that condition with activation,
+   gallery permission and tutorial checks. `Action8` passes the result to
+   the menu data builder, which stores it at offset `0x50`. The item binds
+   that field to `OnSetEnableOutlet` at `0x5672860`. Visibility uses a
+   separate field at `0x38`. These checks show no direct test of the red
+   OTG indicator.
+
+The [storage manager](../tests/test_linux_n3_hal.py) can report a card
+as absent even while it remains physically inserted. For example,
+`libapp_util.so`'s `StorageManager::pushStorageState` maps internal status
+`6` to outgoing status `1` and clears the inserted flag at `0x19b324–0x19b330`.
+It calls through offset `0x1210`, where `ew_gui_init_pushes` registers
+`DeviceGndSDCardSDCardInfo_PushData`. The UI callback updates status and
+insertion at `0x545c4f4` and `0x545c500`.
+
+The [offline archive test](../tests/test_linux_n3_archive.py) checks the
+volume calls and menu comparisons. We did not observe which volume path
+ran or which status reached the UI during USB export. The evidence supports
+a card handoff as the explanation. It cannot establish that status `6`
+occurred or that a different card state alone would enable Album. These
+trials leave PC video input and recovery after streaming untested.
 
 ### Can another stock process restart the screen?
 

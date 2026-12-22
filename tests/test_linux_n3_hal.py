@@ -305,10 +305,14 @@ def _check_stock_player(extract):
     _check_rtpts_pipeline(extract, names)
 
     ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
-    assert 'libapp_util.so' in needed
+    assert {'libapp_util.so', 'libew_gls.so'} <= set(needed)
     assert {'eventSDCardFilePlay', 'gls_player_play_file'} <= _imports(ui)
-    manager, needed, _ = _elf(extract('libapp_util.so'))
-    assert 'gls_player_play_file' in _exports(manager)
+    app = extract('libapp_util.so')
+    manager, needed, _ = _elf(app)
+    assert {'gls_player_play_file', '_ZN14StorageManager16pushStorageStateEv'} <= _exports(manager)
+    # pushStorageState at VA 0x19b324 maps status 6 to 1 and clears the inserted flag.
+    assert struct.unpack_from('<4I', app.read_bytes(), 0x19a324) == (
+        0x71001adf, 0x54000061, 0x52800036, 0x3900627f)
     assert 'libmedia_player_remote.so' in needed
     remote, needed, _ = _elf(extract('libmedia_player_remote.so'))
     assert {'player_reset', 'player_set_data_source'} <= _imports(manager) & _exports(remote)

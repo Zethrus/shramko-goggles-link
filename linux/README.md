@@ -151,9 +151,10 @@ informational and isn't required for this check.
 
 When Linux exposes both fields, the check reports how many USB configurations
 the goggles advertise and the value of the active configuration. The value
-is an identifier. Eight interfaces can belong to one configuration. The
-[0600 startup rules](N3_RECEIVER.md#can-0600-present-usb-networking-without-storage)
-pair networking with storage. The diagnostic never switches configurations.
+is an identifier. On the [tested 0600 headset](N3_RECEIVER.md#can-0600-present-usb-networking-without-storage),
+all eight interfaces belonged to the only advertised configuration.
+Unmounting the card left both networking and USB storage present. The
+diagnostic never switches configurations.
 
 If the N3 exposes USB storage, the check compares its disk and partition
 numbers with `/proc/self/mountinfo`. It reports direct mounts visible to
@@ -166,6 +167,8 @@ On [one 0600 headset](N3_RECEIVER.md#stock-playback-on-the-owners-n3),
 the RNDIS link came up without manually enabling OTG. Album stayed greyed
 out over USB even after unmounting the card, both with and without the
 red OTG text. The adapter had no IPv4 address in either test.
+Unplugging restored Album without a restart. The [0600 firmware checks](N3_RECEIVER.md#why-did-album-stay-grey-after-unmounting-on-linux)
+show that the goggles unmount the card locally before sharing it with the PC.
 
 If the driver is `rndis_host` and carrier is up, allow automatic addressing to finish and rerun
 the check. On our Omarchy setup with reported firmware `01.00.0600`, the link came up without an

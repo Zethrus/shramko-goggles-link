@@ -5,6 +5,7 @@ import json
 import mmap
 import os
 import re
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -286,6 +287,32 @@ def _check_usb_profiles(extract):
     assert vold.startswith(b'/devices/virtual/android_usb/android0\0', 0x1b4d9)
     assert vold.startswith(b'CONFIGURED\0', 0x1a681)
     assert vold.startswith(b'DISCONNECTED\0', 0x17bf6)
+
+    # Both 0600 ELF text segments have a 0x1000 VA to file offset difference.
+    def check_call(image, va, target):
+        instruction, = struct.unpack_from('<I', image, va - 0x1000)
+        expected = 0x94000000 | (((target - va) // 4) & 0x3ffffff)  # AArch64 BL
+        assert instruction == expected, hex(va)
+
+    check_call(vold, 0xbd428, 0xbc450)  # unmount
+    check_call(vold, 0xbd434, 0xbd890)  # exportPC
+    check_call(vold, 0xbd448, 0xbcce0)  # mount on export failure
+    check_call(vold, 0xbeb50, 0x896b0)  # releaseExportPCInfo
+    check_call(vold, 0xbeb58, 0xbcce0)  # mount on detach
+
+    gallery = extract('libew_gls.so').read_bytes()
+    assert hashlib.sha256(gallery).hexdigest() == '4fe586f78ab9c4d4411b1f217d826189cbc19e840b67c93c39f4193d0729eb5c'
+    # DuGalleryMenuG_Init passes each comparison value in w2 immediately before the call.
+    status_eq = {0x5547590: 0, 0x55475d0: 3, 0x5547634: 8, 0x5547674: 9}
+    recording_neq = {0x5547730: 3, 0x5547780: 2, 0x55477c0: 4}
+    for target, comparisons in ((0x56ea070, status_eq), (0x56e7270, recording_neq)):
+        for va, value in comparisons.items():
+            check_call(gallery, va, target)
+            mov, = struct.unpack_from('<I', gallery, va - 0x1004)
+            expected = 0x52800002 | (value << 5) if value else 0x2a1f03e2  # zero uses wzr
+            assert mov == expected, hex(va)
+    check_call(gallery, 0x5672860, 0x56ea140)  # OnSetEnableOutlet
+    check_call(gallery, 0x567287c, 0x56f0e80)  # OnSetVisibleOutlet
 
 
 def _check_display_boot(extract):
