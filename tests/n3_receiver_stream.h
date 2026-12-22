@@ -199,6 +199,13 @@ static int display(void *dev, int8_t plane, void *desc)
     }
     if (automatic) {
         if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
+#ifdef N3_TEST_HEVC
+        if (recovery && attempts == 3) {
+            uint64_t displayed = now_us();
+            printf("%llu %llu %u\n", (unsigned long long)refused_at, (unsigned long long)displayed,
+                   nv12_sum(ctx->frm_va[i]));
+        }
+#endif
         return return_display_frame(dev, plane, desc);
     }
     if (recovery && attempts == 3 && getenv("N3_REPLAY_GOP"))
@@ -562,7 +569,12 @@ static void check_stream(void)
     assert(ctx->st_errors == 1 && ctx->st_idr_req >= 1 && !ctx->st_dropped);
     if (automatic) {
         // Linux may deliver bytes already buffered when shutdown was called at frame 12.
-        assert(clean >= 12 && attempts >= 3 && ctx->st_gated < 118);
+        assert(clean >= 12 && attempts >= 3);
+#ifdef N3_TEST_HEVC
+        assert(ctx->st_gated <= 118); // The control run waits for the scheduled IDR.
+#else
+        assert(ctx->st_gated < 118);
+#endif
         assert(ctx->st_submitted == ctx->st_decoded && ctx->st_decoded == ctx->st_popped);
         log_stats(ctx, "recovered");
         // With a watchdog, stdout carries only frame returns.

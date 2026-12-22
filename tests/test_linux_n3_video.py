@@ -14,7 +14,7 @@ import sys
 import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
 
 import n3_hevc as hevc
@@ -1019,6 +1019,87 @@ def test_hevc_recovery(encoder, gop):
         assert recovered == units[start:]
         assert decoded_hashes(b''.join(recovered), 'hevc') == reference[start:]
     print(f'{encoder} matched {frames} frame boundaries and recovered at frames {keys[1:]}')
+
+
+@pytest.mark.parametrize('encoder,respond', [
+    ('libx265', True), ('hevc_nvenc', True), ('hevc_nvenc', False),
+])
+def test_hevc_requested_idr(tmp_path, stream_receiver, encoder, respond):
+    """Keep one encoder through a TCP reconnect and a real receiver request on localhost."""
+    if not shutil.which('ffprobe') or encoder.encode() not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+        pytest.skip(f'requires FFprobe and FFmpeg with {encoder}')
+    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libavcodec', 'libavutil'], text=True)
+    exe = build_receiver_test(tmp_path, 'n3_hevc_encoder', flags.split())
+    frames = 60 if encoder == 'libx265' else 150
+    raw_size = 1920 * 1080 * 3 // 2
+    source = [*FF, *n3.synthetic_input(), '-frames:v', str(frames),
+              '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
+    units = []
+    requests = []
+    with ExitStack() as stack:
+        def launch(cmd, stdin, env=None):
+            proc = stack.enter_context(subprocess.Popen(['timeout', '-k', '2', '15', *cmd],
+                                                        stdin=stdin, stdout=subprocess.PIPE, env=env))
+            stack.callback(proc.terminate)
+            return proc
+
+        listener, first, second = [stack.enter_context(socket.socket()) for _ in range(3)]
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        for sock in (first, second):
+            sock.bind(('127.0.0.1', 0))
+            sock.settimeout(3)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
+                   N3_AUTO_RECOVERY='1')
+        receiver = launch([stream_receiver], listener, env)
+        worker = launch([exe, encoder], subprocess.PIPE)
+        packets = hevc.packets(worker.stdout)
+        generator = launch(source, subprocess.DEVNULL)
+        for client, count in ((first, 12), (second, frames - 12)):
+            client.connect(listener.getsockname())
+            assert n3.feedback(client) == b'N3H\x01'
+            # Restart the pacing clock on reconnect, after encoder warmup.
+            start = time.monotonic()
+            for index in range(count):
+                raw = generator.stdout.read(raw_size)
+                assert len(raw) == raw_size
+                time.sleep(max(0, start + index / n3.FPS - time.monotonic()))
+                force = index == 0
+                if select.select([client], [], [], 0)[0]:
+                    assert n3.feedback(client) == b'N3I\x04'
+                    requests.append(len(units))
+                    force = respond
+                worker.stdin.write(bytes([force]))
+                worker.stdin.write(raw)
+                worker.stdin.flush()
+                au = next(packets)
+                key = hevc.is_idr(au)
+                if index < n3.video.DEFAULT_GOP:
+                    assert key == force
+                client.sendall(n3.video.frame_au(au))
+                units.append(au)
+            client.shutdown(socket.SHUT_WR)
+            assert client.recv(1) == b''
+        worker.stdin.close()
+        for proc in (worker, generator, receiver):
+            assert proc.wait(timeout=3) == 0
+        assert not worker.stdout.read(1)
+        timing, stats = receiver.stdout.read().splitlines()
+    refused, displayed, checksum = map(int, timing.split())
+    clean, decoded, gated = map(int, stats.split())
+    assert requests and clean == 12 and decoded == frames - gated - 1 and displayed > refused
+    resumed = clean + 2 + gated
+    if respond:
+        assert requests == [resumed]
+        assert displayed - refused < (n3.video.DEFAULT_GOP - 1) * 1e6 / n3.FPS
+    else:
+        assert resumed == clean + n3.video.DEFAULT_GOP
+    assert hevc.is_idr(units[resumed])
+    n3.decode(b''.join(units[resumed:]), frames - resumed, 'hevc')
+    assert zlib.adler32(reference_nv12(units[resumed], 'hevc')) == checksum
+    print(f'{encoder} {"requested" if respond else "periodic"} recovery {(displayed - refused) / 1000:.2f} ms, '
+          f'{gated} dependent pictures withheld, {decoded}/{frames} displayed')
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc', 'libx265', 'hevc_nvenc'])

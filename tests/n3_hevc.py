@@ -73,9 +73,8 @@ def is_idr(au):
     return key
 
 
-def receive(stream):
-    """One buffered, length-prefixed session. Start fresh after a loss or disconnect."""
-    ready = False
+def packets(stream):
+    """Read bounded length-prefixed pictures from a buffered pipe."""
     while header := stream.read(4):
         if len(header) != 4:
             raise ValueError('Truncated frame header')
@@ -85,6 +84,13 @@ def receive(stream):
         au = stream.read(size)
         if len(au) != size:
             raise ValueError('Truncated frame body')
+        yield au
+
+
+def receive(stream):
+    """One buffered, length-prefixed session. Start fresh after a loss or disconnect."""
+    ready = False
+    for au in packets(stream):
         if is_idr(au):
             ready = True
         if ready:

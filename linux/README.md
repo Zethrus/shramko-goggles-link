@@ -736,6 +736,41 @@ the next scheduled IDR. This measures the periodic fallback. It does not
 predict the N3 hardware decoder's speed or a sender that responds immediately
 to a keyframe request.
 
+#### Request an HEVC keyframe during playback
+
+Use the same build tools as the simulated display. The CPU test uses libx265.
+Setting `N3_TEST_NVENC=1` adds two matched NVIDIA runs on localhost.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k hevc_requested_idr
+```
+
+The [test encoder](../tests/n3_hevc_encoder.c) keeps one libavcodec session
+open across two TCP connections. It takes a generated 1080p YUV420P picture
+and a flag for each frame. A request sets the next input picture to I with
+`forced-idr` enabled. Each encoded packet has its own length, so forwarding
+can start without waiting for another picture or restarting the encoder.
+
+The receiver closes the first connection after 12 pictures. The sender starts
+the second with a fresh IDR. The receiver refuses the following picture and
+requests another IDR. The control reads the requests and waits for the scheduled
+keyframe. Both runs check frame counts, decode the recovered stream independently
+and compare the recovered NV12 picture's checksum with the display callback.
+
+On 2026-12-22 three trials per case measured decoder refusal to the first
+recovered display callback. The second connection starts a fresh pacing clock
+at 60 fps. The CPU case checks correctness and may run slower than real time.
+
+| Encoder and response | Recovery times (ms) | Dependent pictures withheld per run | Displayed per run |
+|---|---|---:|---:|
+| RTX 3060 HEVC, request honored | 25.05, 25.77, 26.17 | 0 | 149/150 |
+| RTX 3060 HEVC, periodic only | 1,992.14, 1,992.35, 1,994.73 | 118 | 31/150 |
+| libx265, request honored | 89.14, 90.94, 91.65 | 0 | 59/60 |
+
+Each run includes one deliberate refusal. A picture already in flight when
+the request arrives can also be withheld. These results cover the PC test
+build only. The H.264 recovery launcher and the bundled receiver are unchanged.
+
 #### Simulate Liftoff resets through the C receiver
 
 This 30-second test uses the [private PipeWire server](#measuring-the-sender-with-generated-video)
