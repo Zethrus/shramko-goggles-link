@@ -261,7 +261,7 @@ def feedback(sock):
     return message
 
 
-def send_recovering(connect, frames, portal=None, profile=None, *, endurance=False):
+def send_recovering(connect, frames, portal=None, profile=None, *, endurance=False, check_session=None):
     """Send a bounded stream. Only the local test supplies a connection."""
     feed = DesktopFeed(portal) if portal else None
     sock = None
@@ -299,6 +299,8 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
                 if first and not video.analyze_au(au)[1]:
                     raise ValueError('Encoder did not start with an IDR')
                 packet = video.frame_au(au)
+                if check_session is not None:
+                    check_session()
                 sending = time.monotonic()
                 sock.sendall(packet)
                 if profile is not None:

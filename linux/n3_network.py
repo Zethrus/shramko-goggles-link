@@ -16,6 +16,7 @@ else:
 
 HOST = ipaddress.IPv4Interface('192.168.60.1/24')
 NM = 'org.freedesktop.NetworkManager'
+CHECKPOINT_SECONDS = 90
 
 
 def ip(*args):
@@ -58,7 +59,8 @@ def wait_for(condition, message):
 def temporary(manager, device, path, settings, nic, before, original, same_device):
     """NetworkManager keeps the checkpoint if the process dies mid-test."""
     print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
-    checkpoint = manager.CheckpointCreate([path], 90, 0, timeout=120)
+    renew_at = time.clock_gettime(time.CLOCK_BOOTTIME) + CHECKPOINT_SECONDS / 3
+    checkpoint = manager.CheckpointCreate([path], CHECKPOINT_SECONDS, 0, timeout=120)
     try:
         if not same_device() or not original() or routes(nic) != (before, []):
             raise ValueError('The adapter or routes changed before the test.')
@@ -97,7 +99,23 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
 
         wait_for(configured, 'NetworkManager did not install the expected connected route.')
         print(f'Verified {HOST} and the local route on {nic}. Default routes unchanged.', flush=True)
-        yield nic, configured
+
+        def maintain():
+            """Called on frame progress only. A stalled sender must lose its temporary address."""
+            nonlocal renew_at
+            now = time.clock_gettime(time.CLOCK_BOOTTIME)
+            if now < renew_at:
+                return
+            try:
+                if not configured():
+                    raise ValueError('Temporary address or connection lost.')
+                manager.CheckpointAdjustRollbackTimeout(checkpoint, CHECKPOINT_SECONDS, timeout=5)
+            except Exception as exc:
+                # A checkpoint timeout must stop the session, even if the sender retries TCP timeouts.
+                raise ValueError(f'Could not renew the N3 network checkpoint. {exc}') from exc
+            renew_at = now + CHECKPOINT_SECONDS / 3
+
+        yield nic, configured, maintain
     finally:
         try:
             result = manager.CheckpointRollback(checkpoint, timeout=60)
@@ -178,7 +196,7 @@ def run(dbus, ping=False):
             return
         if not ping:
             return
-        nic, configured = link
+        nic, configured, _ = link
         peer = n3.video.RX_HOST
         route = ip('-4', 'route', 'get', peer, 'oif', nic)
         if (len(route) != 1 or route[0].get('dev') != nic or route[0].get('gateway')

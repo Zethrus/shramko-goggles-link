@@ -407,11 +407,12 @@ def offline_session(nm, monkeypatch, send, *, fault=None):
     # Capture the real helper's desktop approval prompt and rollback result inside the test.
     monkeypatch.setattr(net, 'print', lambda text, **kw: nm.messages.append(text), raising=False)
     device = _Recorder(verify_sha=n3.video.RECEIVER_SHA256)
-    with net.temporary_address(nm) as (nic, configured):
+    with net.temporary_address(nm) as (nic, configured, maintain):
         assert nic == 'usb0' and configured()
 
         def shot(cmd):
-            assert nm.active
+            if not nm.active:
+                raise ConnectionResetError
             reply = device(cmd)
             if 'setprop dji.glasses_service 0' in cmd:
                 nm.events.append('stop display')
@@ -430,7 +431,7 @@ def offline_session(nm, monkeypatch, send, *, fault=None):
         def stream(*args, **kwargs):
             assert configured()
             nm.events.append('stream')
-            return send()
+            return send(maintain)
 
         monkeypatch.setattr(n3.video, 'stream', stream)
         return n3.video.run(one_shot=shot, ffmpeg='ffmpeg', log=nm.messages.append,
@@ -439,7 +440,7 @@ def offline_session(nm, monkeypatch, send, *, fault=None):
 
 @pytest.mark.parametrize('fault', ['startup', 'disconnect', 'interrupt', 'restore', 'rollback', 'unplug'])
 def test_offline_session_failure(nm, monkeypatch, fault):
-    def send():
+    def send(maintain):
         if fault == 'interrupt':
             raise KeyboardInterrupt
         if fault == 'unplug':
@@ -473,24 +474,64 @@ def test_offline_session_failure(nm, monkeypatch, fault):
 def test_offline_session_rejects_route_conflict_before_startup(nm, monkeypatch):
     nm.routes.append({'dev': 'eth0', 'dst': '192.168.60.0/24'})
     with pytest.raises(ValueError, match='overlaps'):
-        offline_session(nm, monkeypatch, lambda: pytest.fail('unexpected video'))
+        offline_session(nm, monkeypatch, lambda maintain: pytest.fail('unexpected video'))
     assert not nm.events and not nm.messages
+
+
+@pytest.mark.parametrize('expired', [False, True])
+def test_offline_session_checkpoint_loss_stops_before_send(nm, monkeypatch, feedback_pair, expired):
+    sender, peer = feedback_pair
+    peer.settimeout(2)
+    peer.sendall(b'N3H\x01')
+    data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: [
+        sys.executable, '-c', f'import sys; sys.stdout.buffer.write({data!r})'])
+
+    def timeout(*args, **kwargs):
+        raise TimeoutError('renewal timed out')
+
+    def send(maintain):
+        nm.seconds = 90 if expired else 30
+        clients = iter([sender])  # No attempt to reconnect after a network check fails.
+        return n3.send_recovering(lambda: next(clients), 1, check_session=maintain)
+
+    if expired:
+        with pytest.raises(RuntimeError, match='Restoration unconfirmed.*Missing checkpoint'):
+            offline_session(nm, monkeypatch, send)
+        assert nm.events[-2:] == ['expired', 'rollback']
+        assert any('off and on' in m for m in nm.messages)
+    else:
+        nm.CheckpointAdjustRollbackTimeout = timeout
+        assert offline_session(nm, monkeypatch, send) == 1
+        assert nm.events[-3:] == ['restore', 'check display', 'rollback']
+        assert nm.messages[-1] == 'Original connection and routes verified.'
+    assert any('Could not renew' in m for m in nm.messages)
+    assert not nm.renewals and not nm.active
+    assert sender.fileno() == -1 and peer.recv(1) == b''
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys, nm):
-    def send():
-        return recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm)
+    started = time.clock_gettime(time.CLOCK_BOOTTIME)
+    nm.now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME) - started
+    long_run = encoder == 'nvenc' and os.getenv('N3_TEST_ENDURANCE') == '1'
+    frames = (120 if long_run else 60) * n3.FPS if encoder == 'nvenc' else 60
+
+    def send(maintain):
+        return recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, maintain)
 
     assert offline_session(nm, monkeypatch, send) == 0
     assert nm.events == ['checkpoint', 'activate', 'stop display', 'launch', 'stream', 'connect',
                          'connect', 'restore', 'check display', 'rollback']
     assert not nm.active and any('service is running' in line for line in nm.messages)
     assert nm.messages[-1] == 'Original connection and routes verified.'
+    if long_run:
+        assert len(nm.renewals) >= 3 and nm.now() > 90
+    print('Checkpoint renewals (s)', [round(t, 2) for t in nm.renewals])
     print('Simulated session:', ' -> '.join(nm.events))
 
 
-def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm):
+def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, maintain):
     original = n3.command
     starts = []
 
@@ -507,7 +548,6 @@ def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm):
                 '-frames:v', str(frames), '-flush_packets', '1', '-f', 'flv', 'pipe:1']
 
     monkeypatch.setattr(n3, 'command', command)
-    frames = 60 * n3.FPS if encoder == 'nvenc' else 60
     with socket.socket() as listener, socket.socket() as first, socket.socket() as second:
         for sock in (listener, first, second):
             sock.bind(('127.0.0.1', 0))
@@ -526,7 +566,7 @@ def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm):
                    N3_AUTO_RECOVERY='1')
         with subprocess.Popen([stream_receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as reader:
             try:
-                assert n3.send_recovering(connect, frames) == frames
+                assert n3.send_recovering(connect, frames, check_session=maintain) == frames
                 assert reader.wait(timeout=8) == 0
                 clean, decoded, gated = map(int, reader.stdout.read().split())
                 assert first.fileno() == second.fileno() == -1

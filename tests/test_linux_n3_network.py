@@ -15,10 +15,19 @@ def nm(tmp_path, monkeypatch):
     (dev / 'devnum').write_text('14')
     (nic / 'ifindex').write_text('20')
     monkeypatch.setattr(net.n3, 'inspect_adapter', lambda: (nic, [], 14, 'Goggles_N3 -PRIVATE', '0020'))
-    monkeypatch.setattr(net, 'time', SimpleNamespace(sleep=lambda _: None))
     state = SimpleNamespace(active=False, events=[], messages=[], routes=[], addresses=[], rollback=0,
+                            seconds=0, deadline=None, renewals=[],
                             route={'dev': 'usb0', 'prefsrc': '192.168.60.1'})
+    state.now = lambda: state.seconds
+    monkeypatch.setattr(net, 'time', SimpleNamespace(sleep=lambda _: None, CLOCK_BOOTTIME=7,
+                                                    clock_gettime=lambda clock: state.now()))
     path = '/Devices/3'
+
+    def expire():
+        if state.deadline is not None and state.now() >= state.deadline:
+            state.events.append('expired')
+            state.active = False
+            state.deadline = None
 
     def ip(*args):
         if args == ('address', 'show'):
@@ -37,9 +46,18 @@ def nm(tmp_path, monkeypatch):
         return state.routes
 
     def checkpoint(devices, seconds, flags, timeout):
-        assert devices == [path] and 0 < seconds <= 90 and flags == 0
+        assert devices == [path] and seconds == 90 and flags == 0
         state.events.append('checkpoint')
+        state.deadline = state.now() + seconds
         return '/checkpoint'
+
+    def adjust(checkpoint, seconds, timeout):
+        assert checkpoint == '/checkpoint' and seconds == 90 and 0 < timeout < 30
+        expire()
+        if state.deadline is None:
+            raise ValueError('Missing checkpoint')
+        state.renewals.append(state.now())
+        state.deadline = state.renewals[-1] + seconds
 
     def activate(settings, device, specific, options):
         assert device == path and settings['connection']['interface-name'] == 'usb0'
@@ -53,11 +71,16 @@ def nm(tmp_path, monkeypatch):
 
     def rollback(checkpoint, timeout):
         assert checkpoint == '/checkpoint'
+        expire()
         state.events.append('rollback')
+        if state.deadline is None:
+            raise ValueError('Missing checkpoint')
+        state.deadline = None
         state.active = False
         return {path: state.rollback}
 
     def get(interface, key):
+        expire()
         return {'State': 100 if state.active else 30, 'ActiveConnection': '/active'}[key]
 
     monkeypatch.setattr(net, 'ip', ip)
@@ -67,6 +90,7 @@ def nm(tmp_path, monkeypatch):
     state.Get = get
     state.GetDeviceByIpIface = lambda name: path
     state.CheckpointCreate = checkpoint
+    state.CheckpointAdjustRollbackTimeout = adjust
     state.AddAndActivateConnection2 = activate
     state.CheckpointRollback = rollback
     state.CheckpointDestroy = lambda path, timeout: state.events.append('discard')
@@ -81,6 +105,47 @@ def nm(tmp_path, monkeypatch):
 def test_network_test_uses_one_volatile_profile_then_rolls_back(nm):
     net.run(nm)
     assert nm.events == ['checkpoint', 'activate', 'rollback']
+    assert not nm.renewals
+
+
+def test_checkpoint_expires_without_progress(nm):
+    with pytest.raises(RuntimeError, match='Restoration unconfirmed.*Missing checkpoint'):
+        with net.temporary_address(nm) as (_, configured, _):
+            nm.seconds = 89
+            assert configured()
+            nm.seconds = 90
+            assert not configured()
+    assert nm.events == ['checkpoint', 'activate', 'expired', 'rollback']
+    assert not nm.active and not nm.renewals
+
+
+def test_checkpoint_renewal_is_bounded_over_two_hours(nm):
+    with net.temporary_address(nm) as (_, configured, maintain):
+        for nm.seconds in range(7201):
+            maintain()
+            assert nm.seconds < nm.deadline <= nm.seconds + 90
+        assert configured()
+        assert nm.renewals == list(range(30, 7201, 30))
+    assert nm.events == ['checkpoint', 'activate', 'rollback']
+    assert not nm.active and nm.deadline is None
+
+
+@pytest.mark.parametrize('fault', ['route', 'replacement', 'profile'])
+def test_checkpoint_does_not_renew_a_changed_link(nm, fault):
+    with pytest.raises(ValueError, match='Could not renew'):
+        with net.temporary_address(nm) as (_, _, maintain):
+            nm.seconds = 30
+            if fault == 'route':
+                nm.routes.append({'dev': 'wlan0', 'dst': 'default'})
+            elif fault == 'replacement':
+                nm.GetDeviceByIpIface = lambda name: '/Devices/4' if nm.active else '/Devices/3'
+            else:
+                nm.Get = lambda interface, key: 30
+            try:
+                maintain()
+            finally:
+                nm.routes.clear()
+    assert not nm.renewals and nm.events[-1] == 'rollback'
 
 
 @pytest.mark.parametrize('outcome', [0, 1, 2, 'timeout'])
@@ -103,6 +168,7 @@ def test_ping_is_bound_to_n3_and_always_rolls_back(nm, monkeypatch, outcome):
         with pytest.raises(subprocess.SubprocessError):
             net.run(nm, ping=True)
     assert nm.events == ['checkpoint', 'activate', 'ping', 'rollback']
+    assert not nm.renewals
 
 
 @pytest.mark.parametrize('change', [{'dev': 'eth0'}, {'gateway': '192.168.60.4'}, {'prefsrc': '10.0.0.1'}])

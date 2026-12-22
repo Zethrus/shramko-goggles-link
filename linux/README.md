@@ -302,8 +302,33 @@ the number of frames in flight when TCP closes.
 Separate cases cover a route conflict, failed startup, stream loss, Ctrl+C,
 failed display restoration, failed network rollback and an unplugged adapter.
 Unplugging leaves both restorations unconfirmed. The simulation changes no real
-network settings. It does not test the 90-second NetworkManager timer, the N3
-hardware decoder or a visible picture on firmware `01.00.0600`.
+network settings and cannot confirm a picture on firmware `01.00.0600`.
+
+#### Simulate a flight beyond the network timeout
+
+The live `--network-test` and `--ping-test` commands still use a single 90-second
+checkpoint. Only the offline session connects frame progress to renewal.
+[NetworkManager's checkpoint API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.html)
+sets the new deadline relative to the time of each adjustment. The simulation
+checks the adapter, active connection and routes every 30 seconds during video
+and requests another 90 seconds on the same checkpoint. Stalled video stops
+renewals. A failed renewal ends streaming before the pending frame is sent.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_network.py tests/test_linux_n3_video.py -k 'checkpoint or offline_session'
+N3_TEST_ENDURANCE=1 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s 'tests/test_linux_n3_video.py::test_automatic_recovery[nvenc]'
+```
+
+The first command advances a simulated clock through two hours and 240 renewals.
+It also checks expiry without progress, a changed adapter, a changed profile,
+conflicting routes and a renewal timeout. The second runs two minutes of
+generated video in real time with the simulated network. Neither test measures
+real D-Bus authorization or latency on the video thread.
+
+On the Omarchy RTX 3060 run, the simulated checkpoint renewed at 30.01, 60.03,
+90.03 and 120.05 seconds. The simulated display received 7,198 of 7,200 pictures.
+One was deliberately rejected and one waited for a keyframe. After streaming,
+the host checked the display service and verified network rollback.
 
 ### Offline codec comparison and recovery
 
