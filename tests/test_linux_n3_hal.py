@@ -27,6 +27,10 @@ HAL_FUNCTIONS = {
     'ion_custom_export_share_handle': (0x76390, 176), 'ion_custom_import_share_handle': (0x76440, 176),
     'ion_custom_sync': (0x764f0, 148), 'duss_hal_attach_ion_mem': (0x76b20, 420),
     'duss_hal_attach_disp': (0xbcc60, 348), 'platform_disp_hal_class_get': (0xc8fd0, 740),
+    'duss_hal_display_get_feature': (0x64410, 44), 'display_get_feature': (0xc1420, 240),
+    'ioctl_disp_get_feature': (0xc9ea0, 1104),
+    'duss_hal_display_get_plane_order': (0x648a0, 48), 'display_get_plane_order': (0xc3c90, 8),
+    'duss_hal_display_get_property': (0x65060, 48), 'ioctl_disp_get_property': (0xceca0, 292),
     'duss_hal_display_register_frame_cycle_callback': (0x64900, 48),
     'duss_hal_display_set_frame_cycle': (0x64930, 48),
     'duss_hal_display_register_vsync_callback': (0x64960, 48),
@@ -242,6 +246,8 @@ def check_stock_interfaces(extract, version):
         expected.update('duss_hal_' + suffix for suffix in cleanup)
         if version == '0600' and name == 'test_disp':
             expected.update(DISPLAY_CONTROLS)
+            expected.update({'duss_hal_display_get_feature', 'duss_hal_display_get_plane_order',
+                             'duss_hal_display_get_property'})
             expected.update({'duss_hal_display_dsync_init', 'duss_hal_display_dsync_deinit',
                              'duss_hal_display_pushframe_dsync'})
         assert expected <= imports, (name, sorted(expected - imports))
@@ -350,6 +356,10 @@ def test_n3_library_sources():
     files = {v: _inventory(v) for v in INVENTORIES}
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
+    for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
+                   'test_djidss_close_user_app'):
+        path = f'bin/{script}.sh'
+        assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     names = {'hal': 'libduml_hal.so', 'vc': 'libduml_vcodec.so'}
     targets = {digest: (versions, names[role]) for digest, (versions, role) in LIBRARY_HASHES.items()}
     targets.update({digest: (versions, DECODER) for digest, versions in DECODER_HASHES.items()})
@@ -482,8 +492,8 @@ def test_n3_hal_function_indexes():
             reader = csv.reader(stream)
             assert next(reader) == ['binary', 'addr', 'addr_hex', 'size', 'hash', 'name']
             for library, address, _, size, signature, name in reader:
-                if library == 'libduml_hal.so' and name in HAL_FUNCTIONS and int(size) > 16:
-                    # The index uses Ghidra's image base and includes same-name import stubs.
+                if library == 'libduml_hal.so' and name in HAL_FUNCTIONS and int(size) not in (1, 16):
+                    # Exclude import records but keep the 8-byte display_get_plane_order implementation.
                     functions[name] = int(address) - 0x100000, int(size)
                 if library in large and int(size) > 16:
                     large[library].append((int(address), name, int(size), signature))

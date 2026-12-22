@@ -167,6 +167,13 @@ def _check_display_headers(extract):
                     Path(__file__).with_name('n3_display_layout.c')], check=True)
     for name in (display, dss, frame, eventpoll):
         headers[name] = ' '.join(headers[name].split())
+    proc = headers[dss].split('struct dji_display_proc {', 1)[1].split('};', 1)[0]
+    for entry in ('status', 'plane', 'irqs'):
+        assert f'struct proc_dir_entry *{entry};' in proc
+    plane = headers[dss].split('struct dji_plane_status_info {', 1)[1].split('};', 1)[0]
+    assert 'uint32_t frame_count;' in plane and 'struct dji_fb_frame_node *dma_frame_node;' in plane
+    assert 'struct dji_frame_buffer_info *curr_frame;' in plane and 'int total_frame_drop;' in plane
+    assert 'struct dji_display_feature { int num_vops; unsigned int disp_supported_vops_bitmap;' in headers[display]
     assert '#define EPOLLRDHUP (__force __poll_t)0x00002000' in headers[eventpoll]
     assert '#define EPOLL_CTL_ADD 1' in headers[eventpoll]
     assert '#define EPOLL_CTL_DEL 2' in headers[eventpoll]
@@ -197,6 +204,24 @@ def _check_display_headers(extract):
     assert 'enum dji_pixel_fmt pixel_format; void *user_ctx; unsigned long long ion_handle;' in headers[frame]
 
 
+def _check_display_diagnostics(extract):
+    """Inspect the stock scripts as text only. Their spellings disagree."""
+    for name, separator, minimum in [
+        ('simulator_test', 'plnae', '250'), ('test_workmode_switch', 'plnae', '50'),
+        ('test_scale_percent_switch', 'plnae', '400'), ('test_wl_codec', 'plane', '$min_frame_cnt'),
+    ]:
+        script = extract(name + '.sh', 'bin').read_text(encoding='utf-8')
+        if name == 'simulator_test':
+            assert 'ZV900 SIMULATOR TEST' in script
+        reader = script.split('function getLcdcVideoPlaneCount()', 1)[1].split('\n}', 1)[0]
+        assert 'cat /proc/display/plane' in reader and 'grep "frame cnt:"' in reader, name
+        for delimiter in ('VOP', separator):
+            assert f"awk -F{delimiter} '{{print $2}}'" in reader, name
+        assert script.count('$(getLcdcVideoPlaneCount)') >= 2 and f'$frame_diff -lt {minimum} ]' in script, name
+    status = extract('test_djidss_close_user_app.sh', 'bin').read_text(encoding='utf-8')
+    assert 'cat /proc/display/status | grep "user pid"' in status
+
+
 def _check_display_boot(extract):
     """Trace the 0600 normal boot request without running init or the scripts."""
     init = extract('init.e3t.rc', 'etc/init').read_text(encoding='utf-8')
@@ -221,7 +246,7 @@ def _check_display_boot(extract):
         'on property:dji.glasses_service=0 stop dji_glasses')
 
 
-def _check_session_paths(system, vendor):
+def _check_image_paths(system, vendor):
     """Check the stock mount entry and direct references, without inferring runtime cleanup."""
     fstab = subprocess.check_output(['debugfs', '-R', 'cat /etc/fstab.e3t', vendor], text=True)
     data, = (row.split() for row in fstab.splitlines() if row.split()[1:2] == ['/data'])
@@ -229,7 +254,8 @@ def _check_session_paths(system, vendor):
     for path in (system, vendor):
         with path.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
             assert image.find(b'/data/local/tmp') >= 0
-            for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so'):
+            for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
+                         b'/proc/display/irqs'):
                 assert image.find(name) == -1, (path.name, name)
 
 
@@ -252,8 +278,9 @@ def test_n3_archive():
         if version == '0600':
             check_runtime_exports(extract)
             _check_display_headers(extract)
+            _check_display_diagnostics(extract)
             _check_display_boot(extract)
-            _check_session_paths(system, system.with_name('vendor.img'))
+            _check_image_paths(system, system.with_name('vendor.img'))
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):

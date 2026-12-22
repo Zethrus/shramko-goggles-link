@@ -219,14 +219,17 @@ static void check_missing_and_restart(void)
     // Even a misrouted 0600 vsync snapshot with the same frame index cannot release slot 0.
     uint32_t snapshot[FRM_DESC_SZ / sizeof(uint32_t)] = {0};
     PUT_U32(snapshot, 0xb4, GET_U32(old.frames[0], 0xb4));
-    for (int tick = 1; tick <= LIMIT_TICKS; tick++) {
+    // Exceed the legacy simulator script's 250-frame threshold using only the other slot.
+    enum { RETURNS = 300 };
+    for (int n = 1; n <= RETURNS; n++) {
         assert(offer(&old, 1));
         complete(&old, 4, snapshot, &old);
         complete(&old, 4, NULL, &old); // The peek failed.
         assert(!old.rx.ret_count && !offer(&old, 0));
         pop(&old, 1);
-        service(&old, tick, 0);
+        service(&old, n * LIMIT_TICKS / RETURNS, 0);
     }
+    assert(old.rx.st_popped == RETURNS && old.rx.st_pushed == RETURNS + 1);
     assert(old.state == TIMED_OUT && !offer(&old, 1) && old.free_mask == ALL_FREE - 1);
     start(&fresh);
     assert(offer(&fresh, 0));

@@ -741,10 +741,10 @@ cannot confirm that every frame was returned.
 | Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
 
 The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
-46 exported display functions. The 0600 and 0900 indexes agree on
+53 exported display functions. The 0600 and 0900 indexes agree on
 their addresses, sizes and normalized signatures. Both inventories give
 the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
-those 46 functions. These comparisons cannot establish kernel behavior
+those 53 functions. These comparisons cannot establish kernel behavior
 or identical display timing across releases.
 
 The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
@@ -849,7 +849,7 @@ monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
 The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
-exports alongside the 46 display exports. Of 587 binaries in each of the
+exports alongside the 53 display exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
 private worker behaves on 0900 or when either kernel finishes a DMA read.
@@ -1042,6 +1042,50 @@ and live sink are
 `ev_89adf884e3c9f6e350799792a4e092ebff6431002f04975b9d541928e166ecc2`,
 `ev_45274c7f638c693d9947fed195be6d68eb6663e46fd076e89585a9709cf3d7e4`
 and `ev_be95438833d243e72a3b3f4724cc38d05a9935a520a04dc1da2b5a66e3a9d06e`.
+
+### Can display diagnostics confirm a frame return?
+
+**Keep the deadline for each submitted frame.** The 0600 stock tests
+look for a rising frame count or a list of display clients. Neither
+observation identifies a particular descriptor that the receiver can reuse.
+
+The [archive check](../tests/test_linux_n3_archive.py) reads five stock
+scripts as text. The [inventories](../tests/test_linux_n3_hal.py) give
+each script the same file hash on 0600, 0900 and 1000. The tests never
+run these scripts or read a live headset.
+
+| Script in the system image | What it looks for |
+|---|---|
+| `bin/simulator_test.sh` lines 127–175 | An increase of at least 250 over five seconds. The script labels itself [ZV900](../docs/research/n3/N3_FIRMWARE_0600.md), so this threshold says nothing about N3 performance. |
+| `bin/test_workmode_switch.sh` lines 56–94 | An increase of at least 50 over two seconds. |
+| `bin/test_scale_percent_switch.sh` lines 33–80 | An increase of at least 400 over ten seconds. |
+| `bin/test_wl_codec.sh` lines 26–35 and 121–159 | A count difference compared with configurable rate limits. |
+| `bin/test_djidss_close_user_app.sh` lines 36–39 | Lines containing `user pid` in `/proc/display/status`. A process ID gives no frame ownership information. |
+
+All four counter readers select the first block after `VOP` in
+`/proc/display/plane` and extract `frame cnt:`. The first three split
+on the literal spelling `plnae`. The codec test uses `plane`. None
+checks the selected plane ID. The live spelling, which frames count
+and whether the counter belongs to VIDEO0 remain unverified.
+
+The internal `dji_dss.h` header lists `status`, `plane` and `irqs`.
+It separates the counter from the current frame, DMA node and drop count.
+The HDMI module's debug types corroborate those fields. Neither plaintext
+image contains the literal path `/proc/display/irqs`. The header alone
+cannot establish that the file exists or which values it exposes.
+
+In the 0600 HAL, `ioctl_disp_get_feature` queries capabilities at
+`0xc9f48`, `0xca048` and `0xca134`. The property query at `0xced20`
+uses the image-processing interface. `display_get_plane_order` at
+`0xc3c90` returns zero without writing a result. None of these calls
+supplies a list of returned frames. REA record
+`ev_89afa1a6c3cf8b317aedb73d14e144ce5419ccd76785243961e6f09ab678c0f6`.
+
+The [PC ownership test](../tests/n3_receiver_ownership.c) withholds the
+first return while another buffer completes 300 times. After 301 pushes
+and 300 matching returns, the first buffer still times out and stays out
+of circulation. A fresh session ignores its late return. This tests the
+receiver's bookkeeping without assuming how the kernel counts frames.
 
 ### Which kernel contains the 0600 display driver?
 
@@ -1915,8 +1959,9 @@ and [compositor queue](#does-the-stock-display-engine-confirm-frame-release)
 check descriptor identity. Their callbacks, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
 the [ION notification](#can-the-ion-memory-callback-confirm-frame-release),
-the [DMA-BUF interfaces](#does-0600-expose-a-display-fence)
-and [output pattern controls](#can-a-built-in-pattern-release-the-last-frame)
+the [DMA-BUF interfaces](#does-0600-expose-a-display-fence),
+[output pattern controls](#can-a-built-in-pattern-release-the-last-frame)
+and [display diagnostics](#can-display-diagnostics-confirm-a-frame-return)
 all leave the final hardware read unconfirmed.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
