@@ -897,25 +897,44 @@ def reference_nv12(encoded):
                                     '-f', 'rawvideo', 'pipe:1'], input=encoded, timeout=15)
 
 
-@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc', 'libx265', 'hevc_nvenc'])
 def test_stock_player_http_candidate(encoder):
     """Host FFmpeg only. Require decoded video while the HTTP response is still open."""
     if sys.platform != 'linux' or not shutil.which('ffmpeg'):
         pytest.skip('requires Linux and FFmpeg')
-    if encoder == 'nvenc' and os.getenv('N3_TEST_NVENC') != '1':
+    if encoder.endswith('nvenc') and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     frames = 24
-    video = subprocess.check_output(x264_command(frames) if encoder == 'x264' else n3.command(frames=frames), timeout=25)
     ff = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
+    if encoder in ('libx265', 'hevc_nvenc'):
+        # HEVC stays in this PC test. The bundled VIDEO0 receiver expects AVC.
+        codec = 'hevc'
+        if not shutil.which('ffprobe'):
+            pytest.skip('requires FFprobe for HEVC validation')
+        if encoder == 'hevc_nvenc':
+            cmd = n3.codec_trial_command(codec)
+            cmd[cmd.index('-frames:v') + 1] = str(frames)
+        else:
+            if b'libx265' not in subprocess.check_output([*ff, '-encoders'], timeout=5):
+                pytest.skip('requires FFmpeg with libx265')
+            cmd = [*ff, *n3.synthetic_input(), '-c:v', encoder, '-preset', 'ultrafast', '-tune', 'zerolatency',
+                   '-x265-params', 'pools=2:log-level=error', '-pix_fmt', 'yuv420p', '-bf', '0',
+                   '-b:v', n3.video.DEFAULT_BITRATE, '-frames:v', str(frames), '-f', codec, 'pipe:1']
+    else:
+        codec = 'h264'
+        cmd = x264_command(frames) if encoder == 'x264' else n3.command(frames=frames)
+    video = subprocess.check_output(cmd, timeout=25)
+    if codec == 'hevc':
+        n3.decode(video, frames, codec)
     # The 0600 network component signals a missing audio stream. Add silence without capturing audio.
-    ts = subprocess.check_output([*ff, '-r', str(n3.FPS), '-f', 'h264', '-i', 'pipe:0',
+    ts = subprocess.check_output([*ff, '-r', str(n3.FPS), '-f', codec, '-i', 'pipe:0',
                                   '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={frames / n3.FPS}',
                                   '-c:v', 'copy', '-c:a', 'aac', '-muxdelay', '0', '-f', 'mpegts', 'pipe:1'],
                                  input=video, timeout=15)
     assert len(ts) > 188 and len(ts) % 188 == 0
     hashes = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
               '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
-    reference = subprocess.check_output([*ff, '-f', 'h264', '-i', 'pipe:0', *hashes], input=video, timeout=15)
+    reference = subprocess.check_output([*ff, '-f', codec, '-i', 'pipe:0', *hashes], input=video, timeout=15)
     expected = [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
     assert len(expected) == frames
     received = []

@@ -299,7 +299,7 @@ def _check_image_paths(system, vendor):
                 assert first == -1
             assert image.find(b'/data/local/tmp') >= 0
             for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
-                         b'/proc/display/irqs'):
+                         b'/proc/display/irqs', b'extra_blending'):
                 assert image.find(name) == -1, (path.name, name)
 
 

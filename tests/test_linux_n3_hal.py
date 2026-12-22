@@ -262,6 +262,30 @@ def _check_rtpts_pipeline(extract, configured):
                     '_ZN3dji12RtptsDemuxer19destroyRtptsDemuxerEPS0_'} <= _imports(report) & _exports(transport)
 
 
+def _check_video_profiles(extract, config, names, player):
+    """Check the AVC and HEVC roles separately from the choice of display sink."""
+    video, = (pipe for pipe in config['MediaPipes'] if pipe['MediaType'] == 'Video')
+    assert {p['Codec'] for p in video['AllProfiles']} == {'avc', 'hevc'}
+    render = video['Render']
+    assert render['Name'] == 'iv_renderer.yuv' and render['DefaultChannel'] == 'lcdc0_dsi'
+    screen, = (s for s in render['NativeScreenConfig'] if s['Channel'] == render['DefaultChannel'])
+    assert (screen['OutWidth'], screen['OutHeight']) == (1920, 1080)
+    assert {'libOmxVC8000DCodec.so', 'libOmxDispSink.so', 'libOmxLiveDispSink.so'} <= names
+
+    codec = extract('libOmxVC8000DCodec.so')
+    data = codec.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == '0e4665cbf5f0eecaab26b79bff899ca5a8d767a91504a4392d48bb336543a38d'
+    for role in (b'video_decoder.avc', b'video_decoder.hevc'):
+        assert role + b'\0' in player and role + b'\0' in data
+        assert b'OMX.dji.' + role + b'.vc8000d\0' in data
+    assert b'vc8000d\0' in player and b'.overlay\0' in player
+    report, needed, _ = _elf(codec)
+    assert 'libduml_vcodec.so' in needed
+    wrapper, _, _ = _elf(extract('libduml_vcodec.so'))
+    assert {'duss_hal_attach_vdec', 'duss_hal_vdec_decstrm', 'duss_hal_vdec_reset',
+            'duss_hal_detach_vdec'} <= _imports(report) & _exports(wrapper)
+
+
 def _check_stock_player(extract):
     """Pin the inspected 0600 player path without loading any device libraries."""
     modes = json.loads(extract('dji_media_service.json', 'etc').read_bytes())['modes']
@@ -290,9 +314,10 @@ def _check_stock_player(extract):
     assert 'libOmxPlayer.so' in needed
 
     component = b'OMX.dji.net_demuxer.http\0'
-    player = extract('libOmxPlayer.so')
+    player = extract('libOmxPlayer.so').read_bytes()
+    _check_video_profiles(extract, config, names, player)
     demux = extract('libOmxFFNetDemuxer.so')
-    assert component in player.read_bytes() and component in demux.read_bytes()
+    assert component in player and component in demux.read_bytes()
     client, needed, _ = _elf(demux)
     assert 'libffmpeg4.so' in needed
     ffmpeg = extract('libffmpeg4.so')
@@ -372,6 +397,8 @@ def check_stock_interfaces(extract, version):
                 _check_display_queue(extract, report, needed)
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_output_src_set'}
             else:
+                suffix = b'overlay' if name == 'libOmxDispSink.so' else b'liveview'
+                assert b'OMX.dji.iv_renderer.yuv.' + suffix + b'\0' in path.read_bytes()
                 expected.add('register_vsync_callback')
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_plane_fcolor_set'}
                 assert '_ZN3dji11DisplaySink13setFalseColorEP30OMX_CONFIG_VIDEOFALSECOLORTYPE' in _exports(report)
@@ -416,6 +443,8 @@ def check_library(path, version=None, decoder=None):
             print('matching unversioned function names', sorted(matches))
             if build == '0600':
                 assert len(matches) == 29
+                assert {'HevcDecInit', 'HevcDecDecode', 'HevcDecNextPicture', 'HevcDecPictureConsumed',
+                        'HevcDecGetBufferInfo', 'HevcDecAddBuffer', 'HevcDecRelease'} <= _exports(provider)
                 assert {'DecInit', 'DecDecode', 'DecDMVConsumed', 'DecPictureConsumed',
                         'DecSetPictureBuffers', 'DWLMallocLinear'} <= matches
     lookups, required = _loader()
@@ -455,9 +484,9 @@ def test_n3_library_sources():
         pytest.skip('set N3_INVENTORY_DIR to all eight N3 inventories')
     files = {v: _inventory(v) for v in INVENTORIES}
     assert all('etc/omx_comp.txt' not in inventory for inventory in files.values())
-    for path in ('etc/omx_config.json', 'etc/rtp_player_pipe_aac.json', 'lib64/librtpts_demuxer.so'):
+    for path in ('etc/omx_config.json', 'etc/rtp_player_pipe_aac.json', 'lib64/librtpts_demuxer.so', 'etc/player_cfg.json'):
         assert len({inventory[path] for inventory in files.values()}) == 1, path
-    for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so'):
+    for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so', 'lib64/libOmxVC8000DCodec.so'):
         assert files['0600'][path] != files['0900'][path] == files['1000'][path], path
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
@@ -568,7 +597,11 @@ def _check_decoder_init(old, new):
                                  ('DWLFreeLinear', 72, True), ('DWLRelease', 820, False),
                                  ('DecInit', 1460, False), ('DecRelease', 252, True),
                                  ('H264DecInit', 1640, False), ('H264DecGetBufferInfo', 364, False),
-                                 ('H264DecAddBuffer', 1720, False), ('H264DecNextPicture', 472, True)]:
+                                 ('H264DecAddBuffer', 1720, False), ('H264DecNextPicture', 472, True),
+                                 ('HevcDecInit', 1256, False), ('HevcDecDecode', 5004, False),
+                                 ('HevcDecGetBufferInfo', 408, False), ('HevcDecAddBuffer', 2060, False),
+                                 ('HevcDecNextPicture', 192, True), ('HevcDecPictureConsumed', 296, False),
+                                 ('HevcDecRelease', 556, True)]:
             if binary == 'vsi_jpeg_testdec' and not name.startswith('DWL'):
                 continue
             (a, b), = [(a, b) for a, b in pairs if a[1] == name]
@@ -586,7 +619,7 @@ def test_n3_hal_function_indexes():
         data = (Path(directory) / filename).read_bytes()
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
-                                             'libOmxDispSink.so', 'libOmxLiveDispSink.so',
+                                             'libOmxDispSink.so', 'libOmxLiveDispSink.so', 'libOmxVC8000DCodec.so',
                                              'libOmxCore.so', 'libOmxRtptsDemuxer.so',
                                              'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
@@ -646,6 +679,7 @@ def test_n3_hal_function_indexes():
 
     # Same row counts can hide changes. Compare the player libraries with known .text results.
     for library, count, matches in [('libDjiMediaPlayerServer.so', 532, 532),
+                                    ('libOmxVC8000DCodec.so', 495, 194),
                                     ('libOmxFFNetDemuxer.so', 373, 370), ('libOmxPlayer.so', 1122, 388)]:
         assert sum(old[library].values()) == sum(new[library].values()) == count
         assert sum((old[library] & new[library]).values()) == matches

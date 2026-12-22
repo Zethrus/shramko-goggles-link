@@ -164,7 +164,7 @@ uses a different source component. The FFmpeg protocol table says nothing
 about whether the stock interface can select that pipeline.
 
 The [localhost test](../tests/test_linux_n3_video.py) sends 24 generated
-1080p60 pictures as H.264 in MPEG-TS over chunked HTTP. It copies the
+1080p60 pictures as H.264 or H.265 in MPEG-TS over chunked HTTP. It copies the
 encoded video and adds a timed silent AAC track. In the first trial
 `-shortest` advertised AAC but emitted zero audio packets. The test now
 sets the silence duration explicitly and requires audio decoding.
@@ -184,6 +184,42 @@ are `ev_6df7a0134a413da73e9c34b06f13fc3dc3cfddbdf2e16839da234d5cacbff5b0`,
 `ev_9700874cb07a1e9ee4c43c1566906d9dc5f7c20e796635ecd8751c3c12abd450`,
 `ev_88f4c81f11c52fa0d7383f955278e3021125af69fec9620cd67f0fe4ca93b90a`
 and `ev_e27768c99ddbeb828dc3b9d9ac3f8c63237c5bd048fa09f8b983e267f06b8c65`.
+
+### What can 0600 decode and display with HEVC?
+
+**The firmware contains an HEVC decoder path. The codec that produced
+the [community picture](README.md#how-to-interpret-the-community-reports)
+is still unknown.** The report lists two sender codecs and names the AVC
+decoder. Even a confirmed H.265 sender setting would leave the actual
+decoder and display output unverified.
+
+| Stage in the 0600 libraries | Static evidence, with ELF-relative addresses |
+|---|---|
+| Player | In `libOmxPlayer.so`, `initVideoDecoderAndSplitter` at `0x5f1e0` selects separate AVC and HEVC roles. The VC8000D branch appends `vc8000d` to the component name. |
+| Decoder component | `libOmxVC8000DCodec.so` registers `OMX.dji.video_decoder.avc.vc8000d` and `OMX.dji.video_decoder.hevc.vc8000d` in its factory table. Its `init` at `0x10b00` checks the input format and can fall back to the role name. It selects 0 for AVC and 1 for HEVC. |
+| Decoder implementation | In `libduml_vcodec.so`, `vsi_dec_init` at `0x41a50` maps those values to 2 and 1 respectively. In `lib_vc_decoder.so`, `DecInit` at `0x2c730` selects the H.264 or HEVC function table. The HEVC initialization path calls `HevcDecInit` at the call site `0x2e04c`. |
+| Display | The default `lcdc0_dsi` channel in `player_cfg.json` specifies 1920×1080. `initVideoOutChannels` at `0x73350` has branches that append `.overlay`. The installed YUV components end in `.overlay` and `.liveview`. Neither reconstructed image contains the literal `extra_blending`. There is no evidence that this label in the report refers to the stock overlay. |
+
+Both sinks import display submission, frame callbacks and plane release.
+Changing the codec leaves [buffer lifetime](#descriptor-identity-through-the-0600-display-library)
+and recovery unresolved. Across the eight inventories the player configuration
+is identical, but only 194 of 495 indexed VC8000D component rows match
+between 0600 and 0900. The [decoder comparison](#initialization-and-memory-allocation-on-0600)
+also finds changes inside the HEVC implementation.
+
+The PC test above passed with libx265 and RTX 3060 HEVC NVENC at a
+12 Mbit/s target. FFprobe confirmed 24 HEVC pictures at 1920×1080 with
+no B-frames. Each decoded frame hash matched its own encoder's direct
+decode, including the first picture before the HTTP response finished.
+The [separate receiver test](README.md#test-the-bundled-receivers-frame-reader)
+withheld all 360 HEVC pictures. The bundled receiver still selects AVC.
+No headset playback, live source selection or display restoration was tested.
+
+REA records for the player, component, wrapper and decoder are
+`ev_0723d11cb1dd195ec0b7dde30361969bd1a1285b8659b895ea81d02d8dba1f06`,
+`ev_28383ac663fe8aece164b8ad39053fb975bcc126cb022fb9a4c6b3732a6217fe`,
+`ev_760af2fa5407054b522f61efdb8967a1ee12fc489bcb5fe85a17ec38f7f818cf`
+and `ev_5de95f62f84b3444f3d3936ef2f568fa67cac7eba98ce4b2e845be222b769817`.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 
@@ -406,6 +442,13 @@ No firmware code was executed.
 | `H264DecGetBufferInfo` | 364 | Different |
 | `H264DecAddBuffer` | 1,720 | Different |
 | `H264DecNextPicture` | 472 | Same |
+| `HevcDecInit` | 1,256 | Different |
+| `HevcDecDecode` | 5,004 | Different |
+| `HevcDecGetBufferInfo` | 408 | Different |
+| `HevcDecAddBuffer` | 2,060 | Different |
+| `HevcDecNextPicture` | 192 | Same |
+| `HevcDecPictureConsumed` | 296 | Different |
+| `HevcDecRelease` | 556 | Same |
 
 Of the decoder library's 598 larger records, 348 retained both size and
 hash, 249 changed hash alone and one changed both. All positions shifted

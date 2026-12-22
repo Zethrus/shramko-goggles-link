@@ -93,6 +93,8 @@ frame boundaries, and the receiver needs to recognize HEVC keyframes before it w
 the stream. Even with both changes, the receiver would still have to select and initialize
 an HEVC decoder and present its output on the target firmware. The decoder configuration
 structure names an HEVC mode, but this build always selects AVC (H.264).
+The [0600 HEVC analysis](N3_RECEIVER.md#what-can-0600-decode-and-display-with-hevc)
+traces the stock decoder and shows which parts of playback passed on the PC.
 
 The [Omarchy integration assessment](N3_RECEIVER.md#omarchy-integration-decision-after-the-liftoff-tests)
 separates the real flight results from the simulated receiver tests. It covers
