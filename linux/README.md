@@ -62,7 +62,7 @@ It does not read the installed firmware version.
 |---|---|---|
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
-| USB networking with temporary IPv4 | The N3 answered 12 of 12 pings across a [five-minute Liftoff test](#check-n3-connectivity-during-a-simulator-flight). The original state was verified separately after DHCP retries. | Video receiver availability and display recovery after a stream |
+| USB networking with temporary IPv4 | The N3 answered 12 of 12 pings in each of [two five-minute Liftoff tests](#check-n3-connectivity-during-a-simulator-flight). The revised helper verified restoration after DHCP retries. | Video receiver availability and display recovery after a stream |
 | [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether the N3 decoder and display work on `0600` |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
@@ -231,6 +231,13 @@ for about five minutes. The entire selected monitor, including notifications,
 is captured in memory. Video stays on localhost. Leave the N3 connected until
 the helper confirms restoration. Ctrl+C ends the test early.
 
+Keep the desktop visible while waiting for authorization. A late approval can
+create a checkpoint even after the command times out. If NetworkManager reports
+that the adapter already belongs to a checkpoint, let the earlier test's
+90-second checkpoint expire. Avoid deleting other checkpoints. A DHCP retry
+during authorization can also change the starting profile. The helper then
+stops before assigning an address. Wait for the adapter to settle and retry.
+
 The helper verifies the direct route and sends one ICMP echo to `192.168.60.2`
 bound to the N3 adapter before sharing, at each checkpoint renewal (about
 every 30 seconds) and after sharing stops. A failed check ends the test and
@@ -249,8 +256,32 @@ check matched the initial state, active and saved profile IDs and default routes
 The original 12-second check ended before the detailed frame report printed.
 Repeat counts and the largest frame gap are unknown for this run. The helper
 now prints timing before rollback and reserves the final pass for verified
-restoration. The longer DHCP wait has been tested with a simulated clock.
-Verification on the physical adapter is pending.
+restoration.
+
+The Liftoff retest at `9660165e` began with the physical N3 adapter disconnected
+in NetworkManager, USB carrier up and no host IPv4 address. All 18,000 frames
+decoded on localhost over one connection. The N3 answered 12 of 12 pings
+(0.180–0.405 ms, mean 0.246 ms) across 10 checkpoint renewals.
+
+| Liftoff retest | Result |
+|---|---:|
+| First to last frame received on localhost | 299.737 s at 60.05 fps |
+| Receiver gap median / p95 / maximum | 16.58 / 18.73 / 69.36 ms |
+| GStreamer input / output | 17,977 / 18,000 frames |
+| GStreamer repeated / dropped | 403 / 379 frames |
+| FFmpeg input complete to send median / p95 | 3.68 / 4.51 ms |
+| Packet send to localhost read median / p95 | 0.11 / 0.18 ms |
+
+The only receiver gap above 50 ms ended at frame 25, alongside a 69.62 ms
+PipeWire source gap. The repeated and dropped frames reflect local frame
+rate conversion. The N3 received no video.
+
+NetworkManager retried DHCP after rollback. The revised helper confirmed
+restoration about 207 seconds after the final connectivity report, including
+168 seconds after the DHCP wait message. It exited successfully. A separate
+check matched the pre-flight device state, active and saved profile IDs and
+default routes. No temporary address, overlapping route, test profile or
+checkpoint remained.
 
 ### N3 addressing observations
 
