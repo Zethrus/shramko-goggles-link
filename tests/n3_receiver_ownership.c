@@ -214,9 +214,16 @@ static void check_missing_and_restart(void)
 {
     display_t old = {0}, fresh = {0};
     start(&old);
+    PUT_U32(old.frames[0], 0xb4, 17);
     assert(offer(&old, 0));
+    // Even a misrouted 0600 vsync snapshot with the same frame index cannot release slot 0.
+    uint32_t snapshot[FRM_DESC_SZ / sizeof(uint32_t)] = {0};
+    PUT_U32(snapshot, 0xb4, GET_U32(old.frames[0], 0xb4));
     for (int tick = 1; tick <= LIMIT_TICKS; tick++) {
         assert(offer(&old, 1));
+        complete(&old, 4, snapshot, &old);
+        complete(&old, 4, NULL, &old); // The peek failed.
+        assert(!old.rx.ret_count && !offer(&old, 0));
         pop(&old, 1);
         service(&old, tick, 0);
     }

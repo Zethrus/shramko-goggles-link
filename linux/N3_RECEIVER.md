@@ -735,10 +735,10 @@ cannot confirm that every frame was returned.
 | Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
 
 The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
-nine exported display functions. The 0600 and 0900 indexes agree on
+27 exported display functions. The 0600 and 0900 indexes agree on
 their addresses, sizes and normalized signatures. Both inventories give
 the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
-those nine functions. These comparisons cannot establish kernel behavior
+those 27 functions. These comparisons cannot establish kernel behavior
 or identical display timing across releases.
 
 The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
@@ -751,6 +751,54 @@ respectively are `ev_e7b36f1f362ee2cf2f7223c869d49139418b6e9568ea9e8dee7c5e8f0cd
 `ev_e5f256440375c17ae86e24a4abf46b4b9691bcf4ed90b67a059b5568691c5da2`
 and `ev_b926325f0c53d0a9f78e81ea7bcf65ac395d9f39c508c37fc67fa3efa8ded98d`.
 The null argument and error path were checked in AArch64 disassembly.
+
+### Can a display signal confirm the last hardware read?
+
+**No such guarantee was found in the 0600 interfaces examined.** The
+display worker at 0xc18f0 waits for refresh, checks which frames are
+visible, then collects returned frame addresses in a separate pass.
+Only the last pass supplies normal frame returns. Keep the copy and its
+memory handle valid until the [reader has finished](#dedicated-last-frame-buffer)
+and release is independently confirmed in the PC model.
+
+| Signal in the 0600 HAL | What the caller can observe |
+|---|---|
+| `wait_sync_signal` | At 0xc421c the wait uses the display output ID. The helper calls `GET_VSYNC` at 0xcbc30 without a frame address or index. Success identifies no particular frame. |
+| Vsync callback | After the wait at 0xc1a7c the worker clears an 816-byte stack buffer and calls `PEEK_DISPLAYING_FRAME` at 0xc1bc0 for an enabled plane with a callback. The callback at 0xc1b78 receives the temporary snapshot or null on failure. |
+| Frame return callback | The separate `POP_FRAME` call at 0xc1c50 supplies the [recycle group](#descriptor-identity-through-the-0600-display-library). Explicit plane release has its own return path. A snapshot cannot substitute for either. |
+| `set_frame_cycle` | Mode 1 sets the worker stop flag and attempts a join at 0xc1f8c. The code ignores the join result and frees the task. This controls the worker without establishing when the display stops reading pixels. |
+
+The snapshot can match the submitted frame index. The push reads it at
+descriptor offset 0xb4 (0xcc12c) and the peek writes it at the same
+offset (0xcbe10). The [ownership test](../tests/n3_receiver_ownership.c)
+deliberately sends that matching snapshot and a null peek result to the
+return handler. Neither recycles the held buffer or extends its deadline.
+
+**Both callbacks share a context pointer per plane.** Registration stores
+different functions at offsets 0x1d0 and 0x1d8 but both write the context
+at 0x1e0 (0xc3fd8 and 0xc4118). The stock live sink passes the same object
+in both calls at 0x16b38 and 0x16ba0. Registering a second context for
+monitoring would replace the first one.
+
+**Six exported wrappers lack targets in the inspected initialization path.**
+`duss_hal_attach_disp` clears 0x2a0 bytes, calls `platform_disp_hal_class_get`
+and copies the table at 0xbccfc, 0xbcd04 and 0xbcdb0. The last populated
+slot is 0x268. The public epoll wait, plane peek, plane pop, dsync init,
+dsync deinit and dsync push wrappers read slots 0x270 through 0x298 and
+return −1009 for a null slot. This explains why imports in `test_disp`
+alone cannot establish support. The worker calls internal helpers directly.
+
+The [0600 header check](../tests/test_linux_n3_archive.py) distinguishes
+the refresh, peek, pop and release commands. The declared VOP events cover
+port enable and disable, the start of frame submission and plane acquisition.
+The internal `check_frame` declaration has no implementation in these
+headers. None of these declarations specifies a final memory read.
+
+Static AArch64 checks used the [pinned cache](#verified-0600-assistant-cache).
+REA records for the table, worker and registrations are
+`ev_00d794a90dd58771539c3c1a9ff7c649256fc9d12f328e7a61a7217143d83a33`,
+`ev_1243a6eff35b7c837c8ca40d938ae22b03fa98070f1e51c7c07433a7c367f712`
+and `ev_24d19608e2eae1948b4ab88557f4ae79a9d55ec89342c0d452884138d7d3f149`.
 
 ### What happens to the last frame in DJI's 0600 software?
 
@@ -1666,8 +1714,10 @@ The [one-picture test](#one-picture-without-buffer-reuse) avoids reusing
 the original frame. The [separate copy test](#dedicated-last-frame-buffer)
 checks that the display copy survives reuse after a simulated return.
 The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
-checks descriptor identity, but its callback cannot prove that the kernel
-has stopped reading the last frame. The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
+checks descriptor identity. Neither its callback nor the
+[display sync signals](#can-a-display-signal-confirm-the-last-hardware-read)
+prove that the kernel has stopped reading the last frame.
+The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted
 `user_ctx` address? What guarantees the last access to each descriptor and

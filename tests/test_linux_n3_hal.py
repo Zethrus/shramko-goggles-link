@@ -18,9 +18,23 @@ DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
 OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
 # ELF address and size for each 0600 display function traced through the HAL.
 DISPLAY_FUNCTIONS = {
+    'duss_hal_attach_disp': (0xbcc60, 348), 'platform_disp_hal_class_get': (0xc8fd0, 740),
+    'duss_hal_display_register_frame_cycle_callback': (0x64900, 48),
+    'duss_hal_display_set_frame_cycle': (0x64930, 48),
+    'duss_hal_display_register_vsync_callback': (0x64960, 48),
+    'duss_hal_display_wait_sync_signal': (0x64990, 48),
+    # These wrappers exist even though the 0600 class initializer leaves their slots empty.
+    'duss_hal_display_epoll_wait': (0x652e0, 48),
+    'duss_hal_display_plane_peek_displaying_frame': (0x65310, 48),
+    'duss_hal_display_plane_pop_frame': (0x65340, 48),
+    'duss_hal_display_dsync_init': (0x65370, 48), 'duss_hal_display_dsync_deinit': (0x653a0, 48),
+    'duss_hal_display_pushframe_dsync': (0x653d0, 48),
     'display_open': (0xc1510, 984), 'display_close': (0xc0f30, 1256),
+    'display_set_frame_cycle': (0xc1df0, 908), 'display_register_event_handler': (0xc6440, 860),
+    'display_register_vsync_callback': (0xc40b0, 308), 'display_wait_sync_signal': (0xc41f0, 300),
     'display_push_frame': (0xc3ca0, 300), 'display_release_plane': (0xc3900, 884),
     'display_register_frame_cycle_callback': (0xc3f70, 312),
+    'ioctl_disp_vop_get_vsync': (0xcbbe0, 280), 'ioctl_disp_vop_peek_displaying_frame': (0xcbd00, 404),
     'ioctl_disp_vop_close': (0xca910, 280), 'ioctl_disp_vop_push_frame': (0xcbea0, 1352),
     'ioctl_disp_vop_pop_frame': (0xcc3f0, 480), 'ioctl_disp_vop_release_plane': (0xcca00, 732),
 }
@@ -170,6 +184,9 @@ def check_stock_interfaces(extract, version):
         imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +(duss_hal_\w+)', report))
         expected = {symbol for _, lib, symbol in lookups if lib == role}
         expected.update('duss_hal_' + suffix for suffix in cleanup)
+        if version == '0600' and name == 'test_disp':
+            expected.update({'duss_hal_display_dsync_init', 'duss_hal_display_dsync_deinit',
+                             'duss_hal_display_pushframe_dsync'})
         assert expected <= imports, (name, sorted(expected - imports))
 
     if version == '0600':
@@ -182,8 +199,9 @@ def check_stock_interfaces(extract, version):
             report, needed, _ = _elf(path)
             assert 'libduml_hal.so' in needed
             imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_display_(\w+)', report))
-            assert {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal',
+            assert {'register_frame_cycle_callback', 'register_vsync_callback', 'push_frame', 'wait_sync_signal',
                     'release_plane', 'close'} <= imports, name
+            assert not {'dsync_init', 'dsync_deinit', 'pushframe_dsync'} & imports, name
 
 
 def test_n3_library_elf():

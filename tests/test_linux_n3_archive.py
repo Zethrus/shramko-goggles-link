@@ -126,12 +126,13 @@ def _check_display_headers(extract):
     assert hashlib.sha256(data).hexdigest() == 'e7ce123e87928c50f3484a966609f38a0b87922bc721902868ffdf99dd8aee4b'
     start = data.index(b'\xfd7zXZ\x00')
     display = './include/uapi/video/dji_display.h'
+    dss = './include/video/dji_dss.h'
     frame = './include/uapi/dji/display/dji_framebuffer_base.h'
     release = './include/generated/utsrelease.h'
     config = './include/generated/autoconf.h'
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         headers = {member.name: archive.extractfile(member).read().decode()
-                   for member in archive if member.isfile() and member.name in (display, frame, release, config)}
+                   for member in archive if member.isfile() and member.name in (display, dss, frame, release, config)}
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
     options = set(headers[config].splitlines())
     for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4'):
@@ -139,13 +140,26 @@ def _check_display_headers(extract):
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
     assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
     print('Kernel', KERNEL_0600, 'matches all three modules. DJI display support configured built-in.')
-    for name in (display, frame):
+    for name in (display, dss, frame):
         headers[name] = ' '.join(headers[name].split())
+    # A refresh, a snapshot of the current frame and a group of returned addresses are distinct.
+    for name, code in [('GET_VSYNC', '15'), ('RELEASE_PLANE', '61'), ('PUSH_FRAME', '62'),
+                       ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:
+        assert f'#define DISP_VOP_{name} _IOWR(DISP_IOC_MAGIC, 0x{code}, struct dji_disp_parm)' in headers[display]
+    assert 'int (*get_vsync)(struct dji_vop_info *vop_info);' in headers[dss]
+    assert ('int (*peek_displaying_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, '
+            'struct dji_frame_buffer_info *frame_info);' in headers[dss])
+    assert ('int (*pop_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, '
+            'struct dji_display_recycle_group *recycle_info);' in headers[dss])
+    assert ('enum dji_vop_event_type { DJI_VOP_EVENT_NONE = 0, DJI_VOP_EVENT_PORT_ENABLE, '
+            'DJI_VOP_EVENT_PORT_DISABLE, DJI_VOP_EVENT_START_PUSHFRAME, DJI_VOP_EVENT_ACQUIRE_PLANE, '
+            'DJI_VOP_EVENT_MAX, };' in headers[display])
     assert '#define MAX_NUM_RECYCLE_FRAME_GROUP 6' in headers[display]
     assert ('struct dji_display_recycle_group { int num_frames; void *frame_info[MAX_NUM_RECYCLE_FRAME_GROUP]; };'
             in headers[display])
     assert 'struct dji_display_recycle_group recycle_group;' in headers[display]
     assert '#define DJI_FRGAME_MAX_PLANES 4' in headers[frame]
+    assert 'struct dji_frame_buffer_info { unsigned int frame_index;' in headers[frame]
     assert 'enum dji_pixel_fmt pixel_format; void *user_ctx; unsigned long long ion_handle;' in headers[frame]
 
 
