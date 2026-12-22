@@ -204,11 +204,15 @@ def _check_session_files(root, phase, opened, *, watch=None, stage=None):
         if watch is not None:
             if stage is not None:
                 inspect()
-                expected = stage(tmp)
+                expected, log = stage(tmp)
+                if log is not None:
+                    opened.callback(os.close, log)
                 receiver = directory('shramko-n3', tmp)
-                watch.add(receiver, None)
+                wd = watch.add(receiver, None)
                 if os.listdir(receiver) != [expected]:
                     raise RuntimeError(f'{phase} conflict: shramko-n3')
+                if log is not None:
+                    watch.track_log(wd, receiver, log)
             for fd, names in locations:
                 watch.add(fd, names)
             watch.add(base, {'data', 'vendor'})
@@ -233,36 +237,60 @@ class _FileWatch:
             raise RuntimeError('file monitor unavailable')
         opened.callback(os.close, self.fd)
         self.names = {}
+        self.log = self.log_directory = None
 
-    def add(self, directory, names):
-        # MODIFY, ATTRIB, CLOSE_WRITE, both MOVE events, CREATE, DELETE and both SELF events.
-        mask = 0x002 | 0x004 | 0x008 | 0x0fc0
-        wd = self._libc.inotify_add_watch(self.fd, f'/proc/self/fd/{directory}'.encode(), mask)
+    # MODIFY, ATTRIB, CLOSE_WRITE, both MOVE events, CREATE, DELETE and both SELF events.
+    def add(self, target, names, *, mask=0x002 | 0x004 | 0x008 | 0x0fc0):
+        wd = self._libc.inotify_add_watch(self.fd, f'/proc/self/fd/{target}'.encode(), mask)
         if wd < 0 or wd in self.names:
             raise RuntimeError('file monitor unavailable')
         self.names[wd] = names
+        return wd
 
-    def conflict(self):
+    def track_log(self, wd, directory, log):
+        # The receiver inherits this descriptor. Any new open of its inode is unexpected.
+        self.add(log, None, mask=0x020 | 0x004 | 0x008 | 0xc00)
+        entry = os.stat('v0.log', dir_fd=directory, follow_symlinks=False)
+        if not os.path.samestat(entry, os.fstat(log)) or entry.st_nlink != 1 or entry.st_size:
+            raise RuntimeError('file preflight conflict: v0.log')
+        self.log_directory, self.log = wd, log
+
+    def _log_changed(self):
+        # Bracket the size read because the receiver can be writing concurrently.
+        try:
+            before = os.lseek(self.log, 0, os.SEEK_CUR)
+            size = os.fstat(self.log).st_size
+            return not before <= size <= os.lseek(self.log, 0, os.SEEK_CUR)
+        except OSError:
+            return True
+
+    def conflict(self, *, playing=False):
         # Bound the drain so unrelated activity cannot starve the supervisor deadline.
+        only_log = playing and self.log is not None
         for _ in range(8):
             try:
                 events = os.read(self.fd, 65536)
             except BlockingIOError:
-                return False
+                return self.log is not None and self._log_changed()
             except OSError:
                 return True
             if not events:
                 return True
             pos = 0
             while pos < len(events):
-                wd, _, _, size = self._event.unpack_from(events, pos)
+                wd, mask, _, size = self._event.unpack_from(events, pos)
                 pos += self._event.size
+                name = os.fsdecode(events[pos:pos + size].rstrip(b'\0'))
+                pos += size
+                if wd == self.log_directory and mask == 0x002 and name == 'v0.log':
+                    continue
+                only_log = False
                 # No name on overflow, watch loss or changes to the directory itself.
                 names = self.names.get(wd)
-                if not size or names is None or os.fsdecode(events[pos:pos + size].rstrip(b'\0')) in names:
+                if not size or names is None or name in names:
                     return True
-                pos += size
-        return True
+        # Yield to the deadline during continuous logging. The final drain must finish.
+        return not only_log or self._log_changed()
 
 
 def guard_session(display, lease, run, *, root, stage=None, confirm_cleanup=None, require_release=False,
@@ -306,7 +334,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
 
         display.stop = mark_stop
         try:
-            run()
+            run(monitor.log)
             # Only the plane-release model defines a clean exit as a drained display.
             if require_release and display.child is not None and display.child.returncode == 0:
                 os.write(marker, b'R')
@@ -322,7 +350,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             while True:
                 timeout = None if deadline is None else max(0, deadline - time.monotonic())
                 ready = select.select([fd, monitor.fd], [], [], timeout)[0]
-                conflict = monitor.conflict()
+                conflict = monitor.conflict(playing=True)
                 if fd in ready:
                     break
                 expired = deadline is not None and time.monotonic() >= deadline

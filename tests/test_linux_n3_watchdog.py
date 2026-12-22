@@ -520,6 +520,7 @@ def five_packets(encoder):
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'lost confirmation')
 SINGLE_CASES = ('single', 'single-leftover', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
+FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 
 
 def session_tree(root):
@@ -564,7 +565,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display.status = status
     display.stop, display.restart = stop_service, restore_service
 
-    def session():
+    def session(log_fd):
         returned = 0
         after_renewal = renewal is not None and os.getenv('N3_TEST_ENDURANCE') == '1'
 
@@ -580,6 +581,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
 
         with link() as (host, pc):
             def launch(spawn):
+                if fault == 'log-only':
+                    script = "import os,time\nfor i in range(400):\n os.write(2, b'waiting\\n'); time.sleep(.01)"
+                    return spawn(sys.executable, '-I', '-c', script, stderr=log_fd)
                 if receiver:
                     with socket.socket() as listener:
                         listener.bind(('127.0.0.1', 0))
@@ -590,7 +594,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                         if single:
                             env['N3_WATCHDOG_PROGRESS'] = fault if fault in ('single-missing', 'single-frozen') else 'single'
                         env.pop('N3_AUTO_RECOVERY', None)
-                        child = spawn(receiver, stdin=listener, env=env)
+                        child = spawn(receiver, stdin=listener, env=env, stderr=log_fd)
                         control.send(('listen', listener.getsockname()))
                         if fault == 'single-frozen':
                             stopped = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
@@ -634,25 +638,29 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             raise RuntimeError('network recovery unconfirmed')
 
     def stage(tmp):
-        name, content = ('n3_video0_rx.b64', b'partial') if fault == 'startup' else ('v0.log', b'receiver log')
+        name = 'n3_video0_rx.b64' if fault == 'startup' else 'v0.log'
         os.mkdir('shramko-n3', dir_fd=tmp)
         scratch = os.open('shramko-n3', os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=tmp)
         try:
-            with os.fdopen(os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=scratch), 'wb') as f:
-                f.write(content)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=scratch)
+            if fault != 'startup':
+                return name, fd
+            with os.fdopen(fd, 'wb') as f:
+                f.write(b'partial')
+            return name, None
         finally:
             os.close(scratch)
-        return name
 
-    staged = root is not None and fault in ('startup', 'single', 'single-leftover', 'active')
-    check_rollback = renewal is not None or fault == 'active'
+    check_rollback = renewal is not None or fault in FILE_CONFLICTS or fault == 'log-only'
+    staged = root is not None and (single or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
+    timeout = 1 if fault == 'log-only' else 3 if single else None
     try:
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
             if root is None:
                 root = session_tree(Path(folder))
             control.send(guard_session(display, lease, session, root=root, require_release=release or single,
                                        stage=stage if staged else None,
-                                       supervisor_timeout=3 if single else None,
+                                       supervisor_timeout=timeout,
                                        confirm_cleanup=confirm_cleanup if check_rollback else None))
     except RuntimeError as exc:
         control.send(str(exc))
@@ -801,6 +809,65 @@ def test_guard_file_monitor_fails_closed(monkeypatch, failure):
         assert watch.conflict()
 
 
+def test_guard_log_burst_yields_only_during_playback(tmp_path, monkeypatch):
+    with ExitStack() as opened, (tmp_path / 'v0.log').open('xb', buffering=0) as log:
+        directory = os.open(tmp_path, os.O_DIRECTORY)
+        opened.callback(os.close, directory)
+        watch = _FileWatch(opened)
+        wd = watch.add(directory, None)
+        watch.track_log(wd, directory, log.fileno())
+        log.write(b'normal')
+        # Simulate a fresh modification on every read, even after a full event batch.
+        modification = watch._event.pack(wd, 0x002, 0, 8) + b'v0.log\0\0'
+        monkeypatch.setattr(os, 'read', lambda fd, size: modification)
+        assert not watch.conflict(playing=True)
+        assert watch.conflict()  # The final inspection must reach an empty queue.
+        os.truncate(tmp_path / 'v0.log', 0)
+        assert watch.conflict(playing=True)
+
+
+def test_guard_log_only_cannot_extend_timeout(tmp_path):
+    root = session_tree(tmp_path)
+    log = root / n3.video.DEVICE_LOG.lstrip('/')
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'log-only', root=root) as (owner, control, receive):
+        assert receive(3) == ('restart', owner) and running.value
+        assert receive() == 'awaiting rollback'
+        assert log.read_bytes().count(b'waiting\n') > 5
+        log.unlink()
+        log.parent.rmdir()
+        control.send('restored')
+        assert receive() == 'receiver release unconfirmed'
+    assert not lease.acquire(False)
+
+
+@pytest.mark.parametrize('conflict', ['wrong file', 'hard link', 'nonempty', 'reopen'])
+def test_guard_log_identity(tmp_path, conflict):
+    path = tmp_path / 'v0.log'
+    with ExitStack() as opened, path.open('xb', buffering=0) as log:
+        directory = os.open(tmp_path, os.O_DIRECTORY)
+        opened.callback(os.close, directory)
+        watch = _FileWatch(opened)
+        if conflict == 'wrong file':
+            path.rename(tmp_path / 'original')
+            path.touch()
+        elif conflict == 'hard link':
+            (tmp_path / 'copy').hardlink_to(path)
+        elif conflict == 'nonempty':
+            log.write(b'old')
+        wd = watch.add(directory, None)
+        if conflict == 'reopen':
+            watch.track_log(wd, directory, log.fileno())
+            log.write(b'normal')
+            assert not watch.conflict()
+            with path.open('rb'):
+                assert watch.conflict()
+        else:
+            with pytest.raises(RuntimeError, match='file preflight conflict'):
+                watch.track_log(wd, directory, log.fileno())
+
+
 @pytest.mark.parametrize('change', ['rewrite', 'swap', 'menu', 'helper', 'foreign', 'unrelated'])
 def test_guard_active_file_change(tmp_path, change):
     root = session_tree(tmp_path)
@@ -870,7 +937,7 @@ def test_guard_during_startup(fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'restart failed', 'status lost', 'active'])
+@pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost') + FILE_CONFLICTS)
 def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
@@ -896,19 +963,37 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
         assert not running.value and not select.select(fds, [], [], 0)[0]
         with recovery_process(ctx, lease, running, 'clean') as (_, _, competing):
             assert competing() == 'display busy'
+        log = root / n3.video.DEVICE_LOG.lstrip('/')
         if fault == 'active':
-            scratch = root / n3.video.DEVICE_SCRATCH.lstrip('/')
-            transient = scratch / 'foreign'
+            transient = log.parent / 'foreign'
             transient.touch()
             transient.unlink()
+        elif fault == 'log-append':
+            with log.open('ab') as other:
+                other.write(b'foreign\n')
+        elif fault == 'log-overwrite':
+            # Same size, with the second writer still open when the guard intervenes.
+            other = cleanup.enter_context(log.open('r+b', buffering=0))
+            assert other.write(b'foreign') == 7
+        elif fault == 'log-truncate':
+            assert log.stat().st_size > 0
+            os.truncate(log, 0)
+        elif fault == 'log-replace':
+            replacement = root / 'replacement'
+            replacement.write_bytes(b'foreign')
+            replacement.replace(log)
         else:
             control.send('crash')
-        assert receive() == ('restart', owner)
+        assert receive(2) == ('restart', owner)
         assert len(select.select(fds, [], [], 0)[0]) == 3
-        if fault == 'active':
+        if fault in FILE_CONFLICTS:
             assert receive() == 'awaiting rollback' and running.value
-            (scratch / 'v0.log').unlink()
-            scratch.rmdir()
+            if fault == 'log-replace':
+                log.rename(replacement)
+                assert replacement.read_bytes() == b'foreign'
+            else:
+                log.unlink()
+            log.parent.rmdir()
             control.send('restored')
             assert receive() == 'file conflict during playback'
         elif fault in ('restart failed', 'status lost'):
@@ -924,7 +1009,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             socket.create_connection(address, timeout=1).close()
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault in ('restart failed', 'status lost', 'active'):
+        if fault in ('restart failed', 'status lost') or fault in FILE_CONFLICTS:
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
@@ -951,10 +1036,11 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             control.send(client.getsockname()[1])
             phase, address = receive()
             assert phase == 'listen'
-            if fault in ('single', 'single-leftover'):
-                assert log.read_bytes() == b'receiver log'
             client.connect(address)
             assert n3.feedback(client) == b'N3H\x01'
+            if fault in SINGLE_CASES:
+                startup = log.stat()
+                assert startup.st_size > 0
             client.sendall(video)
             if fault == 'single-eof':
                 client.shutdown(socket.SHUT_WR)
@@ -985,13 +1071,19 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             if network is not None:
                 network.settimeout(5)
                 assert lab_request(network, b'check') == b'active'
-        if fault == 'single':
-            log.unlink()
-            log.parent.rmdir()
+        if fault in SINGLE_CASES:
+            assert os.path.samestat(startup, log.stat())
+            contents = log.read_bytes()
+            assert b'vdec: started' in contents
+            if fault in ('single', 'single-leftover', 'single-missing'):
+                assert b'single NV12 checksum' in contents[startup.st_size:]
+            if fault != 'single-leftover':
+                log.unlink()
+                log.parent.rmdir()
         control.send('restored')
         if fault == 'single-leftover':
             assert receive() == 'file cleanup conflict: shramko-n3'
-            assert log.read_bytes() == b'receiver log'
+            assert log.read_bytes() == contents
         else:
             assert receive() == ((0, {}) if confirmed else 'receiver release unconfirmed')
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):

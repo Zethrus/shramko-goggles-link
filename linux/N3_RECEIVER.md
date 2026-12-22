@@ -889,8 +889,9 @@ N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_wat
 
 The [PC recovery process](../tests/n3_display_watchdog.py) uses Linux
 inotify between simulated staging and the start of cleanup. It watches
-the open directories for changes at reserved names and treats any write
-or rename directly inside the staged receiver directory as a conflict.
+the open directories for changes at reserved names. Writes and renames
+inside the staged receiver directory interrupt playback, with one
+[exception for receiver diagnostics](#receiver-logging-during-playback).
 The monitor and supervisor exit share one wait, so a frozen supervisor
 cannot prevent detection. Unrelated events do not extend the deadline.
 
@@ -905,19 +906,51 @@ remained held even after the directory was clean.
 | Rewrite a file and restore the original bytes, rename a directory away and back, or briefly create a menu module or stop helper | Interrupted the session and blocked retry |
 | Leave a foreign file in the receiver directory | Preserved the file and reported the cleanup conflict |
 | Create and remove a similarly named backup beside the receiver directory | No conflict |
-| Lose events, fail a read or exhaust the bounded event drain | Treated the monitor as unreliable and refused reuse |
+| Lose events, fail a read or flood the event queue with unrelated changes | Treated the monitor as unreliable and refused reuse |
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py \
   -k 'guard_active_file or guard_file_monitor or (guard_supervisor_loss and active and x264)'
 ```
 
-The mock receiver log stays static. Inotify cannot identify the writer,
-so ordinary receiver log writes would also interrupt this model. Watches
-cover direct entries only. The final inspection still checks for leftovers
+Watches cover direct entries only. The final inspection checks for leftovers
 after cleanup. A new guard with a different lock cannot reconstruct events
 that left no files. These tests cannot observe an in-memory menu or the
 headset filesystem.
+
+### Receiver logging during playback
+
+The [launcher](../orchestrator/n3_video0.py#L280-L286) redirects both output
+streams to `v0.log`. The [PC harness](../tests/test_linux_n3_watchdog.py)
+passes one newly created log descriptor to the C receiver as stderr. It
+keeps stdout for frame returns. Only frame returns count as video progress.
+
+The guard checks that the directory entry and the open descriptor refer
+to the same empty file with one link. It holds the descriptor until the
+session ends. The guard accepts modification events for this log while
+the file size tracks the shared write position. It also watches the file
+itself for a second open, metadata changes or a replacement.
+
+During playback the guard checks the deadline again after eight consecutive
+reads with only expected log modifications. The final check requires an
+empty queue. A separate PC stress run verified 50,000 diagnostic lines
+(4,400,000 bytes) from a child process byte for byte.
+
+| PC test | Result |
+|---|---|
+| One x264 picture | The same log captured decoder startup and the decoded NV12 checksum. Clean shutdown allowed another session. |
+| A second process appends, overwrites without growing the file, truncates it or replaces it after five pictures | Each case stopped playback, restored the simulated display and blocked retry. The test preserved the replacement file. |
+| Continuous diagnostic output with no picture returns | The supervisor deadline still expired and retry stayed blocked. |
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py \
+  -k 'guard_log or (guard_supervisor_loss and log and x264) or (guard_requires_receiver_release and single and x264)'
+```
+
+Inotify cannot identify the writer. The model conservatively treats even a
+second read-only open during playback as a conflict. It assumes a trusted
+receiver with a single inherited output descriptor. The checks do not
+establish the integrity of every byte or the behavior of DJI's filesystem.
 
 ### Display recovery during startup
 
