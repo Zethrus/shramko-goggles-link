@@ -1087,6 +1087,45 @@ and 300 matching returns, the first buffer still times out and stays out
 of circulation. A fresh session ignores its late return. This tests the
 receiver's bookkeeping without assuming how the kernel counts frames.
 
+### Can a stock support log prove a frame was released?
+
+No. The 0600 HAL logs the display output, plane and physical buffer
+address from `duss_hal_mem_get_phys_addr` using the handle at descriptor
+offset `+0x20`. The same allocation can serve several submissions. The
+messages omit the submitted descriptor pointer (`user_ctx`) and any
+unique submission number. The [PC ownership test](../tests/n3_receiver_ownership.c)
+reuses eight mock allocations across 18,000 submissions. A stale
+descriptor and the current one have identical contents, yet only the
+current pointer can acknowledge the submission in this model.
+
+| 0600 HAL function entry | Message | When the HAL can log it |
+|---|---|---|
+| `0xcbea0` | `Userspace pushframe` (debug) | Before the push ioctl at `0xcc344`. A failed push can leave this line. |
+| `0xcc3f0` | `Userspace popframe` (debug) | After a successful pop ioctl and address lookup for a returned frame. |
+| `0xcca00` | `Recycle frame` (info) | After a successful plane release ioctl and address lookup for a returned frame. |
+| `0xc3900` | `release recycle … frames` (info) | The batch count precedes the callbacks. It cannot confirm their completion. |
+
+Logging itself can lose events. In `libduml_util.so`, `duss_log_print`
+at `0x4ee60` checks a nonblocking read lock, the enable flag and the
+module threshold. The Android writers at `0x4f580`, `0x4f630` and
+`0x4f6f0` map levels 4 and 3 to debug and info via the table at
+`0x2c348`. The header flags determine whether module `0x26` appears
+as `DUSS26`.
+
+`product_service_early_config` requests `system_log`. In `etc/init/`,
+`init.e3t.rc` names `/blackbox/system/fatal.log` and the override in
+`init.log.rc` names `/blackbox/system/system.log`. Both specify
+`*:E` with no explicit `DUSS26` exception. The collector in
+`etc/blackbox.json` lists that directory and the configuration also
+declares an exporter. The [archive checks](../tests/test_linux_n3_archive.py)
+and [library checks](../tests/test_linux_n3_hal.py) establish only the
+stock configuration and message formats. The active channel, actual
+tag and contents of a DJI Assistant export remain unverified. Even a
+complete address trace cannot establish the last hardware read.
+
+REA records `ev_2d05f01202dd23b8deb7de7e831288d3856bda9020558ea62854c3c03dc1785f`
+and `ev_92f1b555668839c51e812f0ffed025241d09c6c3a1d25e6a00360d46c04c3a5f`.
+
 ### Which kernel contains the 0600 display driver?
 
 The Assistant cache identifies **5.4.123-rt59-g3dd1c5c18648-ab24631**.
@@ -1960,8 +1999,9 @@ check descriptor identity. Their callbacks, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
 the [ION notification](#can-the-ion-memory-callback-confirm-frame-release),
 the [DMA-BUF interfaces](#does-0600-expose-a-display-fence),
-[output pattern controls](#can-a-built-in-pattern-release-the-last-frame)
-and [display diagnostics](#can-display-diagnostics-confirm-a-frame-return)
+[output pattern controls](#can-a-built-in-pattern-release-the-last-frame),
+[display diagnostics](#can-display-diagnostics-confirm-a-frame-return)
+and [stock log messages](#can-a-stock-support-log-prove-a-frame-was-released)
 all leave the final hardware read unconfirmed.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented

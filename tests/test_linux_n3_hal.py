@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 from collections import Counter
@@ -253,6 +254,15 @@ def check_stock_interfaces(extract, version):
         assert expected <= imports, (name, sorted(expected - imports))
 
     if version == '0600':
+        util = extract('libduml_util.so')
+        data = util.read_bytes()
+        assert hashlib.sha256(data).hexdigest() == '8d35ae5f4d8cac4514ace42186e55e7ae56fbd7f69f89ec5b414768acaf6e0e3'
+        report, _, _ = _elf(util)
+        assert {'duss_log_gen_head', 'duss_log_print'} <= _exports(report)
+        assert {'__android_log_write', '__android_log_buf_write'} <= _imports(report)
+        assert b'DUSS%02X\0' in data
+        # Android log writers index this priority table by DUSS level.
+        assert struct.unpack_from('<6I', data, 0x2c348) == (7, 6, 5, 4, 3, 2)
         ion = extract('libion.so')
         assert hashlib.sha256(ion.read_bytes()).hexdigest() == '7c0f6c4548ee5a7929da6998a3c048f84ff3327e249fd8ab829864ba9cc06f00'
         report, _, _ = _elf(ion)
@@ -300,7 +310,8 @@ def test_n3_library_elf():
 
 
 def check_library(path, version=None, decoder=None):
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
     assert digest in LIBRARY_HASHES, 'unknown N3 library hash'
     firmware, handle = LIBRARY_HASHES[digest]
     assert version is None or version in firmware.split('/'), 'wrong firmware for this library'
@@ -329,6 +340,12 @@ def check_library(path, version=None, decoder=None):
     if handle == 'hal':
         assert {'duss_hal_display_close', 'duss_hal_display_release_plane'} <= exports
         assert {'libduml_osal.so', 'libion.so'} <= set(needed)
+        if firmware == '0600':
+            assert 'libduml_util.so' in needed and 'duss_hal_mem_get_phys_addr' in exports
+            assert {'duss_log_gen_head', 'duss_log_print'} <= _imports(report)
+            for message in (b'D: [%d-%d]: Userspace pushframe: 0x%lx', b'D: [%d-%d]: Userspace popframe: 0x%lx',
+                            b'I: [%d-%d]: Recycle frame: 0x%lx', b'I: [%d-%d]: release recycle %d frames'):
+                assert b'DISPSRV' + message + b'\n\0' in data
         symbols = re.findall(r'([0-9a-f]+) +(\d+) FUNC +GLOBAL +DEFAULT +\d+ +(\w+)', report)
         functions = {name: (int(addr, 16), int(size)) for addr, size, name in symbols if name in HAL_FUNCTIONS}
         assert functions == HAL_FUNCTIONS

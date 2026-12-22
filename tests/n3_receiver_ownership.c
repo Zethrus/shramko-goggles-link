@@ -162,12 +162,19 @@ static void check_duplicate_after_reuse(void)
     start(&d);
     d.copies = calloc(SUBMISSIONS, sizeof *d.copies);
     assert(d.copies);
+    // A fixed mock allocation per slot gives old and new submissions the same address in a HAL log.
+    uint64_t buffers[FRAMES] = {0};
+    for (int i = 0; i < FRAMES; i++) {
+        void *handle = &buffers[i];
+        memcpy((uint8_t *)d.frames[i] + 0x20, &handle, sizeof handle);
+    }
     for (int n = 0; n < SUBMISSIONS; n += 3) {
         for (int k = n; k < n + 3; k++) {
             int i = k % FRAMES;
             assert(offer(&d, i));
             assert(!memcmp(d.copies[k].bytes, d.frames[i], FRM_DESC_SZ));
             if (k >= FRAMES) {
+                assert(!memcmp(d.copies[k].bytes, d.copies[k - FRAMES].bytes, FRM_DESC_SZ));
                 complete(&d, 4, d.copies[k - FRAMES].bytes, &d);
                 complete(&d, 4, d.copies[i].bytes, &d);
             }

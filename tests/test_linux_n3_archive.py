@@ -222,6 +222,20 @@ def _check_display_diagnostics(extract):
     assert 'cat /proc/display/status | grep "user pid"' in status
 
 
+def _check_display_logs(extract):
+    """Check the configured collection path without assuming what Assistant exports."""
+    for name, filename in [('init.e3t.rc', 'fatal.log'), ('init.log.rc', 'system.log')]:
+        init = extract(name, 'etc/init').read_text(encoding='utf-8')
+        service, = (line.split() for line in init.splitlines() if line.startswith('service system_log '))
+        assert service[2] == '/system/bin/logcat'
+        assert service[service.index('-f') + 1] == '/blackbox/system/' + filename
+        assert [arg for arg in service if arg.startswith(('*:', 'DUSS26'))] == ['*:E']
+    config = json.loads(extract('blackbox.json', 'etc').read_text(encoding='utf-8'))
+    collector, = (entry['configuration'] for entry in config['core'] if entry['module'] == 'log_collector')
+    assert {'path': '/blackbox/system/', 'module': 'system'} in collector['necessity']
+    assert any(entry['module'] == 'log_exporter' for entry in config['application'])
+
+
 def _check_display_boot(extract):
     """Trace the 0600 normal boot request without running init or the scripts."""
     init = extract('init.e3t.rc', 'etc/init').read_text(encoding='utf-8')
@@ -232,6 +246,8 @@ def _check_display_boot(extract):
     assert boot.index('source product_config.sh') < dispatch < boot.index('boot_config service')
 
     product = extract('product_config.sh', 'bin').read_text(encoding='utf-8')
+    early = product.split('\nproduct_service_early_config()\n', 1)[1].split('\n}', 1)[0]
+    assert '    start system_log\n' in early
     assert 'bootmode=`cat /sys/devices/platform/soc/soc:bootmode/bootmode`' in product
     service = product.split('\nproduct_service_config()\n', 1)[1].split('\n}', 1)[0]
     branch = service.split("if [ $bootmode == '1' ]; then", 1)[1].split('\n    fi', 1)[0]
@@ -279,6 +295,7 @@ def test_n3_archive():
             check_runtime_exports(extract)
             _check_display_headers(extract)
             _check_display_diagnostics(extract)
+            _check_display_logs(extract)
             _check_display_boot(extract)
             _check_image_paths(system, system.with_name('vendor.img'))
 
