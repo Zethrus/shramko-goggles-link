@@ -60,7 +60,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | The [five-minute Liftoff flight](#liftoff-endurance-results) delivered all 18,000 1080p frames to localhost without a restart. Four long pauses were visible at the PipeWire source. | Cause of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -492,8 +492,36 @@ The fifth receiver gap was 50.07 ms at frame 4,818. The input wait was
 
 The pairs occurred roughly 80 and 278 seconds into the flight, estimated from
 the output frame numbers. The pilot recalled a crash or reset. The test did
-not timestamp game events, so the association remains unconfirmed. To check
-it, compare steady flight with deliberate resets at known times.
+not timestamp game events in that run.
+
+#### Liftoff reset comparison
+
+A second five-minute flight at `75fff5b4` used the same 1080p endurance test.
+All 18,000 frames decoded over one connection with no encoder restart. Delivery
+averaged 60.06 fps with a median receiver gap of 16.69 ms and a 95th percentile
+of 21.02 ms. GStreamer repeated 680 frames (3.78% of output) and dropped 552.
+
+During the final two minutes, a one-time Hyprland command sent four R taps
+about 25 seconds apart, each guarded by a check for the focused Liftoff window.
+The pilot confirmed all four resets. The launcher sends no game input.
+Each reset was followed by a cluster of two or three gaps over 50 ms.
+
+| Reset | Tap time relative to first tap | First receiver gap ended at | Receiver gaps in order |
+|---|---:|---:|---|
+| 1 | 0.000 s | 192.120 s | 316.13, 175.96 ms |
+| 2 | 25.006 s | 217.147 s | 297.64, 59.20, 103.62 ms |
+| 3 | 50.012 s | 242.132 s | 315.23, 180.02 ms |
+| 4 | 75.018 s | 267.097 s | 274.41, 155.27 ms |
+
+Receiver times start at the first received frame. The two clocks used different
+origins, so compare the spacing between events. The nine long gaps in these
+clusters were already visible at `pipewiresrc`, before rate conversion and
+encoding. No other receiver gap exceeded 50 ms during the automated portion.
+
+Seven earlier gaps clustered around 71, 90 and 144 seconds. The pilot reported
+crashing or resetting during that portion, so it cannot serve as a clean
+control. The reset pattern is reproducible, but these measurements cannot
+distinguish rendering pauses in Liftoff from compositor or capture delays.
 
 ### Recovery during a simulator flight
 
