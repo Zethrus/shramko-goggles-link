@@ -621,13 +621,15 @@ def test_bundled_receiver_pipeline(tmp_path):
 def stream_receiver(tmp_path, encoder):
     if sys.platform != 'linux' or sys.maxsize <= 2**32:
         pytest.skip('requires 64-bit Linux')
-    if encoder == 'nvenc' and os.getenv('N3_TEST_NVENC') != '1':
+    if encoder in ('nvenc', 'hevc_nvenc') and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     libs = ['libavcodec', 'libavutil', 'libswscale']
     if not shutil.which('ffmpeg') or not shutil.which('pkg-config') or subprocess.run(
             ['pkg-config', '--exists', *libs]).returncode:
         pytest.skip('requires FFmpeg with development libraries and pkg-config')
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', *libs], text=True).split()
+    if encoder in ('libx265', 'hevc_nvenc'):
+        flags.append('-DN3_TEST_HEVC')
     return build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
 
 
@@ -899,8 +901,8 @@ def x264_command(frames):
             '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
 
 
-def reference_nv12(encoded):
-    return subprocess.check_output(['ffmpeg', '-v', 'error', '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
+def reference_nv12(encoded, codec='h264'):
+    return subprocess.check_output(['ffmpeg', '-v', 'error', '-f', codec, '-i', 'pipe:0', '-pix_fmt', 'nv12',
                                     '-f', 'rawvideo', 'pipe:1'], input=encoded, timeout=15)
 
 
@@ -1135,25 +1137,40 @@ def test_single_picture_release(stream_receiver, encoder, mode, packets, returns
 
 
 @pytest.mark.parametrize('encoder', [
-    'x264', 'nvenc',
+    'x264', 'libx265', 'nvenc', 'hevc_nvenc',
     pytest.param('pipewire', marks=pytest.mark.skipif(
         os.getenv('N3_TEST_PIPEWIRE') != '1', reason='set N3_TEST_PIPEWIRE=1 for isolated PipeWire and NVENC')),
 ])
 def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
     exe = stream_receiver
-    frames = n3.FPS * 30
-    if encoder == 'nvenc':
+    is_hevc = encoder in ('libx265', 'hevc_nvenc')
+    paced = encoder in ('nvenc', 'hevc_nvenc')
+    key_interval = n3.video.DEFAULT_GOP if paced else 12
+    frames = 30 if encoder in ('x264', 'libx265') else n3.FPS * 30
+    if paced:
         cmd = n3.command(frames=frames)
+        if is_hevc:
+            cmd[cmd.index('-c:v') + 1] = 'hevc_nvenc'
+            assert cmd[-3:] == ['-f', 'h264', 'pipe:1']
+            cmd[-2] = 'hevc'
     elif encoder == 'x264':
-        frames = 30
         cmd = x264_command(frames)
+    elif encoder == 'libx265':
+        cmd = hevc_command(encoder, frames, gop=key_interval)
+    if is_hevc:
+        monkeypatch.setattr(n3.video, 'split_aus', hevc.split_buffer)
 
     sent, sample = [], []
     frame_au = n3.video.frame_au
+    # Short cases supply a replacement IDR immediately after one gated delta.
+    replay = key_interval if paced else 3
 
     def record(au):
+        if paced or is_hevc:
+            key = hevc.is_idr(au) if is_hevc else n3.video.analyze_au(au)[1]
+            assert key == (len(sent) % key_interval == 0)
         packet = frame_au(au)
-        if len(sample) < 5:
+        if len(sample) < max(5, replay):
             sample.append(packet)
         sent.append(time.monotonic_ns() // 1000)
         return packet
@@ -1164,6 +1181,8 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
             sock.bind(('127.0.0.1', 0))
         listener.listen(1)
         env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]))
+        if paced:
+            env['N3_REPLAY_GOP'] = str(replay)
         trace = tmp_path / 'display.txt'
         with trace.open('w') as output, subprocess.Popen([exe], stdin=listener, stdout=output, env=env) as reader:
             try:
@@ -1178,9 +1197,16 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
                 second.settimeout(8)
                 second.connect(listener.getsockname())
                 assert second.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
-                second.sendall(sample[1] + b''.join(sample[:3]))
-                assert second.recv(4, socket.MSG_WAITALL) == b'N3I\x04'
-                second.sendall(b''.join(sample) + sample[1][:9])
+                second.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                second.sendall(sample[1])
+                start = time.monotonic()
+                for i in range(replay + 1):
+                    if paced:
+                        time.sleep(max(0, start + i / n3.FPS - time.monotonic()))
+                    second.sendall(sample[i % replay])
+                    if i == 1:
+                        assert n3.feedback(second) == b'N3I\x04'
+                second.sendall(b''.join(sample[1:5]) + sample[1][:9])
                 second.shutdown(socket.SHUT_WR)
                 assert reader.wait(timeout=8) == 0
             finally:
@@ -1188,7 +1214,17 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
                     reader.kill()
 
     rows = [tuple(map(int, line.split())) for line in trace.read_text().splitlines()]
-    assert len(rows) == len(sent) == frames
+    assert len(rows) == frames + int(paced) and len(sent) == frames
+    if paced:
+        refused, recovered = rows.pop()
+        assert rows[-1][0] < refused < recovered
+        fps = (frames - 1) * 1e6 / (rows[-1][0] - rows[0][0])
+        intervals = [(b - a) / 1000 for (a, _), (b, _) in zip(rows, rows[1:])]
+        worst = intervals.index(max(intervals)) + 1
+        print(f'{encoder} displayed {fps:.2f} fps, gaps over 50 ms {sum(g > 50 for g in intervals)}, '
+              f'max gap {max(intervals):.2f} ms before frame {worst} '
+              f'(sender {(sent[worst] - sent[worst-1]) / 1000:.2f} ms), '
+              f'refusal to next IDR display {(recovered - refused) / 1000:.2f} ms')
     if encoder == 'pipewire':
         display = [end / 1e6 for end, _ in rows]
         pauses = [(a, b) for a, b in zip(display, display[1:]) if b - a > .050]
@@ -1201,7 +1237,7 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
     assert min(delays) >= 0
     print(f'{encoder} {frames} frames, send to simulated display (ms) median {statistics.median(delays):.2f} '
           f'p95 {statistics.quantiles(delays, n=100, method="inclusive")[94]:.2f} max {max(delays):.2f}')
-    raw = reference_nv12(b''.join(p[4:] for p in sample))
+    raw = reference_nv12(b''.join(p[4:] for p in sample[:5]), 'hevc' if is_hevc else 'h264')
     size = 1920 * 1080 * 3 // 2
     assert len(raw) == 5 * size
     for i, (_, checksum) in enumerate(rows[:5]):

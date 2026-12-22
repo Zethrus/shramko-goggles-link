@@ -12,25 +12,32 @@ AUD = re.compile(START.pattern + rb'\x46\x01')
 def split_aus(stream):
     """Split a successful encoder run. A read error abandons the pending picture."""
     buf = bytearray()
-    scan = 6  # Skip the leading AUD, including its shorter three-byte start code.
     while chunk := stream.read(65536):
-        buf.extend(chunk)
-        start = 0
-        for match in AUD.finditer(buf, scan):
-            end = match.start()
-            if not AUD.match(buf, start) or end - start > video.MAX_AU_BYTES:
-                raise ValueError('Invalid HEVC frame boundary')
-            yield bytes(buf[start:end])
-            start = end
-        del buf[:start]
         # At most five bytes of a six-byte delimiter can straddle reads.
-        scan = max(6, len(buf) - 5)
-        if len(buf) > video.MAX_AU_BYTES + 5:
-            raise ValueError('Oversized HEVC frame')
-    if buf:
+        scan = len(buf) - 5
+        buf.extend(chunk)
+        yield from split_buffer(buf, scan=scan)
+    yield from split_buffer(buf, flush=True)
+
+
+def split_buffer(buf, flush=False, *, scan=6):
+    """Test replacement for the sender's AVC splitter. Keep the unfinished picture."""
+    start = 0
+    # Skip the leading AUD, including its shorter three-byte start code.
+    for match in AUD.finditer(buf, max(6, scan)):
+        end = match.start()
+        if not AUD.match(buf, start) or end - start > video.MAX_AU_BYTES:
+            raise ValueError('Invalid HEVC frame boundary')
+        yield bytes(buf[start:end])
+        start = end
+    del buf[:start]
+    if len(buf) > video.MAX_AU_BYTES + 5:
+        raise ValueError('Oversized HEVC frame')
+    if flush and buf:
         if not AUD.match(buf) or len(buf) > video.MAX_AU_BYTES:
             raise ValueError('Invalid final HEVC frame')
         yield bytes(buf)
+        buf.clear()
 
 
 def is_idr(au):

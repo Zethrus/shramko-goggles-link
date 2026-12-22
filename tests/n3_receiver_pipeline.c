@@ -10,6 +10,35 @@ static int step, fail_at;
 static int fail(void) { return ++step == fail_at; }
 static void *test_calloc(size_t count, size_t size);
 
+#ifdef N3_TEST_HEVC
+#include "v0_link.h"
+// Only the loopback executable substitutes the classifier for the generated HEVC profile.
+static int hevc_kind(const uint8_t *au, size_t len)
+{
+    int next = 32;
+    for (size_t i = 0; i + 5 < len; i++) {
+        if (au[i] || au[i + 1] || au[i + 2] != 1) continue;
+        assert(!(au[i + 3] & 0x81) && au[i + 4] == 1);
+        int type = au[i + 3] >> 1;
+        if (type == 35 || type == 39) continue; // AUD or prefix SEI
+        if (type >= 32 && type <= 34) {
+            assert(type == next);
+            next++;
+            continue;
+        }
+        assert(au[i + 5] & 0x80); // first slice
+        if (type == 19 || type == 20) {
+            assert(next == 35);
+            return V0_AU_IDR;
+        }
+        assert(next == 32 && type <= 1);
+        return V0_AU_NONIDR;
+    }
+    abort();
+}
+#define v0_au_kind hevc_kind
+#endif
+
 #define main n3_device_main
 #define calloc test_calloc
 #define dlopen test_open

@@ -11,6 +11,7 @@ static AVFrame *picture;
 static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
+static uint64_t refused_at;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
@@ -200,6 +201,8 @@ static int display(void *dev, int8_t plane, void *desc)
         if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
         return return_display_frame(dev, plane, desc);
     }
+    if (recovery && attempts == 3 && getenv("N3_REPLAY_GOP"))
+        printf("%llu %llu\n", (unsigned long long)refused_at, (unsigned long long)now_us());
     if (recovery && i >= 1 && i <= 3) return 0; // Hold the three display slots.
     if (!recovery) {
         uint64_t displayed = now_us();
@@ -243,13 +246,16 @@ static int decode(void *dev, void *req[2])
     memcpy(&pts, (uint8_t *)req[1] + 0x1c0, sizeof pts);
     assert(pts >= last_pts);
     last_pts = pts;
-    if (recovery && ++attempts == 2) return -1; // Refuse one reference frame.
+    if (recovery && ++attempts == 2) {
+        refused_at = now_us();
+        return -1; // Refuse one reference frame.
+    }
 
     int slot = 0;
     while (slot < 8 && ctx->strm_desc[slot] != req[1]) slot++;
     assert(slot < 8);
     int len = GET_U32(req[1], 0x40);
-    if (automatic && recovery && (attempts == 1 || attempts == 3))
+    if (recovery && (attempts == 1 || attempts == 3))
         assert(v0_au_kind(ctx->strm_va[slot], len) == V0_AU_IDR);
     AVPacket *packet = av_packet_alloc();
     assert(packet && av_new_packet(packet, len) == 0);
@@ -481,7 +487,12 @@ static void check_stream(void)
     assert(decoder);
     decoder->thread_count = 1;
     decoder->err_recognition = AV_EF_EXPLODE;
-    assert(avcodec_open2(decoder, avcodec_find_decoder(AV_CODEC_ID_H264), NULL) == 0);
+#ifdef N3_TEST_HEVC
+    const enum AVCodecID codec = AV_CODEC_ID_HEVC;
+#else
+    const enum AVCodecID codec = AV_CODEC_ID_H264;
+#endif
+    assert(avcodec_open2(decoder, avcodec_find_decoder(codec), NULL) == 0);
     picture = av_frame_alloc();
     convert = sws_getContext(1920, 1080, AV_PIX_FMT_YUV420P, 1920, 1080, AV_PIX_FMT_NV12,
                              SWS_POINT, NULL, NULL, NULL);
@@ -557,7 +568,9 @@ static void check_stream(void)
         // With a watchdog, stdout carries only frame returns.
         fprintf(watchdog ? stderr : stdout, "%lu %lu %lu\n", clean, ctx->st_decoded, ctx->st_gated);
     } else {
-        assert(attempts == 7 && ctx->st_gated == 2 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
+        const char *gop = getenv("N3_REPLAY_GOP");
+        assert(ctx->st_gated == (gop ? strtoul(gop, NULL, 10) - 1 : 2));
+        assert(attempts == 7 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
         assert(ctx->st_pushed == clean + 5 && ctx->st_skipped == 1 && ctx->st_reclaimed == 2);
         assert(ctx->st_popped == clean + 3);
     }

@@ -676,31 +676,65 @@ playback, recovery time or restoration of the DJI screen.
 
 ### Run the N3 stream through a simulated display
 
-Use 64-bit Linux, a C compiler, pkg-config and FFmpeg with libx264 and development
-files for libavcodec, libavutil and libswscale. Run from the checkout. The first
-command uses the CPU. The second adds a 30-second NVIDIA run.
+Use 64-bit Linux, a C compiler, pkg-config, FFmpeg with libx264 and libx265,
+FFprobe and development files for libavcodec, libavutil and libswscale.
+The first command runs short CPU checks. The second adds two 30-second NVIDIA runs.
 
 ```bash
 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k n3_stream_loopback
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k n3_stream_loopback
 ```
 
-Both cases use generated 1080p video, two successive TCP connections on 127.0.0.1
-and the pinned C receiver. FFmpeg decodes H.264 on the CPU. The test compares the
-first five NV12 pictures against a separate FFmpeg decode, excluding row padding.
+Each case uses generated 1080p video and two TCP connections on 127.0.0.1.
+The [test build](../tests/n3_receiver_pipeline.c) uses the pinned C receiver's
+frame reader and queue. For HEVC only, the test substitutes a Python sender
+splitter, a C keyframe classifier and FFmpeg's HEVC decoder. Both decoders run
+on the CPU. The mock device startup still checks the original AVC configuration.
+The bundled receiver and Linux launcher have no HEVC option.
+
+The test compares the first five NV12 pictures against a separate FFmpeg decode, excluding row padding.
 It checks every clean frame reaches the display callback and every buffer returns.
 The timer starts just before the sender writes a framed packet and ends at that
 callback. It excludes capture, encoding, USB and physical display time.
 
-The second connection starts between keyframes. The test rejects one decoder
-submission, checks the receiver's keyframe request, supplies a fresh keyframe,
-holds the display queue full and disconnects partway through a packet. Expect
-`err=1` and `gated=2` on this connection. The sender does not automatically reconnect
-or force a keyframe here. The test drives both actions.
+The second connection starts with a dependent picture. The test then replays
+a keyframe and refuses its first dependent picture at the decoder. It verifies
+the receiver's keyframe request. The short cases supply a replacement IDR after
+one more dependent picture (`gated=2`). The NVIDIA tests replay the first 120
+pictures at 60 fps before repeating the IDR. The receiver withholds the initial
+picture and 118 more after the refusal (`gated=119`). The test checks the five
+replayed pictures against their original checksums, fills the display queue
+and disconnects partway through a packet. The single error is intentional.
 
 No desktop, goggles or network configuration changes are involved. Pytest builds
 the executable in a temporary directory. See the [OpenN3Display review](N3_RECEIVER.md#what-can-move-from-windows-to-linux)
 for the remaining firmware checks.
+
+#### Compare H.264 and HEVC display timing
+
+On 2026-12-22 the Omarchy PC encoded the same 1080p60 pattern at a 12 Mbit/s
+target on the RTX 3060. The second pair reversed the order. Every clean run
+delivered all 1,800 pictures with zero drops and all buffers returned.
+
+| Run | Codec | Display fps | Median (ms) | p95 (ms) | Max (ms) | Refusal to recovered IDR (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | H.264 | 60.20 | 3.69 | 4.35 | 31.31 | 1,989.91 |
+| 2 | HEVC | 60.11 | 5.60 | 7.36 | 48.56 | 1,993.03 |
+| 3 | HEVC | 60.16 | 5.46 | 7.22 | 45.36 | 1,994.61 |
+| 4 | H.264 | 60.14 | 3.71 | 4.98 | 29.24 | 1,990.70 |
+
+The rate uses the time between the first and last display callbacks. Median,
+p95 and maximum measure packet write to callback. Each run had one interval
+between callbacks over 50 ms. Runs 3 and 4 recorded its location. Both gaps
+preceded the last picture, which the sender holds until FFmpeg closes its
+output. The HEVC gap was 111.40 ms (110.22 ms between sends) and the H.264
+gap was 106.14 ms (106.19 ms between sends).
+
+H.264 had lower latency in these PC tests. Both codecs waited nearly two
+seconds after a refused reference because the replay deliberately waited for
+the next scheduled IDR. This measures the periodic fallback. It does not
+predict the N3 hardware decoder's speed or a sender that responds immediately
+to a keyframe request.
 
 #### Simulate Liftoff resets through the C receiver
 
