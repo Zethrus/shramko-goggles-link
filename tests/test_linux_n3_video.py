@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 import test_flvdemux as flv
+from n3_loopback import run_recovery
 from test_linux_n3_network import nm as nm
 from test_n3_video0 import _Recorder
 
@@ -102,7 +103,7 @@ def test_recovery_failures_close_socket_and_reap_encoder(feedback_pair, monkeypa
     if fault == 'bad_reason':
         peer.sendall(b'N3I\xff')
     with pytest.raises(KeyboardInterrupt if fault == 'interrupt' else ValueError):
-        n3.send_recovering(lambda: sender, 5)
+        n3.send_recovering(lambda timeout: sender, 5)
     assert sender.fileno() == -1
     assert len(children) == {'bad_version': 0, 'exit': 4, 'stall': 4}.get(fault, 1)
     assert all(child.returncode is not None and child.stdout.closed for child in children)
@@ -124,7 +125,7 @@ def test_recovery_sends_before_next_tag_or_eof(feedback_pair, monkeypatch):
     peer.settimeout(2)
     peer.sendall(b'N3H\x01')
     with ThreadPoolExecutor(1) as pool, peer.makefile('rb') as stream:
-        sent = pool.submit(n3.send_recovering, lambda: sender, 2)
+        sent = pool.submit(n3.send_recovering, lambda timeout: sender, 2)
         assert n3.read_frame(stream) == expected
         peer.sendall(b'N3I\x03')
         assert n3.read_frame(stream) == expected
@@ -139,7 +140,7 @@ def test_recovery_rejects_truncated_tag_or_failed_final_exit(feedback_pair, monk
     script = f'import sys; sys.stdout.buffer.write({data[:-1] if cut else data!r}); sys.exit({0 if cut else 7})'
     monkeypatch.setattr(n3, 'command', lambda *a, **kw: [sys.executable, '-c', script])
     with pytest.raises(ValueError, match='encoder ended early' if cut else 'failed after the final frame'):
-        n3.send_recovering(lambda: sender, 1)
+        n3.send_recovering(lambda timeout: sender, 1)
     if cut:
         assert peer.recv(1) == b''
 
@@ -157,14 +158,14 @@ def test_recovery_refuses_remote_before_launch(monkeypatch):
     remote = Remote()
     monkeypatch.setattr(n3, 'command', lambda *a, **kw: pytest.fail('unexpected encoder'))
     with pytest.raises(ValueError, match='localhost'):
-        n3.send_recovering(lambda: remote, 5)
+        n3.send_recovering(lambda timeout: remote, 5)
     assert remote.closed
 
 
 def test_recovery_gives_up_after_four_failed_connections(monkeypatch):
     calls = []
 
-    def refused():
+    def refused(timeout):
         calls.append(1)
         raise ConnectionRefusedError('receiver unavailable')
 
@@ -174,10 +175,21 @@ def test_recovery_gives_up_after_four_failed_connections(monkeypatch):
     assert len(calls) == 4
 
 
+@pytest.mark.parametrize('parts', [[b'N3', b'H\x01'], [b'N3H\x01']])
+def test_late_receiver_greeting_cannot_extend_deadline(monkeypatch, parts):
+    clock = iter([1.0, 3.0])
+    monkeypatch.setattr(n3, 'time', SimpleNamespace(monotonic=lambda: next(clock)))
+    timeouts = []
+    sock = SimpleNamespace(settimeout=timeouts.append, recv=lambda size: parts.pop(0))
+    with pytest.raises(ValueError, match='reconnect deadline'):
+        n3.feedback(sock, deadline=3.0)
+    assert timeouts == [2.0]
+
+
 def test_endurance_never_reconnects():
     attempts = []
 
-    def disconnect():
+    def disconnect(timeout):
         attempts.append(1)
         raise ConnectionRefusedError('test disconnect')
 
@@ -267,7 +279,7 @@ def test_revoked_share_ends_recovery_without_reopening(feedback_pair, monkeypatc
     try:
         portal.start()
         with pytest.raises(n3.capture.PortalError, match='share revoked'):
-            n3.send_recovering(lambda: sender, 1800, portal)
+            n3.send_recovering(lambda timeout: sender, 1800, portal)
     finally:
         portal.stop()
     assert commands == [(portal, 1800)]
@@ -466,11 +478,14 @@ def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
         stream = data + (flv.avc_picture(False, flv.PSLICE) if frames == 2 else b'')
         return [sys.executable, '-c', f'import sys; sys.stdout.buffer.write({stream!r})']
 
-    def connect():
+    def connect(timeout):
         assert nm.active
         if disconnected is not None:
-            time.sleep(max(0, delay - (time.monotonic() - disconnected)))
-        sock = socket.create_connection(address, timeout=1)
+            remaining = max(0, delay - (time.monotonic() - disconnected))
+            time.sleep(min(remaining, timeout))
+            if remaining >= timeout:
+                raise TimeoutError('link unavailable')
+        sock = socket.create_connection(address, timeout=timeout)
         sockets.append(sock)
         return sock
 
@@ -493,7 +508,7 @@ def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
         print(f'Reconnected and ready to send new keyframe after {frame_checks[-1] - disconnected:.3f} s')
     else:
         assert result == 1 and len(sockets) == 1
-        assert any('Recovery limit' in message for message in nm.messages)
+        assert any('reconnect deadline expired' in message for message in nm.messages)
     frames, log = finish_server(proc, address, restore=True, timeout=5)
     assert all(sock.fileno() == -1 for sock in sockets)
     assert frames == key * len(sockets)
@@ -519,7 +534,23 @@ def test_pinned_receiver_length_boundaries(tmp_path):
 
 @pytest.mark.skipif(sys.maxsize <= 2**32, reason='requires 64-bit decoder structures')
 def test_bundled_receiver_pipeline(tmp_path):
-    subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_pipeline')], check=True, timeout=10)
+    exe = build_receiver_test(tmp_path, 'n3_receiver_pipeline')
+    subprocess.run([exe], check=True, timeout=10)
+
+    # Each run enters the pinned main() and exits the process, including failures after display setup.
+    for step in range(1, 67):
+        result = subprocess.run([exe, str(step)], capture_output=True, timeout=5)
+        assert result.returncode == 3, (step, result.stderr)
+        assert b'test:' not in result.stderr, (step, result.stderr)
+        assert (b'VIDEO0 enabled' in result.stderr) == (step > 7)
+
+    for mode in ('--smoke-test', '0', '--no-restore-ui'):
+        log = subprocess.run([exe, mode], capture_output=True, check=True, timeout=5).stderr
+        assert b'VIDEO0 enabled' in log and b'primed 8 frames' in log
+        assert (b'SMOKE_TEST_OK' in log) == (mode == '--smoke-test')
+        assert log.count(b'test: socket failed') == int(mode != '--smoke-test')
+        # Even a failed attempt to start the helper returns zero.
+        assert log.count(b'test: restore fork failed') == int(mode == '0')
 
 
 @pytest.fixture
@@ -536,40 +567,118 @@ def stream_receiver(tmp_path, encoder):
     return build_receiver_test(tmp_path, 'n3_receiver_pipeline', ['-DN3_TEST_STREAM', *flags])
 
 
-def offline_session(nm, monkeypatch, send, *, fault=None):
-    """Keep the simulated USB link active until the host has checked display restoration."""
-    # Capture the real helper's desktop approval prompt and rollback result inside the test.
+def simulated_receiver(nm, monkeypatch, send, *, fault=None):
     monkeypatch.setattr(net, 'print', lambda text, **kw: nm.messages.append(text), raising=False)
-    device = _Recorder(verify_sha=n3.video.RECEIVER_SHA256)
+    device = _Recorder(verify_sha=n3.video.RECEIVER_SHA256, dji='stopped' if fault == 'stopped' else 'running')
+
+    def shot(cmd):
+        if not nm.active:
+            raise ConnectionResetError
+        reply = device(cmd)
+        if 'setprop dji.glasses_service 0' in cmd:
+            nm.events.append('stop display')
+        elif 'n3_video0_rx --port' in cmd:
+            nm.events.append('launch')
+            if fault == 'startup':
+                raise ConnectionResetError
+        elif 'setprop dji.glasses_service 1' in cmd:
+            nm.events.append('restore')
+            if fault in ('restore', 'unplug'):
+                raise ConnectionResetError
+        elif cmd.startswith('sleep 1; getprop'):
+            nm.events.append('check display')
+        return reply
+
+    def stream(*args, **kwargs):
+        nm.events.append('stream')
+        return send()
+
+    monkeypatch.setattr(n3.video, 'stream', stream)
+    return n3.video.run(one_shot=shot, ffmpeg='ffmpeg', log=nm.messages.append,
+                        connector=lambda *a, **kw: pytest.fail('unexpected device connection'))
+
+
+def offline_session(nm, monkeypatch, send, *, fault=None):
     with net.temporary_address(nm) as (nic, configured, maintain):
         assert nic == 'usb0' and configured()
 
-        def shot(cmd):
-            if not nm.active:
-                raise ConnectionResetError
-            reply = device(cmd)
-            if 'setprop dji.glasses_service 0' in cmd:
-                nm.events.append('stop display')
-            elif 'n3_video0_rx --port' in cmd:
-                nm.events.append('launch')
-                if fault == 'startup':
-                    raise ConnectionResetError
-            elif 'setprop dji.glasses_service 1' in cmd:
-                nm.events.append('restore')
-                if fault in ('restore', 'unplug'):
-                    raise ConnectionResetError
-            elif cmd.startswith('sleep 1; getprop'):
-                nm.events.append('check display')
-            return reply
-
-        def stream(*args, **kwargs):
+        def stream():
             assert configured()
-            nm.events.append('stream')
             return send(maintain)
 
-        monkeypatch.setattr(n3.video, 'stream', stream)
-        return n3.video.run(one_shot=shot, ffmpeg='ffmpeg', log=nm.messages.append,
-                            connector=lambda *a, **kw: pytest.fail('unexpected device connection'))
+        return simulated_receiver(nm, monkeypatch, stream, fault=fault)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux capture pipe')
+@pytest.mark.parametrize('fault', [None, 'cancel', 'partial', 'stall', 'no link', 'startup', 'revoked', 'disconnect',
+                                   'interrupt', 'restore', 'stopped', 'rollback'])
+def test_offline_session_controller(monkeypatch, nm, fault):
+    data = b'SGL-PIPEWIRE 32x16\n' + b'a' * 768 + b'b' * 768
+    if fault == 'cancel':
+        data = b''
+    elif fault in ('partial', 'stall'):
+        data = data[:-769]
+    script = f'import sys,time; sys.stdout.buffer.write({data!r}); sys.stdout.flush()'
+    if fault not in ('cancel', 'partial'):
+        script += '; time.sleep(20)'
+    portal = n3.capture.PortalCapture(60, 'unused', command=[sys.executable, '-c', script])
+    stop = portal.stop
+
+    def stop_capture():
+        stop()
+        nm.events.append('capture stopped')
+
+    def send(connect, frames, source, *, check_session):
+        assert fault != 'revoked'
+        assert source is portal and frames == 1 and nm.active
+        assert source.stdout.read(768) == b'b' * 768
+        check_session()
+        if fault == 'disconnect':
+            raise ValueError('Receiver reconnect deadline expired')
+        if fault == 'interrupt':
+            raise KeyboardInterrupt
+        return frames
+
+    def receiver(stream):
+        def start_stream():
+            if fault == 'revoked':
+                stop()
+            return stream()
+
+        return simulated_receiver(nm, monkeypatch, start_stream, fault=fault)
+
+    def run():
+        return n3.run_offline_session(
+            portal, 1, lambda timeout: pytest.fail('unexpected socket'),
+            network=lambda: nullcontext() if fault == 'no link' else net.temporary_address(nm),
+            receiver=receiver)
+
+    monkeypatch.setattr(n3, 'send_recovering', send)
+    monkeypatch.setattr(portal, 'stop', stop_capture)
+    if fault in ('cancel', 'partial', 'stall'):
+        with pytest.raises(n3.capture.PortalError):
+            run()
+        assert portal.proc.poll() is not None and set(nm.events) == {'capture stopped'}
+        return
+    if fault == 'no link':
+        with pytest.raises(ValueError, match='No simulated network'):
+            run()
+        assert portal.proc.poll() is not None and nm.events == ['capture stopped']
+        return
+    if fault == 'rollback':
+        nm.rollback = 1
+        with pytest.raises(RuntimeError, match='Restoration unconfirmed'):
+            run()
+    elif fault == 'interrupt':
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    else:
+        assert run() == int(fault is not None)
+    assert portal.proc.poll() is not None and not nm.active
+    assert ('stream' in nm.events) == (fault != 'startup')
+    assert nm.events[-2:] == ['capture stopped', 'rollback']
+    assert nm.events[nm.events.index('restore'):-2] == (
+        ['restore'] if fault == 'restore' else ['restore', 'check display'])
 
 
 @pytest.mark.parametrize('fault', ['startup', 'disconnect', 'interrupt', 'restore', 'rollback', 'unplug'])
@@ -627,7 +736,7 @@ def test_offline_session_checkpoint_loss_stops_before_send(nm, monkeypatch, feed
     def send(maintain):
         nm.seconds = 90 if expired else 30
         clients = iter([sender])  # No attempt to reconnect after a network check fails.
-        return n3.send_recovering(lambda: next(clients), 1, check_session=maintain)
+        return n3.send_recovering(lambda timeout: next(clients), 1, check_session=maintain)
 
     if expired:
         with pytest.raises(RuntimeError, match='Original connection and routes verified.*Missing checkpoint'):
@@ -644,17 +753,25 @@ def test_offline_session_checkpoint_loss_stops_before_send(nm, monkeypatch, feed
     assert sender.fileno() == -1 and peer.recv(1) == b''
 
 
-@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('encoder', [
+    'x264', 'nvenc',
+    pytest.param('pipewire', marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_PIPEWIRE') != '1', reason='set N3_TEST_PIPEWIRE=1 for the offline capture session')),
+])
 def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys, nm):
     started = time.clock_gettime(time.CLOCK_BOOTTIME)
     nm.now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME) - started
-    long_run = encoder == 'nvenc' and os.getenv('N3_TEST_ENDURANCE') == '1'
-    frames = (120 if long_run else 60) * n3.FPS if encoder == 'nvenc' else 60
+    long_run = encoder != 'x264' and os.getenv('N3_TEST_ENDURANCE') == '1'
+    frames = (120 if long_run else 60) * n3.FPS if encoder != 'x264' else 60
+    if encoder == 'pipewire':
+        from test_linux_n3_pipewire import generated_monitor
 
-    def send(maintain):
-        return recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, maintain)
-
-    assert offline_session(nm, monkeypatch, send) == 0
+        with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
+            portal.cmd.extend(['--rate-sample', str(frames + 1)])
+            recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, portal)
+        assert portal.proc.poll() is not None and portal.rate_counts[1] == frames + 1
+    else:
+        recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames)
     assert nm.events == ['checkpoint', 'activate', 'stop display', 'launch', 'stream', 'connect',
                          'connect', 'restore', 'check display', 'rollback']
     assert not nm.active and any('service is running' in line for line in nm.messages)
@@ -665,55 +782,35 @@ def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys, nm):
     print('Simulated session:', ' -> '.join(nm.events))
 
 
-def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, maintain):
-    original = n3.command
-    starts = []
+def recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, frames, portal=None):
+    if encoder == 'x264':
+        monkeypatch.setattr(n3.video, 'nvenc_output', lambda: [
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+            '-x264-params', 'aud=1:keyint=120:scenecut=0'])
 
-    def command(portal, frames, *, recovery):
-        assert recovery
-        starts.append(frames)
-        if len(starts) == 1:
-            return [sys.executable, '-c', 'raise SystemExit(7)']
-        if encoder == 'nvenc':
-            return original(portal, frames, recovery=recovery)
-        return ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', '-re',
-                '-readrate_initial_burst', '0.001', *n3.synthetic_input(), '-c:v', 'libx264',
-                '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1:keyint=120:scenecut=0',
-                '-frames:v', str(frames), '-flush_packets', '1', '-f', 'flv', 'pipe:1']
-
-    monkeypatch.setattr(n3, 'command', command)
-    with socket.socket() as listener, socket.socket() as first, socket.socket() as second:
-        for sock in (listener, first, second):
-            sock.bind(('127.0.0.1', 0))
-        listener.listen(1)
-        clients = iter((first, second))
-
-        def connect():
+    def session(open_client, run_reader):
+        def connect(timeout):
             assert nm.active
             nm.events.append('connect')
-            sock = next(clients)
-            sock.settimeout(2)
-            sock.connect(listener.getsockname())
-            return sock
+            return open_client(timeout)
 
-        env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
-                   N3_AUTO_RECOVERY='1')
-        with subprocess.Popen([stream_receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as reader:
-            try:
-                assert n3.send_recovering(connect, frames, check_session=maintain) == frames
-                assert reader.wait(timeout=8) == 0
-                clean, decoded, gated = map(int, reader.stdout.read().split())
-                assert first.fileno() == second.fileno() == -1
-            finally:
-                if reader.poll() is None:
-                    reader.kill()
-    assert len(starts) == 4 and starts[:2] == [frames, frames]
-    assert clean <= frames - starts[2]  # A successful TCP write can still be in flight at disconnect.
-    assert decoded - clean + gated + 1 == starts[2]  # One deliberate decoder refusal.
+        if portal:
+            def receiver(stream):
+                assert portal.size == n3.SIZE and nm.active
+                return simulated_receiver(nm, monkeypatch, lambda: run_reader(stream))
+
+            assert n3.run_offline_session(portal, frames, connect, network=lambda: net.temporary_address(nm),
+                                          receiver=receiver) == 0
+        else:
+            def stream(maintain):
+                return run_reader(lambda: n3.send_recovering(connect, frames, check_session=maintain))
+
+            assert offline_session(nm, monkeypatch, stream) == 0
+
+    run_recovery(stream_receiver, frames, session)
     output = capsys.readouterr().out
     assert 'code 7' in output and 'keyframe request 4' in output
-    print(f'{decoded}/{frames} displayed, {gated} waiting for IDR, 1 rejected, {frames - starts[2] - clean} in flight')
-    return decoded
+    print(output.strip())
 
 
 def send_pipewire_resets(monkeypatch, first, frames):
@@ -723,13 +820,19 @@ def send_pipewire_resets(monkeypatch, first, frames):
         portal.cmd.extend(['--rate-sample', str(frames)])
         try:
             assert portal.start() == n3.SIZE
-            assert n3.send_recovering(lambda: first, frames, portal, endurance=True) == frames
+            assert n3.send_recovering(lambda timeout: first, frames, portal, endurance=True) == frames
         finally:
             portal.stop()
     assert portal.proc.poll() is not None
     _, outputs, repeats, _ = portal.rate_counts
     assert outputs == frames and repeats < frames // 2
     return portal.capture_gaps
+
+
+def x264_command(frames):
+    return ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', *n3.synthetic_input(), '-c:v', 'libx264',
+            '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1',
+            '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
 
 
 @pytest.mark.parametrize('encoder', [
@@ -744,9 +847,7 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
         cmd = n3.command(frames=frames)
     elif encoder == 'x264':
         frames = 30
-        cmd = ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', *n3.synthetic_input(), '-c:v', 'libx264',
-               '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1',
-               '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
+        cmd = x264_command(frames)
 
     sent, sample = [], []
     frame_au = n3.video.frame_au

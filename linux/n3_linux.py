@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +33,7 @@ import n3_video0 as video  # noqa: E402
 FPS = video.DEFAULT_FPS
 FRAMES = FPS * 6
 ENDURANCE_FRAMES = FPS * 300
+RECONNECT_SECONDS = 3  # GRACE_MS_DEFAULT in the pinned VIDEO0 receiver.
 SIZE = (video.DEFAULT_WIDTH, video.DEFAULT_HEIGHT)
 
 
@@ -251,14 +252,64 @@ def recovery_encoder(frames, portal=None):
                     print(detail, file=sys.stderr)
 
 
-def feedback(sock):
+def reconnect_timeout(deadline):
+    if deadline is None:
+        return 2
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise ValueError('Receiver reconnect deadline expired')
+    return min(2, left)
+
+
+def feedback(sock, deadline=None):
     message = bytearray()
     while len(message) < 4:
+        if deadline is not None:
+            sock.settimeout(reconnect_timeout(deadline))
         part = sock.recv(4 - len(message))
         if not part:
             raise ConnectionError('receiver disconnected')
         message.extend(part)
+    if deadline is not None:
+        reconnect_timeout(deadline)
     return message
+
+
+def run_offline_session(portal, frames, connect, *, network, receiver):
+    """Run one local capture against supplied network and receiver simulations."""
+    with ExitStack() as cleanup:
+        try:
+            portal.start()
+            # The size header precedes the pixels. Discard exactly one complete NV12 frame.
+            left = DesktopFeed(portal).size
+            deadline = time.monotonic() + 3
+            while left:
+                timeout = deadline - time.monotonic()
+                if timeout <= 0 or not select.select([portal.stdout], [], [], timeout)[0]:
+                    raise capture.PortalError('Timed out waiting for the first complete picture.')
+                chunk = os.read(portal.stdout.fileno(), min(left, 65536))
+                if not chunk:
+                    raise capture.PortalError('Capture ended before the first complete picture.')
+                left -= len(chunk)
+
+            link = cleanup.enter_context(network())
+            if link is None:
+                raise ValueError('No simulated network available')
+            _, configured, maintain = link
+
+            def check_ready():
+                if not configured() or portal.proc.poll() is not None:
+                    raise ValueError('Capture or simulated network unavailable at receiver startup')
+
+            def stream():
+                check_ready()
+                return send_recovering(connect, frames, portal, check_session=maintain)
+
+            # The receiver finishes its display check before the network context rolls back.
+            check_ready()
+            return receiver(stream)
+        finally:
+            portal.stop()
 
 
 def send_recovering(connect, frames, portal=None, profile=None, *, endurance=False, check_session=None):
@@ -266,6 +317,7 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
     feed = DesktopFeed(portal) if portal else None
     sock = None
     sent = 0
+    reconnect_by = None
 
     def forward(sock, proc):
         nonlocal sent
@@ -326,15 +378,23 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
         for attempt in range(4):
             try:
                 if sock is None:
-                    sock = connect()
+                    sock = connect(reconnect_timeout(reconnect_by))
                     if sock.getpeername()[0] != '127.0.0.1':
                         raise ValueError('Recovery tests require localhost')
                     sock.settimeout(2)
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    if feedback(sock) != b'N3H\x01':
+                    if feedback(sock, reconnect_by) != b'N3H\x01':
                         raise ValueError('Unsupported N3 receiver greeting')
+                    if reconnect_by is not None:
+                        reconnect_by = None
+                        sock.settimeout(2)
                 with recovery_encoder(frames - sent, portal) as proc:
-                    reason = forward(sock, proc)
+                    try:
+                        reason = forward(sock, proc)
+                    except (ConnectionError, TimeoutError):
+                        # Encoder shutdown also consumes the receiver's grace period.
+                        reconnect_by = time.monotonic() + RECONNECT_SECONDS
+                        raise
                 if sent == frames:
                     return sent
             except (ConnectionError, TimeoutError) as exc:
@@ -348,7 +408,7 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
                 raise ValueError(f'Recovery limit reached after {sent} frames ({reason})')
             print(f'Restarting at frame {sent + 1} after {reason}', flush=True)
             if sock is None:
-                time.sleep(0.1)
+                time.sleep(min(0.1, reconnect_timeout(reconnect_by)))
     finally:
         if sock is not None:
             sock.close()
@@ -503,8 +563,8 @@ def recovery_stream(portal, frames, *, endurance=False, check_session=None):
         listener.listen(1)
         listener.settimeout(3)
 
-        def connect():
-            sender = socket.create_connection(listener.getsockname(), timeout=2)
+        def connect(timeout):
+            sender = socket.create_connection(listener.getsockname(), timeout=timeout)
             try:
                 peer, address = listener.accept()
                 if address != sender.getsockname():

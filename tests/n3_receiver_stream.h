@@ -10,7 +10,7 @@ static AVFrame *picture;
 static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
-static int automatic, client;
+static int automatic, client, watchdog;
 static uint32_t first_sums[5];
 
 static uint32_t nv12_sum(int i)
@@ -22,13 +22,24 @@ static uint32_t nv12_sum(int i)
     return sum;
 }
 
+static int return_display_frame(void *dev, int8_t plane, void *desc)
+{
+    if (!watchdog) return on_disp_pop(dev, plane, desc, ctx);
+    unsigned long before = __atomic_load_n(&ctx->st_popped, __ATOMIC_RELAXED);
+    int rc = on_disp_pop(dev, plane, desc, ctx);
+    assert(!rc && __atomic_load_n(&ctx->st_popped, __ATOMIC_RELAXED) > before);
+    // Notify immediately, without stdio buffering. Reclaimed buffers do not count.
+    assert(write(STDOUT_FILENO, ".", 1) == 1);
+    return rc;
+}
+
 static int display(void *dev, int8_t plane, void *desc)
 {
     int i = find_frm_idx(ctx, desc);
     assert(i >= 0 && plane == 4);
     if (automatic) {
         if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
-        return on_disp_pop(dev, plane, desc, ctx);
+        return return_display_frame(dev, plane, desc);
     }
     if (recovery && i >= 1 && i <= 3) return 0; // Hold the three display slots.
     if (!recovery) {
@@ -38,9 +49,9 @@ static int display(void *dev, int8_t plane, void *desc)
             sum = nv12_sum(i);
             first_sums[ctx->st_decoded - 1] = sum;
         }
-        printf("%llu %u\n", (unsigned long long)displayed, sum);
+        if (!watchdog) printf("%llu %u\n", (unsigned long long)displayed, sum);
     }
-    return on_disp_pop(dev, plane, desc, ctx);
+    return return_display_frame(dev, plane, desc);
 }
 
 static int decode(void *dev, void *req[2])
@@ -88,8 +99,9 @@ static int decode(void *dev, void *req[2])
     PUT_U32(desc, 0x50, 1);
     PUT_U32(desc, 0x6c, 1);
     cb_frame_full(ctx, desc);
+    if (watchdog && !automatic && recovery && i == 4) log_stats(ctx, "display full");
     // Acknowledge the newest held frame. The return worker must drain the mailbox.
-    if (!automatic && recovery && i == 5) on_disp_pop(ctx->disp_inst, 4, ctx->frm_desc[3], ctx);
+    if (!automatic && recovery && i == 5) return_display_frame(ctx->disp_inst, 4, ctx->frm_desc[3]);
     return 0;
 }
 
@@ -113,6 +125,7 @@ static void check_stream(void)
 
     unsigned long clean = 0;
     automatic = getenv("N3_AUTO_RECOVERY") != NULL;
+    watchdog = getenv("N3_WATCHDOG_PROGRESS") != NULL;
     // Like serve_tcp, keep one decoder and one timestamp origin across client connections.
     const uint64_t t0 = now_us();
     for (recovery = 0; recovery <= 1; recovery++) {
@@ -137,8 +150,9 @@ static void check_stream(void)
         // Linux may deliver bytes already buffered when shutdown was called at frame 12.
         assert(clean >= 12 && attempts >= 3 && ctx->st_gated < 118);
         assert(ctx->st_submitted == ctx->st_decoded && ctx->st_decoded == ctx->st_popped);
-        printf("%lu %lu %lu\n", clean, ctx->st_decoded, ctx->st_gated);
         log_stats(ctx, "recovered");
+        // With a watchdog, stdout carries only frame returns.
+        fprintf(watchdog ? stderr : stdout, "%lu %lu %lu\n", clean, ctx->st_decoded, ctx->st_gated);
     } else {
         assert(attempts == 7 && ctx->st_gated == 2 && ctx->st_submitted == clean + 6 && ctx->st_decoded == clean + 6);
         assert(ctx->st_pushed == clean + 5 && ctx->st_skipped == 1 && ctx->st_reclaimed == 2);

@@ -7,6 +7,11 @@ import pytest
 from linux import n3_network as net
 
 
+class BusError(Exception):
+    def get_dbus_name(self):
+        return net.NM + '.InvalidArguments'
+
+
 @pytest.fixture
 def nm(tmp_path, monkeypatch):
     dev = tmp_path / '3-4'
@@ -16,7 +21,7 @@ def nm(tmp_path, monkeypatch):
     (nic / 'ifindex').write_text('20')
     monkeypatch.setattr(net.n3, 'inspect_adapter', lambda: (nic, [], 14, 'Goggles_N3 -PRIVATE', '0020'))
     state = SimpleNamespace(active=False, events=[], messages=[], routes=[], addresses=[], rollback=0,
-                            seconds=0, deadline=None, renewals=[],
+                            seconds=0, deadline=None, renewals=[], pending={},
                             route={'dev': 'usb0', 'prefsrc': '192.168.60.1'})
     state.now = lambda: state.seconds
     monkeypatch.setattr(net, 'time', SimpleNamespace(sleep=lambda _: None, CLOCK_BOOTTIME=7,
@@ -94,9 +99,12 @@ def nm(tmp_path, monkeypatch):
     state.AddAndActivateConnection2 = activate
     state.CheckpointRollback = rollback
     state.CheckpointDestroy = lambda path, timeout: state.events.append('discard')
-    state.get_object = lambda *args: state
+    root = SimpleNamespace(Get=lambda interface, key, timeout: list(state.pending))
+    state.get_object = lambda service, path: (
+        root if path == '/org/freedesktop/NetworkManager' else state.pending.get(path, state))
     state.SystemBus = lambda: state
-    state.Interface = lambda obj, kind: obj
+    state.Interface = lambda obj, kind: state if kind == net.NM else obj
+    state.DBusException = BusError
     state.Array = lambda rows, signature: rows
     state.UInt32 = int
     return state
@@ -106,6 +114,69 @@ def test_network_test_uses_one_volatile_profile_then_rolls_back(nm):
     net.run(nm)
     assert nm.events == ['checkpoint', 'activate', 'rollback']
     assert not nm.renewals
+
+
+def pending_checkpoint(devices, timeout=90):
+    return SimpleNamespace(GetAll=lambda *a, **kw: {
+        'Devices': devices, 'Created': 100_000, 'RollbackTimeout': timeout})
+
+
+@pytest.mark.parametrize('run', [
+    net.run, lambda nm: net.run(nm, ping=True), net.run_endurance, lambda nm: net.run_endurance(nm, flight=True)])
+def test_matching_checkpoint_blocks_before_authorization(nm, capsys, run):
+    nm.seconds = 151.7
+    nm.pending['/other'] = pending_checkpoint(['/Devices/30'])
+    nm.pending['/prior'] = pending_checkpoint(['/Devices/4', '/Devices/3'], timeout=120)
+    with pytest.raises(ValueError, match='checkpoint on usb0.*Retry in about 69 s'):
+        run(nm)
+    assert not nm.events and not capsys.readouterr().out
+
+
+@pytest.mark.parametrize('timeout', [0, 90])
+def test_untimed_or_overdue_checkpoint_never_promises_a_retry_time(nm, timeout):
+    nm.seconds = 191
+    nm.pending['/prior'] = pending_checkpoint(['/Devices/3'], timeout)
+    with pytest.raises(ValueError, match='Retry after the checkpoint clears'):
+        net.run(nm)
+    assert not nm.events
+
+
+def test_unrelated_checkpoint_is_untouched(nm):
+    nm.pending['/other'] = pending_checkpoint(['/Devices/30'])
+    net.run(nm)
+    assert nm.events == ['checkpoint', 'activate', 'rollback']
+    assert list(nm.pending) == ['/other']
+
+
+@pytest.mark.parametrize('expired', [False, True])
+def test_checkpoint_read_error_only_ignored_after_expiry(nm, expired):
+    def read(*args, **kwargs):
+        if expired:
+            nm.pending.clear()
+        raise BusError('read failed')
+
+    nm.pending['/prior'] = SimpleNamespace(GetAll=read)
+    if expired:
+        net.run(nm)
+        assert nm.events == ['checkpoint', 'activate', 'rollback']
+    else:
+        with pytest.raises(BusError, match='read failed'):
+            net.run(nm)
+        assert not nm.events
+
+
+@pytest.mark.parametrize('conflict', [True, False])
+def test_checkpoint_appears_during_authorization(nm, conflict):
+    def race(*args, **kwargs):
+        if conflict:
+            nm.pending['/prior'] = pending_checkpoint(['/Devices/3'])
+        raise BusError('creation failed')
+
+    nm.CheckpointCreate = race
+    with pytest.raises(ValueError if conflict else BusError,
+                       match='checkpoint on usb0' if conflict else 'creation failed'):
+        net.run(nm)
+    assert not nm.events
 
 
 @pytest.mark.parametrize('fault', [None, 'video', 'link', 'rollback', 'no progress'])
@@ -340,7 +411,8 @@ def test_network_helper_only_pings_on_explicit_request(monkeypatch, mode):
     assert calls == [[net.n3.capture.system_python(), '-I', str(net.n3.ROOT / 'linux/n3_network.py'), mode]]
 
 
-def test_dhcp_retry_restores_same_profile(nm):
+@pytest.mark.parametrize('restored', ['same', 'different', 'manual'])
+def test_dhcp_retry_restores_same_profile(nm, capsys, restored):
     original_get = nm.Get
 
     def get(interface, key):
@@ -348,9 +420,19 @@ def test_dhcp_retry_restores_same_profile(nm):
             return original_get(interface, key)
         return {'State': 70, 'ActiveConnection': '/auto', 'Connection': '/saved'}[key]
 
+    def settings():
+        after = 'rollback' in nm.events
+        return {'connection': {'uuid': 'other' if after and restored == 'different' else 'prior'},
+                'ipv4': {'method': 'manual' if after and restored == 'manual' else 'auto'}}
+
     nm.Get = get
-    nm.GetSettings = lambda: {'connection': {'uuid': 'prior'}, 'ipv4': {'method': 'auto'}}
-    net.run(nm)
+    nm.GetSettings = settings
+    if restored == 'same':
+        net.run(nm)
+    else:
+        with pytest.raises(RuntimeError, match='Restoration unconfirmed'):
+            net.run(nm)
+    assert ('Original connection and routes verified.' in capsys.readouterr().out) == (restored == 'same')
     assert nm.events == ['checkpoint', 'activate', 'rollback']
 
 

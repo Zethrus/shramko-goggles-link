@@ -227,14 +227,13 @@ class PortalCapture:
 
     def stop(self):
         p = self.proc
-        if p is None or p.poll() is not None:
+        if p is None:
             return
-        p.terminate()
-        try:
-            p.wait(timeout=3)
-        except subprocess.TimeoutExpired:
+        if p.poll() is None:
+            p.terminate()
+        self.handed_over()
+        if self.wait(3) is None:
             p.kill()
-            try:
-                p.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                pass
+            self.wait(2)
+        if self._drain is None or not self._drain.is_alive():
+            p.stderr.close()

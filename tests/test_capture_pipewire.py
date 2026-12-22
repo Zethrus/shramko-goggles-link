@@ -502,6 +502,7 @@ def test_helper_rate_sample_keeps_diagnostics_separate():
         assert cap.reason() == 'share stopped'
     finally:
         cap.stop()
+    assert cap.stdout.closed and cap.proc.stderr.closed
 
 
 @POSIX_ONLY
@@ -523,6 +524,7 @@ def test_sender_reads_the_size_and_hands_the_pictures_to_ffmpeg():
     finally:
         cap.stop()
     assert cap.proc.returncode is not None
+    assert cap.stdout.closed and cap.proc.stderr.closed
 
 
 @POSIX_ONLY
@@ -554,6 +556,7 @@ def test_sender_hears_why_the_stream_ended(code, fatal):
     while os.read(cap.stdout.fileno(), 4096):
         pass
     gone = cap.ended()
+    cap.stop()
     assert str(gone) == 'why' and gone.fatal is fatal
 
 

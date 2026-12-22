@@ -169,6 +169,12 @@ checks for conflicting routes and addresses, then asks NetworkManager for a chec
 identified N3 adapter only. Approve the desktop authorization prompt if shown. A changed
 connection during authorization can require a retry.
 
+Before requesting authorization, all four temporary network tests check whether a
+NetworkManager checkpoint already covers the N3 adapter. If so, the launcher stops
+and shows the estimated wait in seconds when a deadline is available. It ignores
+checkpoints on other adapters. Leave the existing checkpoint in place and retry
+manually after it clears. A running session can extend the deadline.
+
 The test creates a temporary profile for `192.168.60.1/24`, checks the connected route and
 default routes, then immediately rolls back. No profile is saved to disk. NetworkManager drops
 the temporary profile when the helper disconnects and has a 90-second checkpoint rollback timer
@@ -233,8 +239,10 @@ the helper confirms restoration. Ctrl+C ends the test early.
 
 Keep the desktop visible while waiting for authorization. A late approval can
 create a checkpoint even after the command times out. If NetworkManager reports
-that the adapter already belongs to a checkpoint, let the earlier test's
-90-second checkpoint expire. Avoid deleting other checkpoints. A DHCP retry
+that the adapter already belongs to a checkpoint, let it expire. After a crash,
+allow about 90 seconds from the last renewal even if the temporary address has
+already disappeared. The [isolated crash tests](#test-the-installed-networkmanager-in-isolation)
+reproduced this delay. Avoid deleting other checkpoints. A DHCP retry
 during authorization can also change the starting profile. The helper then
 stops before assigning an address. Wait for the adapter to settle and retry.
 
@@ -375,7 +383,9 @@ with a fresh reader. The standalone `--selftest` and `--desktop` paths still
 use raw H.264 from FFmpeg.
 
 The sender allows three restarts total across connection failures, keyframe requests
-and encoder failures. It restarts a stalled encoder after three seconds without output.
+and encoder failures. After detecting a disconnect midstream, it gives all remaining
+attempts [three seconds together](N3_RECEIVER.md#receiver-deadlines-on-localhost)
+to reconnect and receive the greeting. It restarts a stalled encoder after three seconds without output.
 An invalid greeting or request stops the test. Ctrl+C ends the test and closes the
 encoder and local sockets. This mode uses only 127.0.0.1 and generated frames.
 It leaves the desktop capture, network settings and firmware checks unchanged.
@@ -409,6 +419,48 @@ failed display restoration, failed network rollback and an unplugged adapter.
 Unplugging leaves both restorations unconfirmed. The simulation changes no real
 network settings and cannot confirm a picture on firmware `01.00.0600`.
 
+#### Check capture startup and cleanup together
+
+The offline controller waits for the capture helper's size header and then allows
+three seconds to read one complete NV12 picture. It discards that picture before
+starting the simulated network and receiver. Cancelling the picker or receiving
+an incomplete picture stops capture before either starts. If capture exits during
+receiver startup, the controller skips streaming and starts cleanup. At shutdown the host
+checks display restoration, stops capture and rolls back the temporary address.
+An unconfirmed restoration fails the test even if the other cleanup steps succeed.
+
+The first command tests startup and cleanup failures. The second needs the
+[private PipeWire test dependencies](#measuring-the-sender-with-generated-video).
+It runs the same three recovery faults with generated video and NVENC, without
+opening the screen picker or contacting the goggles.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'offline_session_controller or late_receiver'
+N3_TEST_PIPEWIRE=1 N3_TEST_ENDURANCE=1 .venv/bin/python -m pytest -q -s 'tests/test_linux_n3_video.py::test_automatic_recovery[pipewire]'
+```
+
+In two minutes on Omarchy, the simulated display received 7,197 of 7,200 pictures.
+The decoder refused one, one waited for a keyframe and one was in flight at
+disconnect. The simulated checkpoint renewed four times.
+
+#### Test the watchdog across a complete session
+
+Use the [private PipeWire setup](#measuring-the-sender-with-generated-video),
+NVENC, the [simulated display build tools](#run-the-n3-stream-through-a-simulated-display)
+and the [isolated NetworkManager setup](#test-the-installed-networkmanager-in-isolation).
+Run from the checkout without connecting the N3 or opening a simulator.
+
+```bash
+N3_TEST_WATCHDOG_SESSION=1 N3_TEST_ENDURANCE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_watchdog.py -k watchdog_session
+```
+
+The first run sends 105 seconds of generated 1080p60 video over localhost.
+The second freezes the receiver after the first checkpoint renewal. Both
+inject capture pauses, an encoder exit, a disconnect and a decoder refusal.
+The [watchdog test](N3_RECEIVER.md#watchdog-across-a-complete-session)
+checks simulated display recovery, capture shutdown and network rollback.
+Omit `N3_TEST_ENDURANCE=1` for two short runs that finish before renewal.
+
 #### Simulate a flight beyond the network timeout
 
 The live `--network-test` and `--ping-test` commands still use a single 90-second
@@ -440,11 +492,17 @@ the host checked the display service and verified network rollback.
 Run these opt-in tests as your regular user from the checkout. They need Linux
 with unprivileged user namespaces, virtual Ethernet support, Bubblewrap, util-linux,
 NetworkManager, iproute2, D-Bus, system Python with python-dbus and FFmpeg with
-libx264 and FFprobe. Leave the goggles disconnected.
+libx264 and FFprobe. The `session` test also needs the
+[simulated display build tools](#run-the-n3-stream-through-a-simulated-display).
+Leave the goggles disconnected.
 
 ```bash
 bash tests/n3_network_namespace.sh expire
 bash tests/n3_network_namespace.sh renew
+bash tests/n3_network_namespace.sh session
+bash tests/n3_network_namespace.sh crash
+bash tests/n3_network_namespace.sh crash-renewed
+bash tests/n3_network_namespace.sh profile
 ```
 
 The [launcher](../tests/n3_network_namespace.sh) starts a private D-Bus and a
@@ -461,17 +519,51 @@ outside the test. No desktop authorization prompt should appear.
 - `renew` sends 105 seconds of generated 1080p60 H.264 on localhost and verifies
   decoding with FFprobe. It reads the checkpoint timeout back after each renewal,
   then requests an explicit rollback. Video never goes to the virtual adapter.
+- `session` runs the [offline controller](#check-capture-startup-and-cleanup-together)
+  twice. First it revokes capture during receiver startup and verifies rollback.
+  Then it streams 6,300 generated pictures to the C receiver over localhost while
+  [forcing an encoder exit, TCP disconnect and decoder refusal](../tests/n3_loopback.py).
+  In both cases the simulated display service must report running and the capture
+  process must exit while the temporary route is still active. The test builds the
+  receiver inside the private filesystem. It uses FFmpeg for the capture source,
+  software encoding and decoding. It never opens a screen picker.
+- `crash` kills only the generated-video sender after 60 frames. `crash-renewed`
+  kills it just after the first checkpoint renewal. Both use SIGKILL so the sender
+  cannot run cleanup. A separate observer checks that the temporary profile and
+  address disappear. If the checkpoint remains, it checks the launcher's retry
+  estimate twice, five seconds apart, and verifies that the checkpoint and
+  network state stay unchanged. After expiry it activates the address again
+  and verifies rollback.
+- `profile` starts with a saved automatic Ethernet profile waiting for a DHCP
+  lease on the private link. It checks normal shutdown, Ctrl+C and a sender
+  crash after the first renewal. The same profile UUID must return on the
+  adapter, DHCP must resume and the saved settings must match byte for byte.
+  The virtual peer provides no lease. The launcher still leaves an existing
+  usable IPv4 address alone.
 
-Both tests compare saved profiles, active device state, IPv4 addresses and routes
+All six tests compare saved profiles, active device state, IPv4 addresses and routes
 against the starting state and require an empty checkpoint list. The private
 environment disappears at exit. These tests do not cover desktop authorization,
 USB driver behavior or physical N3 playback.
 
-On Omarchy with NetworkManager 1.58.1-3, idle expiry took 90.02 seconds. During
-streaming the reported deadline moved from 90 seconds after creation to 120,
-150 and 180 seconds. All 6,300 frames decoded. The longest maintenance call took
-3.8 ms and the largest frame arrival gap was 21.7 ms. Both tests restored the
-starting network state.
+On Omarchy with NetworkManager 1.58.1-3, idle expiry took 90.08 seconds. Both
+streaming modes extended the deadline from 90 seconds after creation to 120,
+150 and 180 seconds. The uninterrupted run decoded all 6,300 frames. Its longest
+maintenance call took 4.4 ms and the largest frame arrival gap was 23.3 ms.
+
+Two recovery runs displayed 6,296 and 6,299 of 6,300 pictures respectively.
+Each deliberately rejected one picture. Three more were in flight at disconnect
+on the first run. Every run restored the starting network state.
+
+In the first two crash runs the observer saw the original adapter state 0.03 s
+after the sender died. The checkpoint disappeared after 88.82 s before renewal
+and 90.03 s after renewal. These timings are for the isolated virtual adapter.
+The crash tests cannot verify that a physical headset would restore its display.
+
+With the saved DHCP profile, all three exits restored the same profile and
+preserved its settings. After SIGKILL the observer saw the original profile
+at 0.03 s and checkpoint expiry at 90.12 s. A new temporary address test
+then succeeded and restored the profile again.
 
 ### Offline codec comparison and recovery
 

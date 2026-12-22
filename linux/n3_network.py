@@ -1,6 +1,7 @@
 """Temporary N3 address check on NetworkManager with optional ICMP. AGPL-3.0-or-later."""
 import ipaddress
 import json
+import math
 import re
 import subprocess
 import sys
@@ -56,12 +57,34 @@ def wait_for(condition, message):
     raise ValueError(message)
 
 
+def check_checkpoints(dbus, bus, root, path, nic):
+    props = 'org.freedesktop.DBus.Properties'
+    manager = dbus.Interface(root, props)
+    for checkpoint in manager.Get(NM, 'Checkpoints', timeout=5):
+        try:
+            obj = bus.get_object(NM, checkpoint)
+            info = dbus.Interface(obj, props).GetAll(NM + '.Checkpoint', timeout=5)
+        except dbus.DBusException:
+            # The checkpoint may have expired between listing and reading it.
+            if checkpoint not in manager.Get(NM, 'Checkpoints', timeout=5):
+                continue
+            raise
+        if path not in info['Devices']:
+            continue
+        message = f'NetworkManager already has a checkpoint on {nic}. Leave it in place. '
+        timeout = info['RollbackTimeout']
+        if timeout:
+            remaining = math.ceil(info['Created'] / 1000 + timeout - time.clock_gettime(time.CLOCK_BOOTTIME))
+            if remaining > 0:
+                raise ValueError(message + f'Retry in about {remaining} s unless another session renews it.')
+        raise ValueError(message + 'Retry after the checkpoint clears.')
+
+
 @contextmanager
-def temporary(manager, device, path, settings, nic, before, profile, saved, same_device):
+def temporary(manager, device, path, settings, nic, before, profile, saved, same_device, create_checkpoint):
     """NetworkManager keeps the checkpoint if the process dies mid-test."""
-    print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
     renew_at = time.clock_gettime(time.CLOCK_BOOTTIME) + CHECKPOINT_SECONDS / 3
-    checkpoint = manager.CheckpointCreate([path], CHECKPOINT_SECONDS, 0, timeout=120)
+    checkpoint = create_checkpoint()
     try:
         if not same_device() or profile() != saved or routes(nic) != (before, []):
             raise ValueError('The adapter or routes changed before the test.')
@@ -164,10 +187,22 @@ def temporary_address(dbus):
     idx = (nic / 'ifindex').read_text()
     dev = nic.parents[2]
     bus = dbus.SystemBus()
-    manager = dbus.Interface(bus.get_object(NM, '/org/freedesktop/NetworkManager'), NM)
+    root = bus.get_object(NM, '/org/freedesktop/NetworkManager')
+    manager = dbus.Interface(root, NM)
     path = manager.GetDeviceByIpIface(name)
     obj = bus.get_object(NM, path)
     props = dbus.Interface(obj, 'org.freedesktop.DBus.Properties')
+
+    def create_checkpoint():
+        check_checkpoints(dbus, bus, root, path, name)
+        print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
+        try:
+            return manager.CheckpointCreate([path], CHECKPOINT_SECONDS, 0, timeout=120)
+        except dbus.DBusException as exc:
+            if exc.get_dbus_name() == NM + '.InvalidArguments':
+                # A competing session can start while authorization is pending.
+                check_checkpoints(dbus, bus, root, path, name)
+            raise
 
     def profile():
         state = props.Get(NM + '.Device', 'State')
@@ -206,7 +241,7 @@ def temporary_address(dbus):
         'ipv6': {'method': 'disabled'},
     }
 
-    return temporary(manager, props, path, settings, name, defaults, profile, saved, same_device)
+    return temporary(manager, props, path, settings, name, defaults, profile, saved, same_device, create_checkpoint)
 
 
 def ping_peer(nic, configured, count):

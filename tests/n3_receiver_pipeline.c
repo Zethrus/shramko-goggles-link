@@ -8,12 +8,21 @@
 
 static int step, fail_at;
 static int fail(void) { return ++step == fail_at; }
+static void *test_calloc(size_t count, size_t size);
 
 #define main n3_device_main
-#define calloc(n, size) (fail() ? NULL : calloc(n, size))
+#define calloc test_calloc
+#define dlopen test_open
+#define dlsym test_symbol
+#define socket test_socket
+#define fork test_fork
 #define pthread_create(...) (fail() ? EAGAIN : pthread_create(__VA_ARGS__))
 #include "n3_video0_rx.c"
 #undef pthread_create
+#undef fork
+#undef socket
+#undef dlsym
+#undef dlopen
 #undef calloc
 #undef main
 
@@ -37,6 +46,15 @@ _Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor
 static rx_ctx_t *ctx;
 static void *blocks[16];
 static int allocated, submitted;
+
+static void *test_calloc(size_t count, size_t size)
+{
+    if (ctx) return fail() ? NULL : calloc(count, size);
+    // The real entry point allocates the context before the 66 pipeline steps.
+    assert(count == 1 && size == sizeof(*ctx));
+    ctx = calloc(count, size);
+    return ctx;
+}
 
 static int dev_open(const char *name, void *config, void **out)
 {
@@ -130,6 +148,40 @@ static int submit(void *dev, void *req[2])
     return submitted <= 8 ? fail() : 0;
 }
 
+// Run the receiver entry point, but never open a library, listen or launch a shell.
+void *test_open(const char *name, int flags) { return (void *)name; }
+static int initialize(duss_hal_dev_desc_t *devs) { return 0; }
+
+void *test_symbol(void *lib, const char *name)
+{
+    if (!strcmp(name, "duss_hal_initialize")) return initialize;
+    if (!strcmp(name, "duss_hal_device_open")) return dev_open;
+    if (!strcmp(name, "duss_hal_device_start")) return dev_start;
+    if (!strcmp(name, "duss_hal_display_open")) return disp_open;
+    if (!strcmp(name, "duss_hal_display_aquire_plane")) return acquire;
+    if (!strcmp(name, "duss_hal_display_plane_blending_set")) return blend;
+    if (!strcmp(name, "duss_hal_display_register_frame_cycle_callback")) return register_pop;
+    if (!strcmp(name, "duss_hal_mem_alloc")) return allocate;
+    if (!strcmp(name, "duss_hal_mem_map")) return map;
+    if (!strcmp(name, "duss_hal_vdec_decstrm")) return submit;
+    return lib; // The remaining names are checked but never called during initialization.
+}
+
+int test_socket(int domain, int type, int protocol)
+{
+    assert(step == 66 && submitted == 8);
+    fprintf(stderr, "test: socket failed\n");
+    errno = EMFILE;
+    return -1;
+}
+
+pid_t test_fork(void)
+{
+    fprintf(stderr, "test: restore fork failed\n");
+    errno = EAGAIN;
+    return -1;
+}
+
 static void check_buffers(void)
 {
     for (int i = 0; i < 8; i++) {
@@ -203,8 +255,14 @@ static void run(int fault)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 2) {
+        if (!strcmp(argv[1], "--smoke-test") || !strcmp(argv[1], "--no-restore-ui"))
+            return n3_device_main(argc, argv);
+        assert(parse_int_range(argv[1], 0, 66, &fail_at) == 0);
+        return n3_device_main(1, argv);
+    }
     run(0);
 #ifndef N3_TEST_STREAM
     for (int i = 1; i <= 66; i++) run(i);
