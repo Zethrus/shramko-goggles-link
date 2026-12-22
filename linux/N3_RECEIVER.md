@@ -948,11 +948,12 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Normal return overlaps release | A separate thread held three addresses across release. After all buffers came back it read the three handles and delivered no duplicate completions. The receiver joined it before freeing memory. |
 | Normal return stays blocked | All buffers came back. The reader missed the same 80 ms deadline and the receiver exited with code 4 without tearing down the pool. |
 
-Each case starts a fresh receiver process immediately after the simulated
+Each pipe isolation case starts a fresh receiver process after the simulated
 service reports running. The first session's late completions remain
 readable on its own pipe throughout the second session. The second receiver
 finishes release even after its progress reader closes. Each process has
-its own memory pool. These tests cannot establish when a real driver stops
+its own memory pool. [Shared session tests](#retry-after-plane-release)
+separately check whether a new session is allowed. These tests cannot establish when a real driver stops
 using physical memory, or whether the DJI display has recovered after USB
 loss. The deadline is for PC testing only.
 
@@ -1095,6 +1096,34 @@ that another session could not acquire the lock.
 The recovery process must survive. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the
 N3 after physical USB loss or a visible return to the normal DJI screen.
+
+### Retry after plane release
+
+For the [plane release model](#shutdown-with-outstanding-frames), the
+[recovery process](../tests/n3_display_watchdog.py) requires a separate
+confirmation from the supervisor after the receiver exits cleanly. The
+supervisor writes that confirmation on the same private pipe used to
+record the display stop. The recovery process checks the pipe and
+supervisor exit status before unlocking. It still checks network rollback
+when the confirmation is missing.
+
+| Five-picture session | Retry with the same lock after service restart and network rollback |
+|---|---|
+| Late reader finished and receiver exited cleanly | Allowed |
+| Reader still active after all returns | Refused |
+| Matching memory handle at a different address | Refused |
+| Supervisor died after clean receiver exit, before confirmation | Refused |
+
+The [tests](../tests/test_linux_n3_watchdog.py) simulate rollback by default.
+To repeat with x264, NVENC and a private NetworkManager instance that
+verifies its original profiles, addresses, device state, routes and checkpoints, run
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k test_guard_requires_receiver_release
+```
+
+The pinned receiver has no equivalent release confirmation. Its separate
+process-loss tests check process exit and service recovery only.
 
 ## Offline startup and recovery checks
 
@@ -1251,7 +1280,8 @@ The [0600 cache](#verified-0600-assistant-cache) independently answered the
 checksum, export and direct decoder dependency questions. The
 [threaded frame tests](#threaded-frame-ownership) and
 [shutdown tests](#shutdown-with-outstanding-frames) cover lost callbacks,
-a blocked worker and immediate restart on the PC. The [startup checks](#host-loss-during-a-display-service-request)
+blocked readers and workers, and [when to refuse a retry](#retry-after-plane-release)
+on the PC. The [startup checks](#host-loss-during-a-display-service-request)
 bound display service waits. The [launcher tests](#host-loss-during-receiver-launch)
 cover host loss before, during and after process creation. The
 [independent recovery process](#recovery-after-supervisor-death) covers

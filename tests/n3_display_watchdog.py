@@ -170,7 +170,7 @@ def _reap_adopted():
     return exits
 
 
-def guard_session(display, lease, run, *, confirm_cleanup=None):
+def guard_session(display, lease, run, *, confirm_cleanup=None, require_release=False):
     """Run in a fresh, single-threaded test process, never in the pytest runner."""
     import ctypes
 
@@ -194,6 +194,9 @@ def guard_session(display, lease, run, *, confirm_cleanup=None):
         display.stop = mark_stop
         try:
             run()
+            # Only the plane-release model defines a clean exit as a drained display.
+            if require_release and display.child is not None and display.child.returncode == 0:
+                os.write(marker, b'R')
         except BaseException:
             os._exit(1)
         os._exit(0)
@@ -202,12 +205,15 @@ def guard_session(display, lease, run, *, confirm_cleanup=None):
         status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
         exits = _reap_adopted()
         # Never restart a display that was already stopped before this session.
-        if handoff.read(1) == b'S':
+        markers = handoff.read()
+        if markers.startswith(b'S'):
             with display.lock:
                 _recover(display, None)
     # A restored display alone cannot authorize reuse of a still-active network session.
     if confirm_cleanup is not None:
         confirm_cleanup()
+    if require_release and (status != 0 or markers != b'SR'):
+        raise RuntimeError('receiver release unconfirmed')
     lease.release()
     return status, exits
 

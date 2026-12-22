@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
@@ -522,6 +522,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
     """Only the simulated service state and the outer lock survive supervisor death."""
     display = Display()
     stop, restart = display.stop, display.restart
+    release = fault in ('late-reader', 'blocked-reader', 'rewritten', 'lost confirmation')
 
     def crash(watchdog=None):
         child = display.child
@@ -559,7 +560,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
         def progress(count, watchdog):
             nonlocal returned
             returned += count
-            if returned >= (5 if renewal is None else n3.FPS) and (not after_renewal or renewal.value):
+            if release:
+                pc.write(b'S')
+            elif returned >= (5 if renewal is None else n3.FPS) and (not after_renewal or renewal.value):
                 crash(watchdog)
 
         with link() as (host, pc):
@@ -569,6 +572,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
                         listener.bind(('127.0.0.1', 0))
                         listener.listen(1)
                         env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
+                        if release:
+                            env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
                         env.pop('N3_AUTO_RECOVERY', None)
                         child = spawn(receiver, stdin=listener, env=env)
                         control.send(('listen', listener.getsockname()))
@@ -593,6 +598,10 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
             reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
                                on_progress=progress)
             assert reason == 'stop'
+            if release:
+                control.send(('receiver exit', display.child.returncode))
+                if fault == 'lost confirmation':
+                    os.kill(os.getpid(), signal.SIGKILL)
 
     def confirm_cleanup():
         control.send('awaiting rollback')
@@ -600,7 +609,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None):
             raise RuntimeError('network recovery unconfirmed')
 
     try:
-        control.send(guard_session(display, lease, session,
+        control.send(guard_session(display, lease, session, require_release=release,
                                    confirm_cleanup=confirm_cleanup if renewal is not None else None))
     except RuntimeError as exc:
         control.send(str(exc))
@@ -713,6 +722,38 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault):
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('fault', ['late-reader', 'blocked-reader', 'rewritten', 'lost confirmation'])
+def test_guard_requires_receiver_release(stream_receiver, encoder, fault):
+    video = b''.join(five_packets(encoder))
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
+    with recovery_process(ctx, lease, running, fault, stream_receiver, ctx.RawValue('i', 0)) as (_, control, receive):
+        with lab as network, socket.socket() as client:
+            client.settimeout(3)
+            client.bind(('127.0.0.1', 0))
+            control.send(client.getsockname()[1])
+            phase, address = receive()
+            assert phase == 'listen'
+            client.connect(address)
+            assert n3.feedback(client) == b'N3H\x01'
+            client.sendall(video)
+            assert receive()[0] == 'restart'
+            assert receive() == ('receiver exit', 4 if fault in ('blocked-reader', 'rewritten') else 0)
+            assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
+            if network is not None:
+                network.settimeout(5)
+                assert lab_request(network, b'check') == b'active'
+        control.send('restored')
+        assert receive() == ((0, {}) if fault == 'late-reader' else 'receiver release unconfirmed')
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        if fault == 'late-reader':
+            assert retry()[0] == 'restart' and retry() == (0, {})
+        else:
+            assert retry() == 'display busy'
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
