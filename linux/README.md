@@ -59,7 +59,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Liftoff and Uncrashed each delivered 1,800 decodable 1080p H.264 frames to localhost in about 30 seconds. | Headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Two Liftoff flights each delivered 1,800 decodable 1080p H.264 frames to localhost. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -427,7 +427,7 @@ offline decoding. It cannot establish sustained frame rate.
 | Simulator | Shared resolution | Frames decoded | Requested IDR | First IDR after disconnect | Elapsed |
 |---|---|---|---|---|---|
 | Liftoff | 1920×1080 | 1,800 / 1,800 | 445.9 ms | 530.1 ms | 41.32 s |
-| Uncrashed | 1920×1080 | 1,800 / 1,800 | 399.3 ms | 552.8 ms | 41.40 s |
+| Liftoff | 1920×1080 | 1,800 / 1,800 | 399.3 ms | 552.8 ms | 41.40 s |
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
 server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
