@@ -59,7 +59,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Three [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The latest had four gaps over 50 ms outside restarts. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Four [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The [latest flight](#liftoff-frame-gap-results) had two long waits for capture input. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -516,6 +516,28 @@ playback interruption. A long wait that also appears at the receiver points to
 delayed input. These measurements alone cannot distinguish game rendering,
 compositor scheduling and capture delays.
 
+#### Liftoff frame gap results
+
+At `125c0bca`, the 1920×1080 flight took 30.079 s including recovery. All 1,800
+frames decoded in a separate 9.870 s verification. Delivery averaged 60.48 fps
+over 29.743 s. GStreamer counted 1,709 inputs, 139 repeats (7.7% of output)
+and 48 drops. The requested keyframe arrived at frame 301 after 440.9 ms.
+The first keyframe after the forced disconnect arrived at frame 901 after 553.0 ms.
+
+Outside those restarts, only two receiver gaps exceeded 50 ms. Both came after
+the reconnect. The table shows the input wait and consecutive frame gaps in ms.
+
+| Frame | In run | Wait | Start | Filled | Tag | Send | Receive |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,005 | 105 | 304.27 | 305.72 | 305.55 | 303.45 | 303.47 | 303.54 |
+| 1,023 | 123 | 191.72 | 194.08 | 193.75 | 183.54 | 183.56 | 183.64 |
+
+Both pauses were visible before the sender began transferring the frame to
+FFmpeg. The other six long input gaps occurred at frames two and four of each
+encoder run. Their receiver gaps stayed under 10 ms. To narrow down the cause,
+compare timestamps at the PipeWire source and before and after GStreamer's
+`videorate` with the sender's input waits.
+
 ### Measuring the sender with generated video
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
@@ -544,8 +566,9 @@ gaps and four receiver gaps over 50 ms. All 1,800 frames decoded in each run.
 | 180 ms | 1,084 | 181.93 | 182.88 ms |
 | 290 ms | 1,444 | 298.63 | 301.10 ms |
 
-This reproduced the Liftoff gap counts with a known cause in the test. A new
-flight with the frame report is needed to see whether the same pattern occurs.
+This reproduced the earlier Liftoff gap counts with a known cause in the test.
+The [instrumented flight](#liftoff-frame-gap-results) showed the same pattern
+of input waits reaching the receiver, with two pauses instead of four.
 
 The scaling comparison below uses one baseline and two FLV runs on the same RTX 3060.
 All three runs decoded 1,800 frames at 1080p, recovered at frame
