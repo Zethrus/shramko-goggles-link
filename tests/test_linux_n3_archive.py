@@ -18,6 +18,7 @@ BLOCK = 4096
 # Assistant 2 stores the 0600 system module separately from the full update.
 CACHE_0600 = {'bytes': 212161280, 'payload_offset': 608,
               'sha256': '3ebd6b272b0ae7164f394ea1fc8779501ccac01c27530b07d54c0e5848ee3ca2'}
+KERNEL_0600 = '5.4.123-rt59-g3dd1c5c18648-ab24631'
 
 
 def _records():
@@ -88,6 +89,11 @@ def _system_image(package, target):
         raise ValueError('unexpected N3 ZIP SHA-256')
     del body
     with zipfile.ZipFile(io.BytesIO(payload)) as ota:
+        if version == '0600':
+            # Identify the boot container from the archived record. Its contents remain encrypted.
+            with ota.open('normal.img') as boot:
+                assert hashlib.file_digest(boot, 'sha256').hexdigest() == (
+                    '1d3f93d7205ff5fcf926bc0b895d3eb3660876073720def7b24fb4a1e6080ac7')
         transfer = ota.read('system.transfer.list').decode('ascii')
         compressed = ota.read('system.new.dat.br')
     del payload
@@ -101,16 +107,31 @@ def _system_image(package, target):
     return version
 
 
-def _check_display_headers(module):
-    """Read the pinned 0600 kernel declarations without loading the module or compiling its headers."""
-    data = module.read_bytes()
+def _check_display_headers(extract):
+    """Cross-check the 0600 kernel build and declarations without loading any modules."""
+    kernel_headers = extract('kheaders.ko', 'lib/modules')
+    for module in (kernel_headers, extract('hdmi_lt9611.ko', 'lib/modules'), extract('vc_decoder.ko', 'lib/modules')):
+        info = subprocess.check_output(['readelf', '-Wp', '.modinfo', module], text=True)
+        assert f'vermagic={KERNEL_0600} SMP preempt_rt mod_unload aarch64' in info, module.name
+    data = kernel_headers.read_bytes()
     assert hashlib.sha256(data).hexdigest() == 'e7ce123e87928c50f3484a966609f38a0b87922bc721902868ffdf99dd8aee4b'
     start = data.index(b'\xfd7zXZ\x00')
     display = './include/uapi/video/dji_display.h'
     frame = './include/uapi/dji/display/dji_framebuffer_base.h'
+    release = './include/generated/utsrelease.h'
+    config = './include/generated/autoconf.h'
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
-        headers = {member.name: ' '.join(archive.extractfile(member).read().decode().split())
-                   for member in archive if member.isfile() and member.name in (display, frame)}
+        headers = {member.name: archive.extractfile(member).read().decode()
+                   for member in archive if member.isfile() and member.name in (display, frame, release, config)}
+    assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
+    options = set(headers[config].splitlines())
+    for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4'):
+        assert f'#define CONFIG_{option} 1' in options, option
+        assert f'#define CONFIG_{option}_MODULE 1' not in options, option
+    assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
+    print('Kernel', KERNEL_0600, 'matches all three modules. DJI display support configured built-in.')
+    for name in (display, frame):
+        headers[name] = ' '.join(headers[name].split())
     assert '#define MAX_NUM_RECYCLE_FRAME_GROUP 6' in headers[display]
     assert ('struct dji_display_recycle_group { int num_frames; void *frame_info[MAX_NUM_RECYCLE_FRAME_GROUP]; };'
             in headers[display])
@@ -137,7 +158,7 @@ def test_n3_archive():
         if version == '0600':
             check_runtime_exports(extract)
             check_stock_interfaces(extract)
-            _check_display_headers(extract('kheaders.ko', 'lib/modules'))
+            _check_display_headers(extract)
 
 
 def test_n3_archive_rejects_unknown(tmp_path, monkeypatch):

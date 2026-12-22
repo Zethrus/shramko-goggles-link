@@ -701,7 +701,6 @@ The headers declare a place for the pointer in each direction.
 showing how the driver fills the return array. A search of the 54
 hash-verified system modules found no defined function names containing
 `vop`, `display`, `disp_`, `push_frame`, `pop_frame` or `release_plane`.
-That search cannot rule out a built-in driver or differently named code.
 
 REA/Ghidra evidence for the public functions, table and call paths,
 respectively, was recorded as
@@ -710,6 +709,31 @@ respectively, was recorded as
 and `ev_41ec77eb616ec57e77d9d75e36568b8f24c7a563f0a29454bc8f4c0a2f141ad8`.
 The argument and offset checks also used AArch64 disassembly. No firmware
 code ran on the PC or the N3.
+
+### Which kernel contains the 0600 display driver?
+
+The Assistant cache identifies **5.4.123-rt59-g3dd1c5c18648-ab24631**.
+The archive test compares `include/generated/utsrelease.h` against the
+`vermagic` in three modules. All three report the same release and
+`SMP preempt_rt mod_unload aarch64`.
+
+| Module | REA inspection record |
+|---|---|
+| `kheaders.ko` | `ev_43d288cde5187cfb8c6aa34c26310f10bb1683dee6b3c4d8542146962422937f` |
+| `hdmi_lt9611.ko` | `ev_5833dab51f3bbd956bc3466c3760f17ab7c8962dad390014d30e5b0004073c4f` |
+| `vc_decoder.ko` | `ev_a9bbd5c7e8a1097a6f4dde107c64e6c4e2952fd4df658af305a68129a265a1d2` |
+
+The generated `autoconf.h` enables `DJI_DISPLAY`, `DJI_DISPLAY_BASE`,
+`DJI_LCDC`, `DJI_DSS_PANEL`, `DRM_DJI` and `DRM_DJI_VOP_V4` as built-ins.
+The HDMI bridge is a separate module. This explains why searching the
+module list alone cannot establish how the driver recycles frames.
+
+A filename check of the [verified vendor image](../docs/research/n3/n3-firmware-0600-evidence.json)
+found no separate kernel or display module. The archive test verifies
+the [recorded digest](../docs/research/n3/n3-0600-decoding-player-evidence.json)
+of the encrypted `normal.img` boot container and leaves it unopened.
+On 2026-12-22 I found no matching N3 source on
+[DJI's open source page](https://www.dji.com/opensource).
 
 ### Would updating the receiver help on 0600?
 
@@ -1249,12 +1273,12 @@ the profile IDs, active devices and default routes to the pre-test snapshot.
 Carrier stayed up with no temporary address, subnet route, profile or
 checkpoint left. No video was sent to the goggles.
 
-The [0600 display trace](#descriptor-identity-through-the-0600-display-library)
-ends at the kernel driver boundary. Next, check whether a matching 0600
-kernel image or driver source is available to verify how `user_ctx` reaches
-the return array and when the driver stops using the frame. Until then,
-keep descriptor copies confined to the PC model and retain the memory
-they reference.
+The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
+narrows the missing evidence to the matching display driver or a documented
+driver contract. Does each normal or release return preserve the submitted
+`user_ctx` address? What guarantees the last access to each descriptor and
+its memory handle, including on a failed release? Until those questions are
+answered, keep descriptor copies confined to the PC model.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB
