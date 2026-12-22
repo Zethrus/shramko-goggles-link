@@ -32,6 +32,7 @@ import n3_video0 as video  # noqa: E402
 
 FPS = video.DEFAULT_FPS
 FRAMES = FPS * 6
+ENDURANCE_FRAMES = FPS * 300
 SIZE = (video.DEFAULT_WIDTH, video.DEFAULT_HEIGHT)
 
 
@@ -136,7 +137,7 @@ def read_frame(stream):
     return frame
 
 
-def receive(stream, frames=FRAMES, arrivals=None):
+def receive(stream, frames=FRAMES, arrivals=None, sink=None):
     data = bytearray()
     for i in range(frames):
         frame = read_frame(stream)
@@ -146,7 +147,10 @@ def receive(stream, frames=FRAMES, arrivals=None):
             raise ValueError('First frame is not a keyframe')
         if arrivals is not None:
             arrivals.append(time.monotonic())
-        data.extend(frame)
+        if sink is None:
+            data.extend(frame)
+        else:
+            sink(frame)
     if stream.read(1):
         raise ValueError('Unexpected bytes after last frame')
     return data
@@ -257,7 +261,7 @@ def feedback(sock):
     return message
 
 
-def send_recovering(connect, frames, portal=None, profile=None):
+def send_recovering(connect, frames, portal=None, profile=None, *, endurance=False):
     """Send a bounded stream. Only the local test supplies a connection."""
     feed = DesktopFeed(portal) if portal else None
     sock = None
@@ -336,6 +340,8 @@ def send_recovering(connect, frames, portal=None, profile=None):
                     sock.close()
                     sock = None
                 reason = str(exc)
+            if endurance:
+                raise ValueError(f'Endurance interrupted after {sent} frames ({reason})')
             if attempt == 3:
                 raise ValueError(f'Recovery limit reached after {sent} frames ({reason})')
             print(f'Restarting at frame {sent + 1} after {reason}', flush=True)
@@ -375,9 +381,9 @@ class RecoveryProfile:
         elapsed = self.arrivals[-1] - self.arrivals[0]
         if elapsed <= 0:
             raise ValueError('Invalid desktop timing interval')
-        print('First to last received frame, including recovery  %.3f s  %.2f fps' %
+        print('First to last received frame  %.3f s  %.2f fps' %
               (elapsed, (len(self.arrivals) - 1) / elapsed))
-        print('Between encoder restarts (ms)          median      p95      max')
+        print('Frame timings within each run (ms)     median      p95      max')
 
         def line(label, values, rate=False):
             if not values:
@@ -443,8 +449,8 @@ class RecoveryProfile:
         return longest
 
 
-def recovery_stream(portal, frames):
-    """Request an early IDR, disconnect after it and check both TCP streams independently."""
+def recovery_stream(portal, frames, *, endurance=False):
+    """Run one uninterrupted stream or exercise early IDR and reconnect on localhost."""
     request_at = FPS * 5 if portal else 12
     next_idr = ((request_at - 1) // video.DEFAULT_GOP + 1) * video.DEFAULT_GOP + 1
     disconnect_at = frames // 2 if portal else request_at + 1
@@ -458,6 +464,8 @@ def recovery_stream(portal, frames):
         with sock, sock.makefile('rb') as stream:
             sock.settimeout(8)
             sock.sendall(b'N3H\x01')
+            if endurance:
+                return verify_live(stream, frames, profile.arrivals)
             requested = None
             while (au := read_frame(stream)) is not None:
                 if profile is not None:
@@ -506,7 +514,10 @@ def recovery_stream(portal, frames):
                 sender.close()
                 raise
 
-        sent = send_recovering(connect, frames, portal, profile)
+        sent = send_recovering(connect, frames, portal, profile, endurance=endurance)
+    if endurance:
+        sessions[0].result()
+        return profile
     return sent, [session.result() for session in sessions], profile
 
 
@@ -528,16 +539,59 @@ def check_recovery(sent, sessions, profile=None, capture_gaps=()):
     print(f'PASS  Early IDR and reconnect. Decoded {received} of {sent} sent frames on localhost.')
 
 
-def decode(data, frames=FRAMES, codec='h264'):
-    result = subprocess.run(['ffprobe', '-v', 'error', '-f', codec, '-count_frames', '-show_entries',
-                             'stream=codec_name,width,height,has_b_frames,nb_read_frames', '-of', 'json', 'pipe:0'],
-                            input=data, capture_output=True, timeout=20, check=True)
-    if result.stderr:
-        raise ValueError(result.stderr.decode(errors='replace')[:300])
-    streams = json.loads(result.stdout).get('streams')
+def probe_command(codec, *, live=False):
+    # The live stream starts with an IDR and headers. Long format probing blocks the receiver.
+    options = ['-probesize', '32', '-analyzeduration', '1'] if live else []
+    return ['ffprobe', '-v', 'error', *options, '-f', codec, '-count_frames', '-show_entries',
+            'stream=codec_name,width,height,has_b_frames,nb_read_frames', '-of', 'json', 'pipe:0']
+
+
+def check_decode(output, frames, codec):
+    streams = json.loads(output).get('streams')
     if streams != [dict(codec_name=codec, width=SIZE[0], height=SIZE[1], has_b_frames=0,
                         nb_read_frames=str(frames))]:
         raise ValueError('Unexpected decoded video: %s' % streams)
+
+
+def decode(data, frames=FRAMES, codec='h264'):
+    result = subprocess.run(probe_command(codec), input=data, capture_output=True, timeout=20, check=True)
+    if result.stderr:
+        raise ValueError(result.stderr.decode(errors='replace')[:300])
+    check_decode(result.stdout, frames, codec)
+
+
+def verify_live(stream, frames, arrivals):
+    """Feed one picture at a time to FFprobe without accumulating video or writing a recording."""
+    with subprocess.Popen(probe_command('h264', live=True), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as probe:
+        slowest = (0, 0)
+
+        def write(frame):
+            nonlocal slowest
+            remaining = memoryview(frame)
+            start = time.monotonic()
+            deadline = start + 2
+            while remaining:
+                timeout = deadline - time.monotonic()
+                if timeout <= 0 or not select.select([], [probe.stdin], [], timeout)[1]:
+                    raise ValueError('Live FFprobe stopped accepting frames')
+                remaining = remaining[os.write(probe.stdin.fileno(), remaining):]
+            count = len(arrivals)
+            slowest = max(slowest, (time.monotonic() - start, count))
+            if count % (60 * FPS) == 0:
+                print(f'Endurance  {count}/{frames} frames received in {arrivals[-1] - arrivals[0]:.1f} s', flush=True)
+
+        try:
+            os.set_blocking(probe.stdin.fileno(), False)
+            receive(stream, frames, arrivals, write)
+            output, errors = probe.communicate(timeout=10)
+            if probe.returncode or errors:
+                raise ValueError('Live FFprobe failed ' + errors.decode(errors='replace')[:300])
+            check_decode(output, frames, 'h264')
+            print('Longest write to live FFprobe  %.2f ms after receiving frame %d' % (slowest[0] * 1000, slowest[1]))
+        finally:
+            if probe.poll() is None:
+                probe.kill()
 
 
 def check_h264_restart(data):
@@ -689,6 +743,7 @@ def menu(version):
         '9': ('Test temporary IPv4, ping the N3 and roll back', ['--ping-test']),
         '10': ('Test automatic video recovery locally', ['--recovery-test']),
         '11': ('Test recovery with a shared simulator monitor locally (30 s)', ['--desktop-recovery']),
+        '12': ('Test uninterrupted simulator capture locally (5 min)', ['--desktop-endurance']),
     }
     print('Goggles Link N3  |  Omarchy')
     compatibility(version)
@@ -711,7 +766,7 @@ def menu(version):
                     print(f'This sends three ICMP echo requests to {video.RX_HOST} over the N3 adapter.')
                 if input('Type TEST to continue or press Enter to cancel > ').strip() != 'TEST':
                     continue
-            if options[0] in ('--desktop', '--desktop-recovery'):
+            if options[0] in ('--desktop', '--desktop-recovery', '--desktop-endurance'):
                 print('Load Liftoff or Uncrashed first. Everything on the chosen monitor, including '
                       'notifications, is captured in memory.')
             print(f'\n{label}', flush=True)
@@ -743,6 +798,7 @@ def main(argv=None):
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     mode.add_argument('--desktop-recovery', action='store_true', help='test recovery on one local monitor share (30 s)')
+    mode.add_argument('--desktop-endurance', action='store_true', help='verify 5 minutes of uninterrupted local capture')
     parser.add_argument('--benchmark', action='store_true', help='extend --desktop or --selftest to 30 s and sample GPU 0')
     parser.add_argument('--n3-firmware', help='owner-reported version for --menu or --report, e.g. 01.00.0600')
     args = parser.parse_args(argv)
@@ -751,7 +807,10 @@ def main(argv=None):
         parser.error('--n3-firmware needs --menu or --report and a version like 01.00.0600')
     if args.benchmark and not (args.selftest or args.desktop):
         parser.error('--benchmark needs --desktop or --selftest')
+    profiled = args.desktop_recovery or args.desktop_endurance
     frames = FPS * 30 if args.benchmark or args.desktop_recovery else FRAMES
+    if args.desktop_endurance:
+        frames = ENDURANCE_FRAMES
     try:
         if args.menu:
             return menu(args.n3_firmware)
@@ -776,10 +835,10 @@ def main(argv=None):
             subprocess.run(command(frames=1), stdout=subprocess.DEVNULL, check=True)
             print('PASS  Wayland dependencies, FFprobe and NVENC')
             return 0
-        if args.desktop or args.desktop_recovery:
+        if args.desktop or profiled:
             with tempfile.TemporaryDirectory() as folder:
                 portal = capture.PortalCapture(FPS, Path(folder) / 'token', wait_s=65)
-                if args.desktop_recovery:
+                if profiled:
                     portal.cmd.extend(['--rate-sample', str(frames)])
                 try:
                     print('Choose a monitor to share for the local test.', flush=True)
@@ -787,22 +846,26 @@ def main(argv=None):
                     width, height = portal.start()
                     print('First frame at %dx%d after %.2f s including monitor selection' %
                           (width, height, time.monotonic() - started), flush=True)
-                    if args.desktop_recovery:
+                    if profiled:
                         started = time.monotonic()
-                        result = recovery_stream(portal, frames)
+                        result = recovery_stream(portal, frames, endurance=args.desktop_endurance)
                         streamed = time.monotonic()
                     else:
                         data = loopback(portal, frames)
                 finally:
                     portal.stop()
-            if args.desktop_recovery:
-                print('Live test including setup and recovery  %.3f s  |  Share cleanup  %.3f s' %
+            if profiled:
+                print('Live test including setup  %.3f s  |  Share cleanup  %.3f s' %
                       (streamed - started, time.monotonic() - streamed))
                 if portal.rate_counts is not None:
                     print('GStreamer videorate  %d in  %d out  %d repeated  %d dropped' % portal.rate_counts)
                     _, outputs, repeats, _ = portal.rate_counts
                     if repeats * 2 >= outputs:
                         print('WARNING  At least half the output frames were repeats. Check the capture source.')
+                if args.desktop_endurance:
+                    result.report(portal.capture_gaps)
+                    print(f'PASS  Decoded {frames} 1080p frames on one localhost connection with no encoder restarts.')
+                    return 0
                 check_recovery(*result, capture_gaps=portal.capture_gaps)
                 print('Desktop test finished in %.2f s after sharing, including recovery and verification.' %
                       (time.monotonic() - started))

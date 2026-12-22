@@ -24,6 +24,7 @@ typing `TEST`. Option **8** checks the host route. Option **9** also pings the N
 See the [network test](#temporary-n3-network-test-on-omarchy) before using either.
 Choose **10** to [test automatic video recovery](#automatic-recovery-on-localhost) with generated frames.
 Choose **11** for [recovery during a simulator flight](#recovery-during-a-simulator-flight).
+Choose **12** for the [five-minute endurance benchmark](#five-minute-endurance-benchmark).
 
 To add the menu to **Super + Space**, run the following from the checkout on Omarchy.
 Adjust the version for your goggles. Repeat if the checkout moves or the firmware changes.
@@ -259,7 +260,7 @@ The pattern starts over each time. The receiver measures the wait for that frame
 closes the connection, then checks the sender reconnects with another IDR. FFprobe
 must decode both streams independently and account for all 360 frames in this test.
 
-Both `--recovery-test` and `--desktop-recovery` use FLV only on the pipe from
+`--recovery-test`, `--desktop-recovery` and `--desktop-endurance` use FLV only on the pipe from
 FFmpeg to Python. Each FLV video tag carries its size, so the sender can forward
 a complete picture immediately. The [FLV reader](../eyepiece-pc/flvdemux.py)
 reconstructs Annex-B H.264 with a delimiter and keyframe headers. The local
@@ -403,6 +404,69 @@ separately from the in-flight statistics. GPU and encoder utilization are sample
 when `nvidia-smi` is available. These percentages include other applications.
 Use `--selftest --benchmark` for a generated pattern without sharing a monitor.
 
+### Five-minute endurance benchmark
+
+Load a flight before selecting **12** in the menu or running
+
+```bash
+python linux/n3_linux.py --desktop-endurance
+```
+
+Select the game monitor once and fly until capture stops. The entire monitor,
+including notifications, is visible to the test. Video stays on this PC. The
+test uses 127.0.0.1 and needs no goggles or network configuration. Stop sharing
+or press Ctrl+C to end early.
+
+The target is 18,000 output frames at 60 fps, about five minutes after sharing.
+The sender keeps one encoder and one connection open without forcing keyframes
+or disconnects. A failure ends the test instead of retrying. Progress appears
+every 3,600 frames. FFprobe decodes the stream as it arrives, so the program
+keeps timing samples and bounded video buffers without saving a recording.
+The decoder adds CPU load and can slow the receiver on a busy PC.
+
+A pass verifies the frame count, 1080p H.264 format, absence of B-frames and
+completion without restarts. Check repeats, elapsed time and the
+[frame gap report](#reading-the-frame-gap-report) separately for smoothness.
+If the receiver pauses while the sender keeps pace, compare the gap with
+the longest write to FFprobe. A slow write after frame 54, for example,
+can delay the receiver's read of frame 55.
+The [30-second recovery test](#recovery-during-a-simulator-flight) still
+checks the two deliberate interruptions and verifies decoding after capture.
+
+To run the full benchmark on a private generated 1080p monitor, use the
+[private PipeWire test dependencies](#measuring-the-sender-with-generated-video).
+This test bypasses the screen picker.
+
+```bash
+N3_TEST_PIPEWIRE=1 N3_TEST_ENDURANCE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_pipewire.py -k endurance
+```
+
+The first generated run had a 138.57 ms receiver gap at frame 55 while the
+sender gap was 16.61 ms. A shorter reproduction measured a 136.98 ms write to
+FFprobe after frame 54. The live decoder now limits initial probing because
+the sender supplies H.264 headers and a keyframe at startup. The same
+30-second comparison then had a maximum receiver gap of 21.21 ms. Offline
+verification keeps the original probe settings.
+
+The five-minute retest with the shorter probing time used the Omarchy RTX 3060
+and the private 1920×1080 pattern. It decoded all 18,000 frames on one connection
+with no encoder restart.
+
+| Measurement | Generated video |
+|---|---:|
+| Live test including setup and decoder completion | 300.061 s |
+| First to last received frame | 299.693 s at 60.06 fps |
+| Receiver gap median / p95 / maximum | 16.67 / 17.09 / 26.95 ms |
+| Receiver gaps over 50 ms | 0 |
+| Longest write to FFprobe | 14.89 ms |
+| GStreamer repeats / drops | 17 / 0 |
+
+The sum of resident memory across the private test processes was 608.7 MiB
+at 10 seconds and 609.4 MiB at 280 seconds. The peak sampled once per second
+was 616.2 MiB. This includes pytest, the generator, PipeWire, capture, encoding
+and decoding. Shared pages can be counted more than once. Memory usage during
+a simulator flight can differ.
+
 ### Recovery during a simulator flight
 
 Load a flight in Liftoff or Uncrashed. Choose **11** in the N3 menu or run
@@ -497,8 +561,8 @@ That run recorded only summary statistics, so the cause of those pauses remains 
 
 #### Reading the frame gap report
 
-`--desktop-recovery` now lists frames where any checkpoint had a gap over 50 ms.
-It skips comparisons across encoder restarts. If more than 20 frames qualify, it
+The recovery and endurance tests list frames where any checkpoint had a gap over 50 ms.
+The report skips comparisons across encoder restarts. If more than 20 frames qualify, it
 shows the 20 with the largest receiver gaps in frame order.
 
 - `Frame` counts from one for the whole test. `In run` starts over at one each time
@@ -528,7 +592,7 @@ A dash means no matching gap was recorded.
 | `Before rate` | Check video conversion and delivery to the input of `videorate`. |
 | `After rate` | Check frame timestamps and how `videorate` adjusts the stream to 60 fps. |
 
-These probes record times only during the recovery diagnostic. A source gap
+These probes record times only during recovery and endurance diagnostics. A source gap
 alone cannot identify a game, compositor or PipeWire fault.
 
 #### Liftoff frame gap results

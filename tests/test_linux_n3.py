@@ -31,6 +31,8 @@ def test_no_implicit_capture_or_remote_destination(options):
     ['--recovery-test', '--desktop'], ['--recovery-test', '--network-test'], ['--recovery-test', '--benchmark'],
     ['--desktop-recovery', '--selftest'], ['--desktop-recovery', '--network-test'],
     ['--desktop-recovery', '--desktop'], ['--desktop-recovery', '--benchmark'],
+    ['--desktop-endurance', '--benchmark'], ['--desktop-endurance', '--desktop-recovery'],
+    ['--desktop-endurance', '--ping-test'],
 ])
 def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
     with pytest.raises(SystemExit, match='2'):
@@ -49,7 +51,7 @@ def test_menu_opens_without_running_checks_and_cancels_address_change(monkeypatc
 
 
 def test_menu_dispatch_and_recovery(monkeypatch, capsys):
-    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', '10', '11', 'q'])
+    answers = iter(['1', '2', '3', '4', '5', '6', '7', '8', 'TEST', '9', 'TEST', '10', '11', '12', 'q'])
     calls = []
 
     def run(options):
@@ -64,7 +66,7 @@ def test_menu_dispatch_and_recovery(monkeypatch, capsys):
     assert calls == [
         ['--report', '--n3-firmware', '01.00.0600'], ['--check'], ['--hardware'], ['--selftest'],
         ['--desktop'], ['--desktop', '--benchmark'], ['--compare-codecs'], ['--network-test'], ['--ping-test'],
-        ['--recovery-test'], ['--desktop-recovery'],
+        ['--recovery-test'], ['--desktop-recovery'], ['--desktop-endurance'],
     ]
     output = capsys.readouterr().out
     assert 'notifications' in output and 'Interrupted' in output and 'Check incomplete' in output
@@ -107,7 +109,7 @@ def test_portal_input():
     assert '2560x1600' in cmd and 'pad=1920:1080' in cmd[cmd.index('-vf') + 1]
 
 
-@pytest.mark.parametrize('mode', ['--desktop', '--desktop-recovery'])
+@pytest.mark.parametrize('mode', ['--desktop', '--desktop-recovery', '--desktop-endurance'])
 def test_cancel_stops_helper(monkeypatch, mode):
     portal = n3.capture.PortalCapture(60, 'unused')
     stopped = []
@@ -144,7 +146,8 @@ def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, in
     monkeypatch.setattr(portal, 'stop', lambda: events.append('stop'))
     monkeypatch.setattr(n3, 'decode', lambda data, frames: events.append((data, frames)))
 
-    def send(source, frames):
+    def send(source, frames, *, endurance):
+        assert not endurance
         assert source is portal and frames == 1800
         assert source.cmd[-2:] == ['--rate-sample', '1800']
         if interrupted:
@@ -161,6 +164,26 @@ def test_desktop_recovery_uses_one_share_and_stops_before_decode(monkeypatch, in
         assert n3.main(['--desktop-recovery']) == 0
         assert 'At least half the output frames were repeats' in capsys.readouterr().out
         assert events == ['start', 'stop', (b'first', 13), (b'second', 1787)]
+
+
+def test_endurance_uses_one_share_and_reports_after_cleanup(monkeypatch):
+    portal = n3.capture.PortalCapture(60, 'unused')
+    events = []
+    profile = n3.RecoveryProfile()
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
+    monkeypatch.setattr(portal, 'start', lambda: events.append('start') or (1920, 1080))
+    monkeypatch.setattr(portal, 'stop', lambda: events.append('stop'))
+    monkeypatch.setattr(profile, 'report', lambda gaps: events.append('report'))
+
+    def send(source, frames, *, endurance):
+        assert source is portal and frames == 18000 and endurance
+        assert source.cmd[-2:] == ['--rate-sample', '18000']
+        events.append('send')
+        return profile
+
+    monkeypatch.setattr(n3, 'recovery_stream', send)
+    assert n3.main(['--desktop-endurance']) == 0
+    assert events == ['start', 'send', 'stop', 'report']
 
 
 def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
@@ -229,6 +252,9 @@ def test_receiver_checks_framing_and_first_keyframe():
     frame = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
     packet = n3.video.frame_au(frame)
     assert n3.receive(io.BytesIO(packet), 1) == frame
+    consumed = []
+    assert n3.receive(io.BytesIO(packet * 3), 3, sink=consumed.append) == b''
+    assert consumed == [frame] * 3
     for bad in (b'', packet[:2], packet[:-1], packet + b'x', struct.pack('<I', 0xffffffff),
                 n3.video.frame_au(b'bad'), packet.replace(b'\x65', b'\x41')):
         with pytest.raises(ValueError):

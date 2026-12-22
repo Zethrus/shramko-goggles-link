@@ -169,6 +169,52 @@ def test_recovery_gives_up_after_four_failed_connections(monkeypatch):
     assert len(calls) == 4
 
 
+def test_endurance_never_reconnects():
+    attempts = []
+
+    def disconnect():
+        attempts.append(1)
+        raise ConnectionRefusedError('test disconnect')
+
+    with pytest.raises(ValueError, match='Endurance interrupted'):
+        n3.send_recovering(disconnect, 18000, endurance=True)
+    assert len(attempts) == 1
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='uses nonblocking pipes')
+@pytest.mark.parametrize('fault', ['none', 'wrong_count', 'error', 'stall', 'truncated'])
+def test_live_decoder_streams_and_reaps_on_failure(monkeypatch, fault):
+    frame = (flv.AUD + flv.START + flv.IDR).ljust(256 * 1024, b'X')
+    wire = n3.video.frame_au(frame) * 3
+    if fault == 'truncated':
+        wire = wire[:-1]
+    stream = io.BytesIO(wire)
+    arrivals, children = [], []
+    output = json.dumps({'streams': [dict(codec_name='h264', width=1920, height=1080, has_b_frames=0,
+                                         nb_read_frames='2' if fault == 'wrong_count' else '3')]})
+    script = (f'import sys; assert len(sys.stdin.buffer.read()) == {len(frame) * 3}; print({output!r})')
+    if fault == 'error':
+        script += '; print("decode error", file=sys.stderr)'
+    if fault == 'stall':
+        script = 'import time; time.sleep(30)'
+        monkeypatch.setattr(n3.select, 'select', lambda *a: ([], [], []))
+    popen = subprocess.Popen
+
+    def probe(cmd, **kwargs):
+        assert cmd[0] == 'ffprobe' and '-count_frames' in cmd
+        children.append(popen([sys.executable, '-c', script], **kwargs))
+        return children[-1]
+
+    monkeypatch.setattr(n3.subprocess, 'Popen', probe)
+    if fault == 'none':
+        n3.verify_live(stream, 3, arrivals)
+        assert len(arrivals) == 3
+    else:
+        with pytest.raises(ValueError):
+            n3.verify_live(stream, 3, arrivals)
+    assert len(children) == 1 and children[0].poll() is not None and children[0].stdin.closed
+
+
 @pytest.mark.skipif(os.getenv('N3_TEST_NVENC') != '1', reason='requires NVIDIA encoder')
 def test_recovery_cli(monkeypatch, capsys):
     monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *_a, **_kw: pytest.fail('desktop capture'))

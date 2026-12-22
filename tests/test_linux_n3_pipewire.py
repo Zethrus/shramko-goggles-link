@@ -96,7 +96,11 @@ def link_source():
     subprocess.run(['pw-link', 'n3test:capture_1', wait_for(input_port)], check=True, timeout=3)
 
 
-@pytest.mark.parametrize('mode, width, height', [('scaled', 2560, 1600), ('pauses', 1920, 1080)])
+@pytest.mark.parametrize('mode, width, height', [
+    ('scaled', 2560, 1600), ('pauses', 1920, 1080),
+    pytest.param('endurance', 1920, 1080, marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_ENDURANCE') != '1', reason='set N3_TEST_ENDURANCE=1 for five minutes of generated video')),
+])
 def test_private_pipewire_recovery(monkeypatch, mode, width, height):
     with tempfile.TemporaryDirectory(dir='/tmp') as directory:
         for key in ('XDG_RUNTIME_DIR', 'PIPEWIRE_RUNTIME_DIR', 'XDG_CONFIG_HOME'):
@@ -116,13 +120,15 @@ def test_private_pipewire_recovery(monkeypatch, mode, width, height):
                 monkeypatch.setattr(n3, 'RecoveryProfile', lambda: profile)
                 with ThreadPoolExecutor(1) as pool:
                     link = pool.submit(link_source)
-                    status = n3.main(['--desktop-recovery'])
+                    status = n3.main(['--desktop-endurance' if mode == 'endurance' else '--desktop-recovery'])
                     link.result()
                 assert status == 0 and portal.size == (width, height)
                 assert portal.rate_counts is not None
                 _, outputs, repeats, _ = portal.rate_counts
-                assert outputs == 1800 and repeats < outputs // 2
+                assert outputs == (18000 if mode == 'endurance' else 1800) and repeats < outputs // 2
                 assert portal.proc.poll() is not None
+                if mode == 'endurance':
+                    assert profile.restarts == {0} and len(profile.arrivals) == 18000
                 if mode == 'pauses':
                     arrivals = profile.arrivals
                     stalls = [i for i in range(1, len(arrivals)) if i not in profile.restarts
