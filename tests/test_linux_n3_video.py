@@ -496,7 +496,7 @@ def test_offline_session_checkpoint_loss_stops_before_send(nm, monkeypatch, feed
         return n3.send_recovering(lambda: next(clients), 1, check_session=maintain)
 
     if expired:
-        with pytest.raises(RuntimeError, match='Restoration unconfirmed.*Missing checkpoint'):
+        with pytest.raises(RuntimeError, match='Original connection and routes verified.*Missing checkpoint'):
             offline_session(nm, monkeypatch, send)
         assert nm.events[-2:] == ['expired', 'rollback']
         assert any('off and on' in m for m in nm.messages)

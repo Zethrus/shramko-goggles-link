@@ -307,7 +307,7 @@ network settings and cannot confirm a picture on firmware `01.00.0600`.
 #### Simulate a flight beyond the network timeout
 
 The live `--network-test` and `--ping-test` commands still use a single 90-second
-checkpoint. Only the offline session connects frame progress to renewal.
+checkpoint. Only the offline tests connect frame progress to renewal.
 [NetworkManager's checkpoint API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.html)
 sets the new deadline relative to the time of each adjustment. The simulation
 checks the adapter, active connection and routes every 30 seconds during video
@@ -329,6 +329,44 @@ On the Omarchy RTX 3060 run, the simulated checkpoint renewed at 30.01, 60.03,
 90.03 and 120.05 seconds. The simulated display received 7,198 of 7,200 pictures.
 One was deliberately rejected and one waited for a keyframe. After streaming,
 the host checked the display service and verified network rollback.
+
+#### Test the installed NetworkManager in isolation
+
+Run these opt-in tests as your regular user from the checkout. They need Linux
+with unprivileged user namespaces, virtual Ethernet support, Bubblewrap, util-linux,
+NetworkManager, iproute2, D-Bus, system Python with python-dbus and FFmpeg with
+libx264 and FFprobe. Leave the goggles disconnected.
+
+```bash
+bash tests/n3_network_namespace.sh expire
+bash tests/n3_network_namespace.sh renew
+```
+
+The [launcher](../tests/n3_network_namespace.sh) starts a private D-Bus and a
+separate NetworkManager in an isolated filesystem and network. The only interfaces
+are loopback and a virtual Ethernet pair. The [test](../tests/n3_network_namespace.py)
+substitutes the N3 USB identity and uses the real network helper to set
+`192.168.60.1/24` on `n3lab0`. The desktop NetworkManager and its profiles are
+outside the test. No desktop authorization prompt should appear.
+
+- `expire` leaves the checkpoint idle for 90 seconds. NetworkManager rolls back
+  automatically and removes the checkpoint. The later explicit rollback is expected
+  to fail. The session still reports a failure and separately checks the original
+  adapter, connection, addresses and routes.
+- `renew` sends 105 seconds of generated 1080p60 H.264 on localhost and verifies
+  decoding with FFprobe. It reads the checkpoint timeout back after each renewal,
+  then requests an explicit rollback. Video never goes to the virtual adapter.
+
+Both tests compare saved profiles, active device state, IPv4 addresses and routes
+against the starting state and require an empty checkpoint list. The private
+environment disappears at exit. These tests do not cover desktop authorization,
+USB driver behavior or physical N3 playback.
+
+On Omarchy with NetworkManager 1.58.1-3, idle expiry took 90.02 seconds. During
+streaming the reported deadline moved from 90 seconds after creation to 120,
+150 and 180 seconds. All 6,300 frames decoded. The longest maintenance call took
+3.8 ms and the largest frame arrival gap was 21.7 ms. Both tests restored the
+starting network state.
 
 ### Offline codec comparison and recovery
 

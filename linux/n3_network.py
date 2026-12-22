@@ -44,7 +44,7 @@ def check_addresses(nic):
             a = ipaddress.ip_interface(f"{addr['local']}/{addr['prefixlen']}")
             if (row['ifname'] == nic and not a.ip.is_link_local) or (
                     a.version == 4 and a.network.overlaps(HOST.network)):
-                raise ValueError('Existing adapter address or subnet conflict. No changes made.')
+                raise ValueError('Existing adapter address or subnet conflict.')
 
 
 def wait_for(condition, message):
@@ -117,14 +117,24 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
 
         yield nic, configured, maintain
     finally:
+        # NetworkManager removes an expired checkpoint before the client can roll it back.
+        rollback_error = None
         try:
             result = manager.CheckpointRollback(checkpoint, timeout=60)
-            if result.get(path) != 0:
+        except Exception as exc:
+            rollback_error = exc
+        try:
+            if rollback_error is None and result.get(path) != 0:
                 raise ValueError('NetworkManager reported a checkpoint rollback failure.')
             wait_for(lambda: same_device() and original() and routes(nic) == (before, []),
                      'Original connection or routes could not be verified.')
+            if rollback_error is not None:
+                check_addresses(nic)
         except Exception as exc:
             raise RuntimeError(f'Restoration unconfirmed. Check the N3 adapter in NetworkManager. {exc}') from exc
+        if rollback_error is not None:
+            raise RuntimeError('Checkpoint rollback request failed. Original connection and routes verified. '
+                               f'{rollback_error}') from rollback_error
         print('Original connection and routes verified.', flush=True)
 
 

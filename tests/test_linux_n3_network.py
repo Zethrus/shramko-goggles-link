@@ -109,7 +109,7 @@ def test_network_test_uses_one_volatile_profile_then_rolls_back(nm):
 
 
 def test_checkpoint_expires_without_progress(nm):
-    with pytest.raises(RuntimeError, match='Restoration unconfirmed.*Missing checkpoint'):
+    with pytest.raises(RuntimeError, match='Original connection and routes verified.*Missing checkpoint'):
         with net.temporary_address(nm) as (_, configured, _):
             nm.seconds = 89
             assert configured()
@@ -117,6 +117,19 @@ def test_checkpoint_expires_without_progress(nm):
             assert not configured()
     assert nm.events == ['checkpoint', 'activate', 'expired', 'rollback']
     assert not nm.active and not nm.renewals
+
+
+@pytest.mark.parametrize('leftover', ['address', 'route', 'changed device'])
+def test_expired_checkpoint_requires_independent_verification(nm, leftover):
+    with pytest.raises(RuntimeError, match='Restoration unconfirmed'):
+        with net.temporary_address(nm):
+            nm.seconds = 90
+            if leftover == 'address':
+                nm.addresses.append({'ifname': 'usb0', 'addr_info': [{'local': '192.168.60.1', 'prefixlen': 24}]})
+            elif leftover == 'route':
+                nm.routes.append({'dev': 'usb0', 'dst': '192.168.60.0/24'})
+            else:
+                nm.GetDeviceByIpIface = lambda name: '/Devices/4'
 
 
 def test_checkpoint_renewal_is_bounded_over_two_hours(nm):
