@@ -159,12 +159,9 @@ libraries gives the following additional evidence. Addresses are ELF-relative.
 | `libffmpeg4.so` | `av_demuxer_iterate` at `0x66c68` starts with seven entries at `0x1ad4a8`. The relocations identify AAC, FLV, H.264, HEVC, HLS, MOV and MPEG-TS. RTSP is absent from this list. |
 | `libOmxFFNetDemuxer.so` | `openStream` at `0xc640` allows format detection, looks for video and audio, reports missing audio and selects an Annex B filter for AVC. `readPacket` at `0xe530` reads and filters packets. |
 
-The separate `rtp_player_pipe_aac.json` names an RTPTS source. Its library
-exists but is absent from the archived `omx_config.json` component list.
-The only literal occurrence of the pipeline filename in the reconstructed
-images was the system `/etc` directory entry. This leaves activation
-unconfirmed. Recognizing a URL and exporting a library symbol each fall
-short of showing a working input.
+The [separate RTP pipeline](#can-an-enabled-0600-mode-start-the-rtp-pipeline)
+uses a different source component. The FFmpeg protocol table says nothing
+about whether the stock interface can select that pipeline.
 
 The [localhost test](../tests/test_linux_n3_video.py) sends 24 generated
 1080p60 pictures as H.264 in MPEG-TS over chunked HTTP. It copies the
@@ -187,6 +184,47 @@ are `ev_6df7a0134a413da73e9c34b06f13fc3dc3cfddbdf2e16839da234d5cacbff5b0`,
 `ev_9700874cb07a1e9ee4c43c1566906d9dc5f7c20e796635ecd8751c3c12abd450`,
 `ev_88f4c81f11c52fa0d7383f955278e3021125af69fec9620cd67f0fe4ca93b90a`
 and `ev_e27768c99ddbeb828dc3b9d9ac3f8c63237c5bd048fa09f8b983e267f06b8c65`.
+
+### Can an enabled 0600 mode start the RTP pipeline?
+
+**No stock activation path was found.** The archived
+`rtp_player_pipe_aac.json` connects an RTP transport stream source to
+an AVC decoder, a YUV filter and a display overlay. The filter and
+overlay specify 1920×1080 at 30 fps. A second branch connects an AAC
+decoder to PCM output. Those are configuration values, with no measured
+frame rate or latency.
+
+The [library checks](../tests/test_linux_n3_hal.py) match all six node
+names to installed libraries exporting component factories. Only five
+of those libraries appear in the default OMX component list. The missing
+one is the source, `libOmxRtptsDemuxer.so`.
+
+| Check on 0600 | Finding |
+|---|---|
+| Component discovery | In `libOmxCore.so`, `DjiOmxCore::init` at `0x1afe0` reads the component list from `/system/etc/omx_config.json`. A parse failure leads to `getOmxModules` reading `/system/etc/omx_comp.txt`, absent from this image. `getHandle` at `0x1bb70` returns an error for an unknown component. |
+| Source selection | The graph supplies only port definitions for the source. `OmxRtptsDemuxer::start` at `0x4c40` rejects an empty URI before starting the underlying demuxer. No stock caller supplying the stream address was identified. |
+| Enabled modes | Only live view and local playback are enabled in the archived media configuration. `libWorkModeLiveview.so` names several other graphs, including `app_liveview_pipe.json`. The local playback mode's `start` at `0x1e80` returns success without selecting a graph. The [SD-card player](../docs/research/n3/N3_STOCK_FOLLOWUP.md) has its own source selection. |
+
+The [image check](../tests/test_linux_n3_archive.py) finds the literal
+`rtp_player_pipe` only in the system `/etc` directory entry across the
+reconstructed system and vendor images. Static checks cannot rule out
+dynamically constructed paths or a different runtime configuration.
+
+Across all eight [pinned inventories](../tests/test_linux_n3_hal.py)
+from 0112 through 1000, the RTP graph, OMX list and underlying
+`librtpts_demuxer.so` have identical hashes. None lists the fallback
+text file. The OMX core and RTP wrapper have different file hashes on
+0600 and 0900, yet all 772 core rows and 129 wrapper rows match by
+name, size and hash in the [function indexes](#function-comparison-for-0600-and-0900).
+That comparison cannot establish runtime activation on either release.
+The [0900 Windows report](#runtime-evidence) does not identify this
+pipeline as its receiver. No RTP traffic or configuration changes were
+needed for these checks.
+
+REA records for the core, configuration readers and source wrapper are
+`ev_45ad442150218e48f0cd64332313fc832594a95acbae8a4db4707aa23f900b2f`,
+`ev_0c645f9f5df348116514fcf18c0ef322f10a49d809e9f9dd614b34bc3baea0c2`
+and `ev_281803e31cfc1b1f6039870edc808ec30c505115b5717fd7f6a6dbee96e721dd`.
 
 ### What matching sizes tell us
 

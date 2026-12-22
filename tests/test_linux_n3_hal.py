@@ -223,10 +223,51 @@ def _check_display_queue(extract, engine, needed):
         '12releasePlaneEa', '18closeDisplayEngineEv')} <= imports & _exports(engine)
 
 
+def _check_rtpts_pipeline(extract, configured):
+    """Compare the six archived graph nodes with the stock OMX component list."""
+    core = extract('libOmxCore.so')
+    data = core.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == 'c1616afe03bb90ca2a939d825b049e0ec9b7ef37e205096a77cc9eb05f7592c5'
+    assert b'/system/etc/omx_config.json\0' in data and b'/system/etc/omx_comp.txt\0' in data
+    assert {'OMX_Init', 'OMX_GetHandle'} <= _exports(_elf(core)[0])
+    live = extract('libWorkModeLiveview.so')
+    assert 'OMX_Init' in _imports(_elf(live)[0])
+    assert b'/system/etc/app_liveview_pipe.json\0' in live.read_bytes()
+    local = extract('libWorkModeLocalPlayback.so')
+    assert hashlib.sha256(local.read_bytes()).hexdigest() == 'ab9444fe32bd45cf417dbc6d58201c09abb6086a6041454092c1edacaa4c03ac'
+
+    graph = json.loads(extract('rtp_player_pipe_aac.json', 'etc').read_bytes())
+    nodes = graph['Nodes']
+    assert [n['nodeId'] for n in nodes] == list(range(6))
+    assert [n['role'] for n in nodes] == ['source', 'codec', 'filter', 'sink', 'codec', 'sink']
+    assert nodes[0]['name'] == 'OMX.dji.container_demuxer.rtpts'
+    assert set(nodes[0]['parameter']) == {'portDef'}
+    assert nodes[3]['parameter']['portDef'] == [{'portIndex': 0, 'height': 1080, 'width': 1920, 'framerate': 30}]
+    assert sorted((e['fromNode'], e['fromPort'], e['toNode'], e['toPort']) for e in graph['Edges']) == [
+        (0, 0, 1, 0), (0, 1, 4, 0), (1, 1, 2, 0), (2, 1, 3, 0), (4, 1, 5, 0)]
+
+    # A shipped factory can still be absent from the list the core reads at startup.
+    providers = ('libOmxRtptsDemuxer.so', 'libOmxVC8000DCodec.so', 'libOmxEagleC2d.so',
+                 'libOmxDispSink.so', 'libOmxFFCodec.so', 'libOmxAudioServiceOutput.so')
+    assert set(providers) - configured == {'libOmxRtptsDemuxer.so'}
+    for node, name in zip(nodes, providers, strict=True):
+        path = extract(name)
+        assert node['name'].encode() + b'\0' in path.read_bytes(), name
+        report, needed, _ = _elf(path)
+        assert 'libOmxCore.so' in needed and '_Z19getComponentFactoryv' in _exports(report), name
+        if node['role'] == 'source':
+            assert 'librtpts_demuxer.so' in needed
+            transport, _, _ = _elf(extract('librtpts_demuxer.so'))
+            assert {'_ZN3dji12RtptsDemuxer18createRtptsDemuxerEPNS_21IRtptsDemuxerCallbackE',
+                    '_ZN3dji12RtptsDemuxer19destroyRtptsDemuxerEPS0_'} <= _imports(report) & _exports(transport)
+
+
 def _check_stock_player(extract):
     """Pin the inspected 0600 player path without loading any device libraries."""
     modes = json.loads(extract('dji_media_service.json', 'etc').read_bytes())['modes']
-    assert modes['local_playback']['supportable'] is True
+    assert modes['default_workmode'] == 'liveview'
+    assert {name for name, mode in modes.items() if name != 'default_workmode' and mode['supportable']} == {
+        'liveview', 'local_playback'}
     for name in ('remote_playback', 'simulator', 'dmp'):
         assert modes[name]['supportable'] is False
     config = json.loads(extract('player_cfg.json', 'etc').read_bytes())
@@ -235,11 +276,8 @@ def _check_stock_player(extract):
     assert any(p['Decoder'] == 'audio_decoder.aac' and not p['Disabled'] for p in config['MediaPipes'])
     components = json.loads(extract('omx_config.json', 'etc').read_bytes())['component']
     names = {c['name'] for c in components}
-    assert 'libOmxFFNetDemuxer.so' in names and 'libOmxRtptsDemuxer.so' not in names
-    rtp = json.loads(extract('rtp_player_pipe_aac.json', 'etc').read_bytes())
-    source, = (n['name'] for n in rtp['Nodes'] if n['role'] == 'source')
-    assert source == 'OMX.dji.container_demuxer.rtpts'
-    assert source.encode() + b'\0' in extract('libOmxRtptsDemuxer.so').read_bytes()
+    assert 'libOmxFFNetDemuxer.so' in names
+    _check_rtpts_pipeline(extract, names)
 
     ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
     assert 'libapp_util.so' in needed
@@ -416,6 +454,11 @@ def test_n3_library_sources():
     if not directory or not (Path(directory) / 'n3-1000.csv').exists():
         pytest.skip('set N3_INVENTORY_DIR to all eight N3 inventories')
     files = {v: _inventory(v) for v in INVENTORIES}
+    assert all('etc/omx_comp.txt' not in inventory for inventory in files.values())
+    for path in ('etc/omx_config.json', 'etc/rtp_player_pipe_aac.json', 'lib64/librtpts_demuxer.so'):
+        assert len({inventory[path] for inventory in files.values()}) == 1, path
+    for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so'):
+        assert files['0600'][path] != files['0900'][path] == files['1000'][path], path
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
@@ -544,6 +587,8 @@ def test_n3_hal_function_indexes():
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so',
+                                             'libOmxCore.so', 'libOmxRtptsDemuxer.so',
+                                             'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              'libduml_fb.so', 'liblw_compositor.so', 'libdfb_utils.so', 'libbufferque.so',
@@ -574,6 +619,8 @@ def test_n3_hal_function_indexes():
     assert len(modules) == 54 and modules == {k for k in new if k.endswith('.ko')}
     assert {k for k in modules if old[k] != new[k]} == {'hdmi_lt9611.ko', 'kheaders.ko'}
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
+                           ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129),
+                           ('librtpts_demuxer.so', 443), ('libWorkModeLocalPlayback.so', 27),
                            ('libduml_fb.so', 85), ('liblw_compositor.so', 476), ('libdfb_utils.so', 77), ('libbufferque.so', 90),
                            ('vc_decoder.ko', 118), ('test_vdec', 160), ('test_disp', 1382)]:
         assert sum(old[library].values()) == count and old[library] == new[library]

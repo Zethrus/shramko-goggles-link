@@ -286,8 +286,17 @@ def _check_image_paths(system, vendor):
     fstab = subprocess.check_output(['debugfs', '-R', 'cat /etc/fstab.e3t', vendor], text=True)
     data, = (row.split() for row in fstab.splitlines() if row.split()[1:2] == ['/data'])
     assert data[:3] == ['/dev/block/by-name/userdata', '/data', 'ext4']
+    etc = subprocess.check_output(['debugfs', '-R', 'ls -p /etc', system])
+    assert b'/omx_config.json/' in etc and b'/omx_comp.txt/' not in etc
+    assert b'/rtp_player_pipe_aac.json/' in etc
     for path in (system, vendor):
         with path.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            # Only the directory entry contains the RTP graph name. Computed paths remain possible.
+            first = image.find(b'rtp_player_pipe')
+            if path == system:
+                assert first >= 0 and image.find(b'rtp_player_pipe', first + 1) == -1
+            else:
+                assert first == -1
             assert image.find(b'/data/local/tmp') >= 0
             for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
                          b'/proc/display/irqs'):
