@@ -486,12 +486,19 @@ def test_helper_rate_sample_keeps_diagnostics_separate():
         print('portal_capture: share stopped', file=sys.stderr)
         print('SGL-RATE 2001 1800 12 212', file=sys.stderr)
         print('SGL-RATE 1 2 3 broken', file=sys.stderr)
+        print('SGL-GAP source 1000000000 1300000000', file=sys.stderr)
+        print('SGL-GAP before 1100000000 1300000000', file=sys.stderr)
+        print('SGL-GAP after 1300000000 1200000000', file=sys.stderr)
+        print('SGL-GAP other 0 1300000000', file=sys.stderr)
+        print('SGL-GAP source 0 bad', file=sys.stderr)
+        print('SGL-GAP after 0 50000000', file=sys.stderr)
         print('SGL-PIPEWIRE 64x32')
     """)
     try:
         assert cap.start() == (64, 32)
         assert cap.wait(3) == 0
         assert cap.rate_counts == (2001, 1800, 12, 212)
+        assert cap.capture_gaps == [('source', 1, 1.3), ('before', 1.1, 1.3)]
         assert cap.reason() == 'share stopped'
     finally:
         cap.stop()

@@ -369,7 +369,7 @@ class RecoveryProfile:
         self.framing.append(sending - encoded)
         self.sends.append(sending)
 
-    def report(self):
+    def report(self, capture_gaps=()):
         if len(self.arrivals) != len(self.inputs) or len(self.arrivals) < 2:
             raise ValueError('Incomplete desktop timing samples')
         elapsed = self.arrivals[-1] - self.arrivals[0]
@@ -398,9 +398,9 @@ class RecoveryProfile:
         line('First tag read to packet send', self.framing)
         line('FFmpeg input complete to send', [a + b for a, b in zip(self.encode, self.framing)])
         line('Packet send to localhost read', [b - a for a, b in zip(self.sends, self.arrivals)])
-        self.report_gaps()
+        self.report_gaps(capture_gaps)
 
-    def report_gaps(self):
+    def report_gaps(self, capture_gaps=()):
         """Compare consecutive frames at each checkpoint within one encoder run."""
         rows = []
         previous = None
@@ -419,10 +419,28 @@ class RecoveryProfile:
             return
         # Keep the largest receiver gaps visible even when capture stalls repeatedly.
         shown = sorted(rows, key=lambda row: row[-1], reverse=True)[:20]
+        shown.sort()
         print(f'Gaps over 50 ms at any stage ({len(shown)} of {len(rows)} frames, excluding restarts)')
         print(' Frame  In run  Wait ms    Start   Filled      Tag     Send  Receive')
-        for row in sorted(shown):
+        for row in shown:
             print('%6d %7d %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f' % row)
+        waits = [row[0] for row in shown if row[2] > 50]
+        if waits:
+            print('Capture gaps over 50 ms ending during input waits (ms, - means none recorded)')
+            print(' Frame   Source  Before rate  After rate')
+            for frame in waits:
+                longest = self.capture_gaps_for(frame - 1, capture_gaps)
+                values = [f'{longest[s]:.2f}' if s in longest else '-' for s in ('source', 'before', 'after')]
+                print('%6d %8s %12s %11s' % (frame, *values))
+
+    def capture_gaps_for(self, i, capture_gaps):
+        # Map by monotonic time. Rate conversion and encoder restarts change frame numbers.
+        since = self.inputs[i - 1] + self.handoff[i - 1]
+        longest = {}
+        for stage, start, end in capture_gaps:
+            if since < end <= self.inputs[i]:
+                longest[stage] = max(longest.get(stage, 0), (end - start) * 1000)
+        return longest
 
 
 def recovery_stream(portal, frames):
@@ -492,7 +510,7 @@ def recovery_stream(portal, frames):
     return sent, [session.result() for session in sessions], profile
 
 
-def check_recovery(sent, sessions, profile=None):
+def check_recovery(sent, sessions, profile=None, capture_gaps=()):
     started = time.monotonic()
     received = 0
     for data, count in sessions:
@@ -506,7 +524,7 @@ def check_recovery(sent, sessions, profile=None):
         raise ValueError(f'Decoded {received} of {sent} sent frames across reconnect')
     if profile is not None:
         print('Offline FFprobe decode and verification  %.3f s' % (time.monotonic() - started))
-        profile.report()
+        profile.report(capture_gaps)
     print(f'PASS  Early IDR and reconnect. Decoded {received} of {sent} sent frames on localhost.')
 
 
@@ -785,7 +803,7 @@ def main(argv=None):
                     _, outputs, repeats, _ = portal.rate_counts
                     if repeats * 2 >= outputs:
                         print('WARNING  At least half the output frames were repeats. Check the capture source.')
-                check_recovery(*result)
+                check_recovery(*result, capture_gaps=portal.capture_gaps)
                 print('Desktop test finished in %.2f s after sharing, including recovery and verification.' %
                       (time.monotonic() - started))
                 return 0

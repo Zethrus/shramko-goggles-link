@@ -37,17 +37,19 @@ upstream.unlink(rate)
 if not upstream.link(queue) or not queue.link(rate):
     raise RuntimeError('Could not link the private capture queue')
 if sys.argv[3] == 'pauses':
-    # Suppress input before rate conversion, away from both planned restarts.
+    # Drop buffers before the diagnostic probes, away from both planned restarts.
     started = None
-    def pause(pad, info):
+    def pause(pad, info, windows):
         global started
         now = time.monotonic()
         if started is None:
             started = now
-        if any(t <= now - started < t + duration for t, duration in [(2, .080), (9, .125), (18, .180), (24, .290)]):
+        if any(t <= now - started < t + duration for t, duration in windows):
             return Gst.PadProbeReturn.DROP
         return Gst.PadProbeReturn.OK
-    rate.get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, pause)
+    src = pipeline.pipe.get_by_name('src').get_static_pad('src')
+    src.add_probe(Gst.PadProbeType.BUFFER, pause, [(2, .080), (9, .125)])
+    rate.get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, pause, [(18, .180), (24, .290)])
 def header(w, h):
     pc.write_header(pc.HEADER % (w, h))
     return True
@@ -126,4 +128,7 @@ def test_private_pipewire_recovery(monkeypatch, mode, width, height):
                     stalls = [i for i in range(1, len(arrivals)) if i not in profile.restarts
                               and profile.source_waits[i] > .050 and arrivals[i] - arrivals[i - 1] > .050]
                     for second in (2, 9, 18, 24):
-                        assert any(abs(i / n3.FPS - second) < .5 for i in stalls), stalls
+                        i = min(stalls, key=lambda i: abs(i / n3.FPS - second))
+                        assert abs(i / n3.FPS - second) < .5, stalls
+                        stages = set(profile.capture_gaps_for(i, portal.capture_gaps))
+                        assert stages == ({'source', 'before', 'after'} if second < 10 else {'before', 'after'})

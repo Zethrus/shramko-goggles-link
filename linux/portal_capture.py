@@ -25,6 +25,7 @@ import os
 import re
 import signal
 import sys
+import time
 import warnings
 
 PREFIX = 'portal_capture: '
@@ -340,6 +341,21 @@ class GstPipeline:
                 err, _dbg = msg.parse_error()
                 gone = msg.src.get_name() == 'out'      # fdsink could not write: the sender closed the pipe
                 stop('parent' if gone else ('error', err.message))
+
+        if self.rate_sample:
+            last = {}
+
+            def trace_gap(pad, info, stage):
+                now = time.monotonic_ns()
+                previous = last.get(stage)
+                last[stage] = now
+                if previous is not None and now - previous > 50_000_000:
+                    print('SGL-GAP', stage, previous, now, file=sys.stderr, flush=True)
+                return Gst.PadProbeReturn.OK
+
+            for stage, element, port in [('source', 'src', 'src'), ('before', 'rate', 'sink'), ('after', 'rate', 'src')]:
+                pad = self.pipe.get_by_name(element).get_static_pad(port)
+                pad.add_probe(Gst.PadProbeType.BUFFER, trace_gap, stage)
 
         self.pipe.get_by_name('out').get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER, on_buffer)
         bus = self.pipe.get_bus()

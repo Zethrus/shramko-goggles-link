@@ -516,6 +516,21 @@ playback interruption. A long wait that also appears at the receiver points to
 delayed input. These measurements alone cannot distinguish game rendering,
 compositor scheduling and capture delays.
 
+For listed frames with `Wait ms` over 50, a second table shows the longest
+buffer gaps over 50 ms at three points in the capture helper. It uses the
+same monotonic clock as the sender. A gap matches if it ended after the
+previous raw frame finished transferring and by the time this transfer began.
+A dash means no matching gap was recorded.
+
+| First column showing a gap | Where to look next |
+|---|---|
+| `Source` | Buffers were already late leaving `pipewiresrc`. Check source delivery, scheduling and whether downstream work blocked the capture thread. |
+| `Before rate` | Check video conversion and delivery to the input of `videorate`. |
+| `After rate` | Check frame timestamps and how `videorate` adjusts the stream to 60 fps. |
+
+These probes record times only during the recovery diagnostic. A source gap
+alone cannot identify a game, compositor or PipeWire fault.
+
 #### Liftoff frame gap results
 
 At `125c0bca`, the 1920×1080 flight took 30.079 s including recovery. All 1,800
@@ -552,11 +567,15 @@ N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_pipewire
 ```
 
 Use `-k scaled` for just the 2560×1600 scaling test or `-k pauses` for the
-1920×1080 test with four input pauses before `videorate`.
+1920×1080 test with four input pauses. The first two suppress frames at the
+PipeWire source pad and should register at all three checkpoints. The last
+two suppress frames at the input to `videorate` and should register only in
+the two rate columns.
 
 On the Omarchy PC, a continuous 1080p control run showed six input gaps over
 50 ms, all at frames two and four of the three encoder runs. No receiver gap
-exceeded 50 ms. Suppressing input at 2, 9, 18 and 24 seconds produced ten input
+exceeded 50 ms. In the original test, suppressing input just before `videorate`
+at 2, 9, 18 and 24 seconds produced ten input
 gaps and four receiver gaps over 50 ms. All 1,800 frames decoded in each run.
 
 | Input suppressed for | Frame | Wait ms | Receiver gap |
@@ -569,6 +588,25 @@ gaps and four receiver gaps over 50 ms. All 1,800 frames decoded in each run.
 This reproduced the earlier Liftoff gap counts with a known cause in the test.
 The [instrumented flight](#liftoff-frame-gap-results) showed the same pattern
 of input waits reaching the receiver, with two pauses instead of four.
+
+#### Keepalive experiment
+
+In a separate private test, the generated 1080p source paused upstream of
+PipeWire for the same four intervals. Both runs decoded 1,800 frames. To check
+for stale content, the test compared checksums of 12 rows of the generated
+pattern's luma plane after rate conversion. The desktop diagnostic does not
+read pixels for this comparison.
+
+| PipeWire keepalive | Receiver gaps over 50 ms outside restarts | Longest gap | Longest run of repeated samples |
+|---|---:|---:|---:|
+| 1,000 ms (default in this project) | 4 | 333.46 ms | 15 |
+| 33 ms (test only) | 0 | 41.59 ms | 19 |
+
+The shorter interval resends the last buffer when input stops. It kept packets
+moving while the sampled content stayed unchanged. The default remains 1,000 ms
+so the next flight can expose pauses at the source.
+
+#### Sender timing with scaling
 
 The scaling comparison below uses one baseline and two FLV runs on the same RTX 3060.
 All three runs decoded 1,800 frames at 1080p, recovered at frame

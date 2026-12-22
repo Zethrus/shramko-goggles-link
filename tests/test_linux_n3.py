@@ -168,7 +168,8 @@ def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
     for t in (0, .02, .1, 1, 1.02):
         profile.record(t in (0, 1), t, t + .002, t + .005, t + .009, .078 if t == .1 else 0)
         profile.arrivals.append(t + .010)
-    profile.report()
+    profile.report([('source', 0, .019), ('before', .01, .097), ('after', .01, .099),
+                    ('source', .021, .101), ('after', .12, .98)])
     lines = capsys.readouterr().out.splitlines()
     assert '1.020 s  3.92 fps' in lines[0]  # Four intervals include the 900 ms recovery.
     for label in ('PipeWire input gaps', 'Receiver gaps'):
@@ -176,8 +177,9 @@ def test_profile_counts_real_stalls_but_separates_restart_gaps(capsys):
         assert '25.00 fps  over 50 ms 1' in row and '80.00' in row
     for line, ms in zip(lines[4:9], (2, 3, 4, 7, 1), strict=True):
         assert line.split()[-3:] == [f'{ms:.2f}'] * 3
-    assert '1 of 1 frames' in lines[-3]
-    assert lines[-1].split() == ['3', '3', '78.00'] + ['80.00'] * 5
+    assert '1 of 1 frames' in lines[9]
+    assert lines[11].split() == ['3', '3', '78.00'] + ['80.00'] * 5
+    assert lines[-1].split() == ['3', '-', '87.00', '89.00']
     profile.arrivals.pop()
     with pytest.raises(ValueError, match='Incomplete'):
         profile.report()

@@ -114,12 +114,21 @@ class PortalCapture:
         self.proc = None
         self.size = None
         self.rate_counts = None
+        self.capture_gaps = []
         self._lines = []
         self._drain = None
 
     def _read_stderr(self):
         for raw in iter(self.proc.stderr.readline, b''):
             line = raw.decode('utf-8', 'replace').strip()
+            if line.startswith('SGL-GAP '):
+                fields = line.split()[1:]
+                if (len(fields) == 3 and fields[0] in ('source', 'before', 'after')
+                        and all(s.isdecimal() and len(s) <= 20 for s in fields[1:])):
+                    start, end = map(int, fields[1:])
+                    if end - start > 50_000_000 and len(self.capture_gaps) < 2048:
+                        self.capture_gaps.append((fields[0], start / 1e9, end / 1e9))
+                continue
             if line.startswith('SGL-RATE '):
                 fields = line.split()[1:]
                 if len(fields) == 4 and all(s.isdecimal() and len(s) <= 20 for s in fields):
