@@ -311,7 +311,8 @@ def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address
     assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == code
     out = capsys.readouterr().out
     assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
-    assert ('manual addressing' in out) == bool(code)
+    assert ('--network-test' in out) == bool(code)
+    assert ('ping tests will skip' in out) == (code == 0)
     assert (address or 'none') in out
 
 

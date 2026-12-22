@@ -57,16 +57,15 @@ def wait_for(condition, message):
     raise ValueError(message)
 
 
-def check_checkpoints(dbus, bus, root, path, nic):
+def check_checkpoints(dbus, bus, checkpoints, path, nic):
     props = 'org.freedesktop.DBus.Properties'
-    manager = dbus.Interface(root, props)
-    for checkpoint in manager.Get(NM, 'Checkpoints', timeout=5):
+    for checkpoint in checkpoints():
         try:
             obj = bus.get_object(NM, checkpoint)
             info = dbus.Interface(obj, props).GetAll(NM + '.Checkpoint', timeout=5)
         except dbus.DBusException:
             # The checkpoint may have expired between listing and reading it.
-            if checkpoint not in manager.Get(NM, 'Checkpoints', timeout=5):
+            if checkpoint not in checkpoints():
                 continue
             raise
         if path not in info['Devices']:
@@ -81,7 +80,7 @@ def check_checkpoints(dbus, bus, root, path, nic):
 
 
 @contextmanager
-def temporary(manager, device, path, settings, nic, before, profile, saved, same_device, create_checkpoint):
+def temporary(manager, device, path, settings, nic, before, profile, saved, same_device, create_checkpoint, checkpoints):
     """NetworkManager keeps the checkpoint if the process dies mid-test."""
     renew_at = time.clock_gettime(time.CLOCK_BOOTTIME) + CHECKPOINT_SECONDS / 3
     checkpoint = create_checkpoint()
@@ -166,8 +165,10 @@ def temporary(manager, device, path, settings, nic, before, profile, saved, same
                     if second == 12:
                         print('Waiting for NetworkManager DHCP retries to finish. Keep the N3 connected.', flush=True)
                 time.sleep(1)
-            if rollback_error is not None:
-                check_addresses(nic)
+            # A matching profile and route table can still hide an address without a prefix route.
+            check_addresses(nic)
+            if checkpoint in checkpoints():
+                raise ValueError('The temporary NetworkManager checkpoint still exists.')
         except Exception as exc:
             raise RuntimeError(f'Restoration unconfirmed. Check the N3 adapter in NetworkManager. {exc}') from exc
         if rollback_error is not None:
@@ -193,15 +194,18 @@ def temporary_address(dbus):
     obj = bus.get_object(NM, path)
     props = dbus.Interface(obj, 'org.freedesktop.DBus.Properties')
 
+    def checkpoints():
+        return dbus.Interface(root, 'org.freedesktop.DBus.Properties').Get(NM, 'Checkpoints', timeout=5)
+
     def create_checkpoint():
-        check_checkpoints(dbus, bus, root, path, name)
+        check_checkpoints(dbus, bus, checkpoints, path, name)
         print('Requesting a NetworkManager checkpoint. Approve the desktop prompt if shown.', flush=True)
         try:
             return manager.CheckpointCreate([path], CHECKPOINT_SECONDS, 0, timeout=120)
         except dbus.DBusException as exc:
             if exc.get_dbus_name() == NM + '.InvalidArguments':
                 # A competing session can start while authorization is pending.
-                check_checkpoints(dbus, bus, root, path, name)
+                check_checkpoints(dbus, bus, checkpoints, path, name)
             raise
 
     def profile():
@@ -241,7 +245,8 @@ def temporary_address(dbus):
         'ipv6': {'method': 'disabled'},
     }
 
-    return temporary(manager, props, path, settings, name, defaults, profile, saved, same_device, create_checkpoint)
+    return temporary(manager, props, path, settings, name, defaults, profile, saved, same_device,
+                     create_checkpoint, checkpoints)
 
 
 def ping_peer(nic, configured, count):

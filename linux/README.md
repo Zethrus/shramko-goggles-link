@@ -148,8 +148,9 @@ informational and isn't required for this check.
 If the driver is `rndis_host` and carrier is up, allow automatic addressing to finish and rerun
 the check. On our Omarchy setup with reported firmware `01.00.0600`, the link came up without an
 IPv4 address. If automatic assignment repeatedly fails or leaves only a link-local address,
-manual IPv4 assignment on the headset's PC adapter is a possible fallback. Check for subnet
-conflicts first. The `--hardware` check never assigns addresses.
+use the [temporary address test](#temporary-n3-network-test-on-omarchy) before changing
+any settings manually. An existing IPv4 address beyond link-local causes the temporary
+tests to skip the adapter. The `--hardware` check never assigns addresses.
 
 Exit code 0 means the N3 adapter has carrier and an IPv4 address beyond link-local. Code 1 means
 the check is incomplete or a condition is missing. Neither result verifies firmware, routing,
@@ -182,6 +183,10 @@ the temporary profile when the helper disconnects and has a 90-second checkpoint
 if the helper is killed. If an initially disconnected adapter starts trying DHCP
 after rollback, leave it connected. The helper can wait up to 210 seconds for
 NetworkManager to return it to the disconnected state. It never forces a disconnect.
+Even when NetworkManager reports a successful rollback, the helper checks the
+adapter identity, original connection and routes, repeats the address conflict
+check and verifies that its own checkpoint disappeared. A leftover address or
+checkpoint, or failure to read that state, leaves restoration unconfirmed.
 If restoration is unconfirmed, check the adapter in NetworkManager and run
 `--hardware` again before retrying. The test never starts ADB or streams to the N3.
 

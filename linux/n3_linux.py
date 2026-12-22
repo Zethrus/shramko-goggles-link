@@ -97,8 +97,10 @@ def hardware(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')):
     _, addresses, *_ = inspect_adapter(usb, nodes)
     if not addresses or all(a.ip.is_link_local for a in addresses):
         print('No IPv4 beyond link-local on this adapter. Retry after automatic configuration finishes. '
-              'Consider manual addressing only if automatic assignment fails.')
+              'If it still fails, use --network-test to try a temporary address with rollback '
+              'before considering manual addressing.')
         return 1
+    print('Existing IPv4 configuration detected. Temporary address and ping tests will skip this adapter.')
     return 0
 
 

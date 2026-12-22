@@ -269,17 +269,33 @@ def test_checkpoint_expires_without_progress(nm):
     assert not nm.active and not nm.renewals
 
 
-@pytest.mark.parametrize('leftover', ['address', 'route', 'changed device'])
-def test_expired_checkpoint_requires_independent_verification(nm, leftover):
+@pytest.mark.parametrize('expired', [False, True])
+@pytest.mark.parametrize('leftover', ['address', 'route', 'checkpoint', 'changed device'])
+def test_rollback_requires_independent_verification(nm, capsys, expired, leftover):
     with pytest.raises(RuntimeError, match='Restoration unconfirmed'):
         with net.temporary_address(nm):
-            nm.seconds = 90
+            if expired:
+                nm.seconds = 90
             if leftover == 'address':
                 nm.addresses.append({'ifname': 'usb0', 'addr_info': [{'local': '192.168.60.1', 'prefixlen': 24}]})
             elif leftover == 'route':
                 nm.routes.append({'dev': 'usb0', 'dst': '192.168.60.0/24'})
+            elif leftover == 'checkpoint':
+                nm.pending['/checkpoint'] = pending_checkpoint(['/Devices/3'])
             else:
                 nm.GetDeviceByIpIface = lambda name: '/Devices/4'
+    assert 'Original connection and routes verified.' not in capsys.readouterr().out
+
+
+def test_rollback_checkpoint_list_unavailable(nm, capsys):
+    def unavailable(*args, **kwargs):
+        raise BusError('cannot confirm checkpoint removal')
+
+    with pytest.raises(RuntimeError, match='Restoration unconfirmed.*cannot confirm checkpoint removal'):
+        with net.temporary_address(nm):
+            nm.get_object(net.NM, '/org/freedesktop/NetworkManager').Get = unavailable
+    assert nm.events == ['checkpoint', 'activate', 'rollback']
+    assert 'Original connection and routes verified.' not in capsys.readouterr().out
 
 
 def test_checkpoint_renewal_is_bounded_over_two_hours(nm):

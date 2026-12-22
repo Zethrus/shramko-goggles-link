@@ -1151,8 +1151,22 @@ bound display service waits. The [launcher tests](#host-loss-during-receiver-lau
 cover host loss before, during and after process creation. The
 [independent recovery process](#recovery-after-supervisor-death) covers
 supervisor loss during a full local session after checkpoint renewal.
-Next, verify the host's own cleanup checks against the same failure cases
-before repeating the USB link check after the Assistant refresh.
+The [host network helper](n3_network.py) also checks for leftover addresses
+and its checkpoint before reporting successful rollback.
+
+The next hardware check is a read-only baseline after the Assistant refresh.
+Release the N3 from the Windows VM, connect only that DJI device to Omarchy
+and leave it on its normal screen. Run from the checkout with no simulator.
+
+```bash
+python linux/n3_linux.py --report --n3-firmware 01.00.0600
+```
+
+Confirm that the USB adapter belongs to the N3 and has carrier. The version
+is supplied by the owner. If automatic addressing leaves no host IPv4, follow
+the [temporary network test](README.md#temporary-n3-network-test-on-omarchy)
+and confirm restoration before the separate ping test. Leave existing
+addresses alone. These checks exercise the USB network only.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB
