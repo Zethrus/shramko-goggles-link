@@ -93,6 +93,8 @@ frame boundaries, and the receiver needs to recognize HEVC keyframes before it w
 the stream. Even with both changes, the receiver would still have to select and initialize
 an HEVC decoder and present its output on the target firmware. The decoder configuration
 structure names an HEVC mode, but this build always selects AVC (H.264).
+The [PC simulation](#test-hevc-recovery-on-the-pc) recognizes both HEVC frame
+boundaries and keyframes without changing the sender or bundled receiver.
 The [0600 HEVC analysis](N3_RECEIVER.md#what-can-0600-decode-and-display-with-hevc)
 traces the stock decoder and shows which parts of playback passed on the PC.
 
@@ -643,6 +645,34 @@ The [reader](../goggles-mods/dist-n3-video0/src/v0_link.h) interprets the header
 H.264 and waits for an H.264 keyframe. It withheld the entire HEVC sample
 (`gated=360`). Passing this test means the expected incompatibility was reproduced.
 The hardware decoder and display are outside this test for both codecs.
+
+### Test HEVC recovery on the PC
+
+Run with FFmpeg, FFprobe and libx265. Set `N3_TEST_NVENC=1` to include the NVIDIA case.
+The test generates video in memory and needs no goggles, desktop capture or network.
+
+```bash
+.venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k test_hevc
+```
+
+The [test receiver](../tests/n3_hevc.py) accepts the generated single-layer
+Annex B profile with an access unit delimiter before each picture. It checks the
+1 MiB limit and waits for an IDR picture (type 19 or 20) carrying VPS, SPS and PPS
+in order. After a simulated decoder refusal or reconnect, it drops dependent
+pictures until the next such IDR. The four-byte length prefix detects interrupted
+frames. Raw Annex B alone cannot establish that the final picture is complete,
+so the splitter assumes a successful encoder exit at EOF.
+
+| Generated 1080p60 stream | Pictures | Restart after refusal | Restart after reconnect |
+|---|---:|---:|---:|
+| libx265, short test interval | 36 | 12 | 24 |
+| RTX 3060 HEVC NVENC, default interval | 360 | 120 | 240 |
+
+Frame numbers start at zero. All boundaries and keyframe flags agreed with
+FFprobe. Every recovered NV12 picture matched the SHA-256 hash from an
+uninterrupted FFmpeg decode. At 60 fps the NVIDIA keyframe interval spans two
+seconds. This test measures picture correctness only. It cannot establish N3
+playback, recovery time or restoration of the DJI screen.
 
 ### Run the N3 stream through a simulated display
 

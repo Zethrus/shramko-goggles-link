@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from types import SimpleNamespace
 
+import n3_hevc as hevc
 import pytest
 import test_flvdemux as flv
 from n3_loopback import run_recovery
@@ -394,19 +395,25 @@ def test_receiver_loss_and_reconnect(tmp_path):
     subprocess.run([exe], check=True, timeout=5)
 
 
-def hevc_trial_packets():
-    """Use FFprobe boundaries to isolate the receiver from the H.264-only sender."""
-    data = subprocess.check_output(n3.codec_trial_command('hevc'), timeout=30)
-    n3.decode(data, n3.FRAMES, 'hevc')
-    assert not n3.video.split_aus(bytearray(data), flush=True)
+def probe_hevc(data, frames):
+    """Get independent picture boundaries and keyframe flags from FFprobe."""
+    n3.decode(data, frames, 'hevc')
     result = subprocess.check_output(['ffprobe', '-v', 'error', '-f', 'hevc', '-show_entries',
                                       'packet=pos,size,flags', '-of', 'json', 'pipe:0'], input=data, timeout=20)
     packets = json.loads(result)['packets']
-    assert len(packets) == n3.FRAMES and 'K' in packets[0]['flags']
+    assert len(packets) == frames and 'K' in packets[0]['flags']
     units = [data[int(p['pos']):int(p['pos']) + int(p['size'])] for p in packets]
     assert b''.join(units) == data
     keys = [i for i, p in enumerate(packets) if 'K' in p['flags']]
     assert len(keys) > 1
+    return units, keys
+
+
+def hevc_trial_packets():
+    """Use FFprobe boundaries to isolate the receiver from the H.264-only sender."""
+    data = subprocess.check_output(n3.codec_trial_command('hevc'), timeout=30)
+    assert not n3.video.split_aus(bytearray(data), flush=True)
+    units, keys = probe_hevc(data, n3.FRAMES)
     for index in keys[1:]:
         n3.decode(b''.join(units[index:]), len(units) - index, 'hevc')
     print(f'HEVC restart OK at zero-based frames {keys[1:]}. Largest frame {max(map(len, units))} bytes.')
@@ -897,6 +904,121 @@ def reference_nv12(encoded):
                                     '-f', 'rawvideo', 'pipe:1'], input=encoded, timeout=15)
 
 
+FF = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
+HASHES = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
+          '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
+
+
+def decoded_hashes(video, codec):
+    reference = subprocess.check_output([*FF, '-f', codec, '-i', 'pipe:0', *HASHES], input=video, timeout=25)
+    return [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
+
+
+def hevc_command(encoder, frames, gop=None):
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        pytest.skip('requires FFmpeg and FFprobe')
+    if encoder == 'hevc_nvenc':
+        if os.getenv('N3_TEST_NVENC') != '1':
+            pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
+        cmd = n3.codec_trial_command('hevc')
+        cmd[cmd.index('-frames:v') + 1] = str(frames)
+        return cmd
+    if b'libx265' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+        pytest.skip('requires FFmpeg with libx265')
+    params = 'pools=2:log-level=error'
+    if gop:
+        params += f':aud=1:open-gop=0:repeat-headers=1:keyint={gop}:scenecut=0'
+    return [*FF, *n3.synthetic_input(), '-c:v', encoder, '-preset', 'ultrafast', '-tune', 'zerolatency',
+            '-x265-params', params, '-pix_fmt', 'yuv420p', '-bf', '0',
+            '-b:v', n3.video.DEFAULT_BITRATE, '-frames:v', str(frames), '-f', 'hevc', 'pipe:1']
+
+
+def test_hevc_split_and_reconnect():
+    key = bytes.fromhex('00000001 460110 000001 400180 000001 420180 000001 440180 000001 280180')
+    delta = bytes.fromhex('000001 460130 000001 020180 000001 020140')
+    data = key + delta + key
+    for cut in range(1, len(data)):
+        chunks = iter([data[:cut], data[cut:], b''])
+        stream = SimpleNamespace(read=lambda size: next(chunks))
+        assert list(hevc.split_aus(stream)) == [key, delta, key]
+
+    def interrupted():
+        yield key + delta[:-1]
+        raise ConnectionError
+
+    chunks = interrupted()
+    pictures = hevc.split_aus(SimpleNamespace(read=lambda size: next(chunks)))
+    assert next(pictures) == key
+    with pytest.raises(ConnectionError):
+        next(pictures)
+
+    packet = n3.video.frame_au(key)
+    dependent = n3.video.frame_au(delta)
+    for cut in range(1, len(packet)):
+        session = hevc.receive(io.BytesIO(packet + packet[:cut]))
+        assert next(session) == key
+        with pytest.raises(ValueError, match='Truncated'):
+            next(session)
+    assert list(hevc.receive(io.BytesIO(dependent + packet + dependent))) == [key, delta]
+    assert not list(hevc.receive(io.BytesIO(dependent)))
+
+
+def test_hevc_rejects_bad_frames_even_after_idr():
+    aud = bytes.fromhex('00000001 460110')
+    vps, sps, pps, idr, delta = [bytes.fromhex('000001 ' + h + '0180') for h in ('40', '42', '44', '26', '02')]
+    headers = aud + vps + sps + pps
+    key = headers + idr
+    invalid = [n3.video.AUD + delta, headers, aud + sps + pps + idr, aud + vps + pps + idr,
+               aud + vps + sps + idr, aud + idr, headers + delta, key + idr, key + pps,
+               aud + delta[:-1], aud + delta[:-1] + b'\x40', key + aud + delta,
+               aud[:-1] + b'\xff' + delta]
+    # CRA, forbidden bit, extra layer, invalid or unsupported temporal ID, short and empty NAL.
+    for h in ('2a0180', 'a60180', '270180', '260080', '260980', '2601', ''):
+        invalid.append(headers + bytes.fromhex('000001 ' + h))
+    for bad in invalid:
+        stream = io.BytesIO(n3.video.frame_au(key) + n3.video.frame_au(bad))
+        session = hevc.receive(stream)
+        assert next(session) == key
+        with pytest.raises(ValueError):
+            next(session)
+
+
+def test_hevc_frame_limits():
+    largest = bytes.fromhex('000001 460130 000001 020180').ljust(n3.video.MAX_AU_BYTES, b'\x80')
+    assert list(hevc.split_aus(io.BytesIO(largest * 2))) == [largest, largest]
+    assert not list(hevc.receive(io.BytesIO(n3.video.frame_au(largest))))
+    for invalid in (largest + b'x', largest + b'x' + largest, b'x' + largest, bytes(len(largest) + 6)):
+        with pytest.raises(ValueError):
+            list(hevc.split_aus(io.BytesIO(invalid)))
+    for size in (0, len(largest) + 1, 0xffffffff):
+        with pytest.raises(ValueError, match='length'):
+            list(hevc.receive(io.BytesIO(struct.pack('<I', size))))
+
+
+@pytest.mark.parametrize('encoder,gop', [('libx265', 12), ('hevc_nvenc', n3.video.DEFAULT_GOP)])
+def test_hevc_recovery(encoder, gop):
+    frames = gop * 3
+    cmd = hevc_command(encoder, frames, gop)
+    data = subprocess.check_output(cmd, timeout=30)
+    expected, keys = probe_hevc(data, frames)
+    units = list(hevc.split_aus(io.BytesIO(data)))
+    assert units == expected
+    assert [i for i, au in enumerate(units) if hevc.is_idr(au)] == keys == [0, gop, 2 * gop]
+    packets = [n3.video.frame_au(au) for au in units]
+    wire = io.BytesIO(b''.join(packets))
+    reference = decoded_hashes(data, 'hevc')
+    assert len(reference) == frames
+    session = hevc.receive(wire)
+    assert next(session) == units[0]
+    assert next(session) == units[1]  # Simulate a decoder refusing this reference.
+    session.close()
+    for start, source in [(gop, wire), (2 * gop, io.BytesIO(b''.join(packets[gop + 1:])))]:
+        recovered = list(hevc.receive(source))
+        assert recovered == units[start:]
+        assert decoded_hashes(b''.join(recovered), 'hevc') == reference[start:]
+    print(f'{encoder} matched {frames} frame boundaries and recovered at frames {keys[1:]}')
+
+
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc', 'libx265', 'hevc_nvenc'])
 def test_stock_player_http_candidate(encoder):
     """Host FFmpeg only. Require decoded video while the HTTP response is still open."""
@@ -905,21 +1027,10 @@ def test_stock_player_http_candidate(encoder):
     if encoder.endswith('nvenc') and os.getenv('N3_TEST_NVENC') != '1':
         pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     frames = 24
-    ff = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
     if encoder in ('libx265', 'hevc_nvenc'):
         # HEVC stays in this PC test. The bundled VIDEO0 receiver expects AVC.
         codec = 'hevc'
-        if not shutil.which('ffprobe'):
-            pytest.skip('requires FFprobe for HEVC validation')
-        if encoder == 'hevc_nvenc':
-            cmd = n3.codec_trial_command(codec)
-            cmd[cmd.index('-frames:v') + 1] = str(frames)
-        else:
-            if b'libx265' not in subprocess.check_output([*ff, '-encoders'], timeout=5):
-                pytest.skip('requires FFmpeg with libx265')
-            cmd = [*ff, *n3.synthetic_input(), '-c:v', encoder, '-preset', 'ultrafast', '-tune', 'zerolatency',
-                   '-x265-params', 'pools=2:log-level=error', '-pix_fmt', 'yuv420p', '-bf', '0',
-                   '-b:v', n3.video.DEFAULT_BITRATE, '-frames:v', str(frames), '-f', codec, 'pipe:1']
+        cmd = hevc_command(encoder, frames)
     else:
         codec = 'h264'
         cmd = x264_command(frames) if encoder == 'x264' else n3.command(frames=frames)
@@ -927,15 +1038,12 @@ def test_stock_player_http_candidate(encoder):
     if codec == 'hevc':
         n3.decode(video, frames, codec)
     # The 0600 network component signals a missing audio stream. Add silence without capturing audio.
-    ts = subprocess.check_output([*ff, '-r', str(n3.FPS), '-f', codec, '-i', 'pipe:0',
+    ts = subprocess.check_output([*FF, '-r', str(n3.FPS), '-f', codec, '-i', 'pipe:0',
                                   '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={frames / n3.FPS}',
                                   '-c:v', 'copy', '-c:a', 'aac', '-muxdelay', '0', '-f', 'mpegts', 'pipe:1'],
                                  input=video, timeout=15)
     assert len(ts) > 188 and len(ts) % 188 == 0
-    hashes = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
-              '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
-    reference = subprocess.check_output([*ff, '-f', codec, '-i', 'pipe:0', *hashes], input=video, timeout=15)
-    expected = [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
+    expected = decoded_hashes(video, codec)
     assert len(expected) == frames
     received = []
 
@@ -960,8 +1068,8 @@ def test_stock_player_http_candidate(encoder):
 
     with http.server.HTTPServer(('127.0.0.1', 0), Stream) as server:
         server.timeout = 10
-        cmd = ['timeout', '-k', '2', '15', *ff, '-threads', '2', '-probesize', '32768', '-analyzeduration', '100000',
-               '-seekable', '0', '-i', f'http://127.0.0.1:{server.server_port}/video', *hashes,
+        cmd = ['timeout', '-k', '2', '15', *FF, '-threads', '2', '-probesize', '32768', '-analyzeduration', '100000',
+               '-seekable', '0', '-i', f'http://127.0.0.1:{server.server_port}/video', *HASHES,
                '-map', '0:a:0', '-f', 'null', '-']
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, env={**os.environ, 'no_proxy': '127.0.0.1'}) as client:
             server.handle_request()
