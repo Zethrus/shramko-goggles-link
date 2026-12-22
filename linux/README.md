@@ -63,7 +63,7 @@ It does not read the installed firmware version.
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
-| [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
+| [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether the N3 decoder and display work on `0600` |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
 `0600` as partial because a PC driver issue interrupted an earlier test. The
@@ -375,6 +375,29 @@ or force a keyframe here. The test drives both actions.
 No desktop, goggles or network configuration changes are involved. Pytest builds
 the executable in a temporary directory. See the [OpenN3Display review](N3_RECEIVER.md#what-can-move-from-windows-to-linux)
 for the remaining firmware checks.
+
+#### Simulate Liftoff resets through the C receiver
+
+This 30-second test uses the [private PipeWire server](#measuring-the-sender-with-generated-video)
+and the same desktop sender as the endurance test. It needs the C receiver build
+tools above, PipeWire, GStreamer and NVENC. It opens no screen picker and sends no game input.
+
+```bash
+N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s 'tests/test_linux_n3_video.py::test_n3_stream_loopback[pipewire]'
+```
+
+The generator suppresses frames at the PipeWire source in four clusters of
+two, three, two and two pauses. The durations approximate the [observed resets](#liftoff-reset-comparison).
+The clusters are closer together to fit the test. The sender reads FFmpeg's FLV
+output and sends length-prefixed Annex B pictures to the C receiver on localhost.
+
+On Omarchy with the RTX 3060, the simulated display recorded gaps of
+321 and 185 ms, then 299, 103 and 115 ms, then 317 and 185 ms, then 284 and 168 ms.
+Packet send to display callback took 3.75 ms at the median and 5.20 ms at p95.
+All 1,800 encoded pictures decoded and returned their buffers on one connection
+with no encoder restart, receiver drop or keyframe request. Rate conversion can
+repeat frames. The pauses remain visible in the callback timings even when every
+encoded picture arrives. The second connection runs the separate fault test above.
 
 ### Desktop and simulator tests
 

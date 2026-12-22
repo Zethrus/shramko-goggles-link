@@ -444,13 +444,33 @@ def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys):
     print(f'{decoded}/{frames} displayed, {gated} waiting for IDR, 1 rejected, {frames - starts[2] - clean} in flight')
 
 
-@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def send_pipewire_resets(monkeypatch, first, frames):
+    from test_linux_n3_pipewire import generated_monitor
+
+    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
+        portal.cmd.extend(['--rate-sample', str(frames)])
+        try:
+            assert portal.start() == n3.SIZE
+            assert n3.send_recovering(lambda: first, frames, portal, endurance=True) == frames
+        finally:
+            portal.stop()
+    assert portal.proc.poll() is not None
+    _, outputs, repeats, _ = portal.rate_counts
+    assert outputs == frames and repeats < frames // 2
+    return portal.capture_gaps
+
+
+@pytest.mark.parametrize('encoder', [
+    'x264', 'nvenc',
+    pytest.param('pipewire', marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_PIPEWIRE') != '1', reason='set N3_TEST_PIPEWIRE=1 for isolated PipeWire and NVENC')),
+])
 def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
     exe = stream_receiver
+    frames = n3.FPS * 30
     if encoder == 'nvenc':
-        frames = n3.FPS * 30
         cmd = n3.command(frames=frames)
-    else:
+    elif encoder == 'x264':
         frames = 30
         cmd = ['timeout', '-k', '2', '15', 'ffmpeg', '-v', 'error', '-nostdin', *n3.synthetic_input(), '-c:v', 'libx264',
                '-preset', 'ultrafast', '-tune', 'zerolatency', '-x264-params', 'aud=1',
@@ -477,8 +497,11 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
             try:
                 first.settimeout(8)
                 first.connect(listener.getsockname())
-                assert first.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
-                assert n3.video.send_video(cmd, first) == frames
+                if encoder == 'pipewire':
+                    gaps = send_pipewire_resets(monkeypatch, first, frames)
+                else:
+                    assert first.recv(4, socket.MSG_WAITALL) == b'N3H\x01'
+                    assert n3.video.send_video(cmd, first) == frames
                 # Reconnect mid-GOP. Reject one submission, recover at an IDR, then cut a packet short.
                 second.settimeout(8)
                 second.connect(listener.getsockname())
@@ -494,6 +517,14 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
 
     rows = [tuple(map(int, line.split())) for line in trace.read_text().splitlines()]
     assert len(rows) == len(sent) == frames
+    if encoder == 'pipewire':
+        display = [end / 1e6 for end, _ in rows]
+        pauses = [(a, b) for a, b in zip(display, display[1:]) if b - a > .050]
+        print('Simulated display gaps over 50 ms', [round((b - a) * 1000) for a, b in pauses])
+        # Match by monotonic time, independent of encoder startup and repeated frames.
+        source = [end for stage, _, end in gaps if stage == 'source']
+        matched = [b for a, b in pauses if any(a < end <= b for end in source)]
+        assert len(matched) >= 9, matched
     delays = [(end - start) / 1000 for start, (end, _) in zip(sent, rows, strict=True)]
     assert min(delays) >= 0
     print(f'{encoder} {frames} frames, send to simulated display (ms) median {statistics.median(delays):.2f} '

@@ -129,6 +129,12 @@ run. The bundled executable exits the process on startup failure.
 Neither check loads DJI libraries. Actual device memory availability, hardware decoding,
 display output and recovery on 0600 remain unverified.
 
+The [PipeWire integration test](README.md#simulate-liftoff-resets-through-the-c-receiver)
+also exercises the pinned C receiver with the Linux desktop sender and simulated
+Liftoff resets. Its CPU decoder and display callbacks run on the PC. To undo this
+test, revert its commit on a clean branch. The local branch
+`rollback/n3-before-receiver-integration-fa9ae916` preserves the starting tree.
+
 ## Evidence from the earlier N3 branches
 
 The [import manifest](../docs/research/n3/IMPORT_MANIFEST.json) points to

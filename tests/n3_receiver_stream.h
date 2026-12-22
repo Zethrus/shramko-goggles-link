@@ -109,7 +109,7 @@ static void check_stream(void)
         if (!recovery) {
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
-            assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped);
+            assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
             avcodec_flush_buffers(decoder);
         }
