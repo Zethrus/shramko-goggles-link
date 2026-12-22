@@ -4,9 +4,15 @@
 #define dlopen test_open
 #define dlsym test_symbol
 #define dlerror test_error
+#define socket test_socket
+#define fork test_fork
 #include "n3_video0_rx.c"
 #undef main
 #include <assert.h>
+
+// Startup failures must exit before listening or spawning the UI restore helper.
+int test_socket(int domain, int type, int protocol) { abort(); }
+pid_t test_fork(void) { abort(); }
 
 static const char *missing = "";
 static int initialized, init_result;
@@ -29,11 +35,18 @@ static int initialize(duss_hal_dev_desc_t *devs)
     return init_result;
 }
 
+static int fail_device_open(const char *name, void *config, void **out)
+{
+    assert(!strcmp(name, "/dev/ion0"));
+    return -1;
+}
+
 void *test_symbol(void *lib, const char *name)
 {
     assert(!strcmp(lib, strstr(name, "vdec") ? "libduml_vcodec.so" : "libduml_hal.so"));
     if (!strcmp(name, missing)) return NULL;
     if (!strcmp(name, "duss_hal_initialize")) return initialize;
+    if (!strcmp(name, "duss_hal_device_open")) return fail_device_open;
     return lib; // Other symbols are checked for presence only.
 }
 
@@ -126,8 +139,13 @@ static void check_slow_display(void)
     assert(returned == (1u << ctx.nframes) - 1);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc == 2) {
+        if (!strcmp(argv[1], "loader")) missing = "libduml_hal.so";
+        else assert(!strcmp(argv[1], "pipeline"));
+        return n3_device_main(1, argv);
+    }
     check_loader();
     check_deadlines();
     check_slow_display();

@@ -119,24 +119,39 @@ logging the buffer size. Upgrading would leave the same decoder and display requ
 
 **Startup failure is a separate recovery case.** The [bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1341-L1358)
 exits with code 2 on a loader failure or 3 on a pipeline failure, before it can
-request automatic display restoration. The [host](../orchestrator/n3_video0.py#L433-L457)
+request automatic display restoration. The [host](../orchestrator/n3_video0.py#L431-L456)
 attempts restoration even if the receiver never listens. If the host link also
 fails during startup, display recovery is unconfirmed. A successful reconnect test
 after startup cannot settle this case.
 
 ## Offline startup and recovery checks
 
-On 64-bit Linux with a C compiler, run both checks from the checkout without connecting the N3.
+On 64-bit Linux with a C compiler, run these checks from the checkout without connecting the N3.
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'bundled_receiver_session or bundled_receiver_pipeline'
+.venv/bin/python -m pytest -q tests/test_n3_video0.py tests/test_n3_adb.py tests/test_n3_screen_restore.py
 ```
+
+The [host simulation](../tests/test_n3_video0.py) interrupts six steps from the first
+display change through reading the receiver's failure log. Each interruption returns
+failure and triggers a restore attempt. Only a service reply of `running` confirms
+the service restarted. A lost restore command, empty status or lost status check
+leaves recovery unconfirmed. Even a running service cannot prove a visible picture.
+
+The launcher test also simulates early receiver exit with an empty, erroneous,
+wrong-port or non-listening reply. It checks that streaming never starts and that
+the launcher still attempts final cleanup if display restoration loses contact.
+The tests use fake device replies and leave the 0600 firmware restriction in place.
 
 The [session test](../tests/n3_receiver_session.c) compiles the bundled receiver source
 with a simulated library loader, clock inputs and display callbacks. It checks that
 
 - Missing either library or any one of the 14 required functions prevents initialization.
   Each missing detach function passes the initial check. A failed initialization stops startup.
+- Running the receiver entry point with a missing HAL library or a failed first memory
+  device open produces the expected exits 2 and 3. The test fails if either case
+  tries to open a socket or start the display recovery helper.
 - The receiver requests display restoration after 60 seconds without a first connection
   or three seconds after disconnect. Reconnecting resets the grace period for the next loss.
 - With three frames in flight, the newest waiting frame replaces the older one. After a

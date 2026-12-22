@@ -242,11 +242,16 @@ def test_stop_and_revert_kills_listener_and_restores_stock():
     assert any(c.startswith('setsid sh %s' % path) for c in cmds)
 
 
-def test_stop_and_revert_reports_an_unreachable_listener():
+def test_stop_and_revert_reports_an_unreachable_listener(monkeypatch):
+    messages = []
+    monkeypatch.setattr(n3_adb, 'ensure_host_ip', lambda **kw: None)
+
     def shot(cmd):
         raise OSError(10061, 'refused')
 
-    assert n3_adb.stop_and_revert(log=_log, one_shot=shot) == 1
+    assert n3_adb.stop_and_revert(log=messages.append, one_shot=shot) == 1
+    assert any('Cleanup is unconfirmed' in m and 'off and on' in m for m in messages)
+    assert not any('nothing to stop' in m for m in messages)
 
 
 def test_stop_device_script_stops_the_openn3display_receiver():

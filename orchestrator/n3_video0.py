@@ -35,6 +35,7 @@ Co-authored-by: nitinbngowda <noreply@github.com>
 """
 import hashlib
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -268,11 +269,11 @@ def stop_stock_ui(one_shot, log=say, timeout_s=15.0, sleeper=time.sleep):
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         st = one_shot('getprop init.svc.dji_glasses').strip()
-        if 'stopped' in st:
+        if st == 'stopped':
             log('[n3] DJI screen stopped')
             return True
         sleeper(0.25)
-    log('[n3] the DJI screen did not stop in %ds' % int(timeout_s))
+    log('[n3] could not confirm the DJI screen stopped within %ds' % int(timeout_s))
     return False
 
 
@@ -290,10 +291,13 @@ def wait_listen(one_shot, log=say, timeout_s=None, sleeper=time.sleep):
     if timeout_s is None:
         timeout_s = LISTEN_TIMEOUT_S
     port_hex = '%04X' % VIDEO_PORT
+    # grep may prefix each row with the filename. Only a local LISTEN row confirms readiness.
+    listener = re.compile(r'^(?:/proc/net/tcp6?:)?[ \t]*\d+:[ \t]+(?:[a-f0-9]{8}|[a-f0-9]{32}):'
+                          + port_hex + r'[ \t]+[a-f0-9]+:0000[ \t]+0A\b', re.I | re.M)
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         hit = one_shot('grep -i ":%s .* 0A " /proc/net/tcp /proc/net/tcp6 2>/dev/null' % port_hex)
-        if hit.strip():
+        if listener.search(hit):
             log('[n3] the receiver is listening on %s:%d' % (RX_HOST, VIDEO_PORT))
             return True
         alive = one_shot('pgrep -f %s 2>/dev/null' % DEVICE_RX).strip()
@@ -307,9 +311,8 @@ def wait_listen(one_shot, log=say, timeout_s=None, sleeper=time.sleep):
 
 
 def restore_stock_ui(one_shot, log=say):
-    """Bring the DJI screen back and leave nothing behind: SIGKILL the receiver, then
-    setprop dji.glasses_service 1, then remove our own folder. n3_video0_rx also restores
-    the screen itself when the PC link drops; this is the belt-and-braces stop.
+    """Request the DJI screen and remove our receiver. The receiver cannot request
+    restoration itself if initialization failed before it entered the serving loop.
 
     Lead decision 4 (review 39): the receiver is killed by its FULL PATH (`pkill -9 -f
     <our path>`), never a bare process name and never a guessed PID, and only our own folder
@@ -425,19 +428,18 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
     if not verify_device_receiver(shot, log=log):
         shot('rm -f %s' % DEVICE_RX)
         return 1
-    # Lead decision 3 (review 39): the restore guard starts HERE, before the first change to the
-    # display (before the DJI screen is stopped). From this point a Stop, a dropped PC link or a window
-    # close at any moment brings the DJI screen back and removes our folder -- no change to the goggles
-    # is ever left unguarded. The receiver push above does not touch the display, so it needs no guard;
-    # restore_stock_ui removes it too.
+    # A lost reply to the first display change leaves the screen state unknown. Always try to restore.
     try:
         if not stop_stock_ui(shot, log=log):
             return 1
         launch_receiver(shot, log=log, width=width, height=height)
         if not wait_listen(shot, log=log):
             return 1
-        log('[n3] the PC screen goes to the N3 over the stock USB link. Ctrl+C to stop; the DJI '
-            'screen comes back and the receiver is removed when it stops.')
+    except OSError as exc:
+        log('[n3] lost contact with the goggles during receiver startup (%s).' % type(exc).__name__)
+        return 1
+    else:
+        log('[n3] the PC screen goes to the N3 over the stock USB link. Press Ctrl+C to stop.')
         try:
             frames = stream(ffmpeg, encoder=encoder, host=RX_HOST, width=width, height=height, log=log,
                             connector=connector, _stop=_stop)
@@ -445,9 +447,6 @@ def run(log=say, connector=None, width=DEFAULT_WIDTH, height=DEFAULT_HEIGHT,
             log('[n3] the stream stopped: %s' % exc)
             return 1
     finally:
-        # Lead decision 3 (review 39): a restore error is one plain line, never a traceback. If the
-        # PC link is already gone the command cannot land; the receiver self-restores and a power-cycle
-        # is stock, so tell the user that plainly.
         try:
             restored = restore_stock_ui(shot, log=log)
         except OSError as exc:

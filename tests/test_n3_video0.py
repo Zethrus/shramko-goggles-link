@@ -172,6 +172,96 @@ def test_run_restores_the_screen_when_the_receiver_never_listens(monkeypatch):
     assert "setprop dji.glasses_service 1" in shot.joined()   # screen restored on the failure path
 
 
+@pytest.mark.parametrize("fail_at", [
+    "setprop dji.glasses_service 0", "getprop init.svc.dji_glasses", "n3_video0_rx --port",
+    "/proc/net/tcp", "pgrep -f", "tail -n",
+])
+@pytest.mark.parametrize("restore", ["confirmed", "disconnected", "no_status", "lost_during_check"])
+def test_startup_link_loss(monkeypatch, fail_at, restore):
+    rec = _Recorder(verify_sha=_real_receiver_sha(), listening=False)
+    messages = []
+    monkeypatch.setattr(n3_video0, "stream", lambda *a, **k: pytest.fail("streamed during failed startup"))
+
+    def shot(cmd):
+        reply = rec(cmd)
+        if "setprop dji.glasses_service 1" in cmd:
+            if restore == "disconnected":
+                raise ConnectionResetError
+        elif cmd.startswith("sleep 1; getprop"):
+            if restore == "lost_during_check":
+                raise ConnectionResetError
+            return "running" if restore == "confirmed" else ""
+        elif fail_at in cmd:
+            raise TimeoutError
+        elif "pgrep -f" in cmd:
+            return ""  # Early exit leads to the diagnostic log read.
+        return reply
+
+    assert n3_video0.run(log=messages.append, one_shot=shot, ffmpeg="ffmpeg") == 1
+    failed = next(i for i, cmd in enumerate(rec.cmds) if fail_at in cmd)
+    assert "setprop dji.glasses_service 1" in rec.cmds[failed + 1]
+    assert rec.joined().count("setprop dji.glasses_service 1") == 1
+    assert any("startup" in m and "TimeoutError" in m for m in messages)
+    assert any("service is running" in m for m in messages) == (restore == "confirmed")
+    assert any("off and on" in m for m in messages) == (restore != "confirmed")
+
+
+def test_ambiguous_stop_reply_does_not_permit_launch():
+    replies = iter(["", "not stopped", "stopped"])
+    waits = []
+    assert n3_video0.stop_stock_ui(lambda cmd: next(replies), sleeper=waits.append)
+    assert len(waits) == 1
+
+
+@pytest.mark.parametrize("probe", [
+    "", "read error", "  1: 00000000:15C4 00000000:0000 01", "  1: 00000000:15C5 00000000:0000 0A",
+])
+@pytest.mark.parametrize("link_lost", [False, True])
+def test_early_receiver_exit_still_runs_both_cleanup_steps(monkeypatch, probe, link_lost):
+    import bridge_goggles2
+    import deadman
+    import n3_adb
+    import shramko_goggles_link as launcher
+
+    rec = _Recorder(verify_sha=_real_receiver_sha())
+    messages, events = [], []
+
+    def shot(cmd, **kw):
+        reply = rec(cmd)
+        if "/proc/net/tcp" in cmd:
+            return probe
+        if "pgrep -f" in cmd:
+            return ""
+        if "tail -n" in cmd:
+            events.append("early exit")
+            return "decoder initialization failed"
+        if "setprop dji.glasses_service 1" in cmd:
+            events.append("restore")
+            if link_lost:
+                raise ConnectionResetError
+        return reply
+
+    monkeypatch.setattr(launcher, "say", messages.append)
+    monkeypatch.setattr(launcher, "n3_analog_kept", lambda shot: [])
+    monkeypatch.setattr(deadman, "install", lambda *a, **kw: None)
+    monkeypatch.setattr(bridge_goggles2, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(n3_adb, "run", lambda **kw: 0)
+    monkeypatch.setattr(n3_adb, "one_shot", shot)
+    monkeypatch.setattr(n3_adb, "stop_and_revert", lambda **kw: events.append("cleanup") or int(link_lost))
+    monkeypatch.setattr(n3_video0, "stream", lambda *a, **kw: pytest.fail("no listening receiver"))
+    assert launcher.n3_stream_mode(["--experimental-n3-stream", "--n3-firmware=01.00.0900"]) == 1
+    assert events == ["early exit", "restore", "cleanup"]
+    assert any("decoder initialization failed" in m for m in messages)
+    assert any("off and on" in m for m in messages) == link_lost
+
+
+@pytest.mark.parametrize("prefix", ["", "/proc/net/tcp:  ", "/proc/net/tcp6:"])
+def test_listener_accepts_proc_rows_with_optional_file_prefix(prefix):
+    addr = "0" * (32 if "tcp6" in prefix else 8)
+    row = f"{prefix}1: {addr}:15c4 {addr}:0000 0a 00000000:00000000"
+    assert n3_video0.wait_listen(lambda cmd: row if "/proc/net/tcp" in cmd else "")
+
+
 # --- lead decision 2 (review 39): the receiver SHA-256 is pinned in the program ------------------
 
 def test_the_pinned_receiver_sha_agrees_with_the_manifest():

@@ -355,7 +355,11 @@ def build_receiver_test(tmp_path, name, flags=()):
 
 
 def test_bundled_receiver_session(tmp_path):
-    subprocess.run([build_receiver_test(tmp_path, 'n3_receiver_session')], check=True, timeout=5)
+    exe = build_receiver_test(tmp_path, 'n3_receiver_session')
+    subprocess.run([exe], check=True, timeout=5)
+    for failure, code in [('loader', 2), ('pipeline', 3)]:
+        result = subprocess.run([exe, failure], timeout=5)
+        assert result.returncode == code, failure
 
 
 def test_pinned_receiver_length_boundaries(tmp_path):

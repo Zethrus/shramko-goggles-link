@@ -370,15 +370,15 @@ def stop_and_revert(log=say, connector=None, one_shot=None):
 
     Goes over the command listener (TCP), not the DUML port: after a successful
     activation the goggles are already in the adb composition, where open_link()
-    refuses to run. If the listener is not reachable there is nothing to stop.
+    refuses to run. An unreachable listener leaves cleanup unconfirmed.
     """
     ensure_host_ip(log=log)
     shot = one_shot or (lambda c: globals()['one_shot'](c, connector=connector))
     try:
         who = shot('id')
     except OSError as exc:
-        log('[n3] command listener not reachable (%s); nothing to stop.' % exc)
-        log('[n3] if you changed the USB composition, power-cycle the goggles to be sure.')
+        log('[n3] command listener not reachable (%s). Cleanup is unconfirmed. '
+            'Switch the goggles off and on to be sure.' % type(exc).__name__)
         return 1
     log('[n3] command channel: %s' % (who.splitlines()[0] if who else 'no reply'))
     if push_script('stop_revert.sh', STOP_REVERT_SH, log=log, one_shot=shot) is None:
