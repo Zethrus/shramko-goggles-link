@@ -402,7 +402,7 @@ Load a flight in Liftoff or Uncrashed. Choose **11** in the N3 menu or run
 python linux/n3_linux.py --desktop-recovery
 ```
 
-Share the monitor showing the simulator and fly for about 30 seconds. The entire
+Share the monitor showing the simulator and fly until capture stops. Allow at least 30 seconds. The entire
 monitor, including notifications, is captured. Video stays in memory on this PC.
 The test connects only to 127.0.0.1. It needs no goggles or network setup.
 
@@ -419,6 +419,15 @@ Press Ctrl+C or stop sharing to end the test. A revoked share ends the run witho
 opening another picker. If the monitor resolution changes, start a new test.
 The recovery path uses Linux pipe splicing and requires a monitor width divisible
 by four for the NV12 row layout.
+
+The following Omarchy runs used `--desktop-recovery` at revision `e5a8f768`.
+Elapsed time starts after monitor selection and includes both interruptions and
+offline decoding. It cannot establish sustained frame rate.
+
+| Simulator | Shared resolution | Frames decoded | Requested IDR | First IDR after disconnect | Elapsed |
+|---|---|---|---|---|---|
+| Liftoff | 1920×1080 | 1,800 / 1,800 | 445.9 ms | 530.1 ms | 41.32 s |
+| Uncrashed | 1920×1080 | 1,800 / 1,800 | 399.3 ms | 552.8 ms | 41.40 s |
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
 server and a generated 2560×1600 GStreamer video source. It needs NVENC, `pipewire`,
