@@ -6,10 +6,11 @@
 #include <assert.h>
 #include "n3_receiver_completion.h"
 
-enum { FRAMES = 8, ALL_FREE = (1 << FRAMES) - 1, LIMIT_TICKS = 5 };
+enum { FRAMES = 8, ALL_FREE = (1 << FRAMES) - 1, LIMIT_TICKS = 5, SUBMISSIONS = 60 * 300 };
 typedef struct {
     rx_ctx_t rx;
     uint32_t frames[FRAMES][FRM_DESC_SZ / sizeof(uint32_t)];
+    display_desc_t *copies;
     unsigned free_mask;
     int now, deadline[FRAMES];
     enum { RUNNING, DRAINING, STOPPED, TIMED_OUT } state;
@@ -28,6 +29,7 @@ static int submit(void *inst, int8_t plane, void *desc)
     display_t *d = inst;
     int i = find_frm_idx(&d->rx, desc);
     assert(i >= 0 && plane == 4 && d->state == RUNNING);
+    if (d->copies && !display_copy(&d->rx, desc, d->copies, SUBMISSIONS)) return -1;
     d->deadline[i] = d->now + LIMIT_TICKS;
     return 0;
 }
@@ -144,6 +146,49 @@ static void check_reordering(void)
     assert(d.state == STOPPED && d.rx.st_popped == 4 && d.free_mask == ALL_FREE);
 }
 
+static void check_duplicate_after_reuse(void)
+{
+    display_t control = {0}, d = {0};
+    start(&control);
+    assert(offer(&control, 0));
+    void *old = control.frames[0];
+    complete(&control, 4, old, &control);
+    service(&control, 1, 0);
+    assert(offer(&control, 0));
+    complete(&control, 4, old, &control);
+    assert(control.rx.ret_count == 1); // The exact-match handler alone accepts the stale return.
+    service(&control, 2, 1);
+
+    start(&d);
+    d.copies = calloc(SUBMISSIONS, sizeof *d.copies);
+    assert(d.copies);
+    for (int n = 0; n < SUBMISSIONS; n += 3) {
+        for (int k = n; k < n + 3; k++) {
+            int i = k % FRAMES;
+            assert(offer(&d, i));
+            assert(!memcmp(d.copies[k].bytes, d.frames[i], FRM_DESC_SZ));
+            if (k >= FRAMES) {
+                complete(&d, 4, d.copies[k - FRAMES].bytes, &d);
+                complete(&d, 4, d.copies[i].bytes, &d);
+            }
+            pop(&d, i); // Even the original decoder address cannot acknowledge the copy.
+            assert(!d.rx.ret_count);
+        }
+        for (int k = n + 2; k >= n; k--) {
+            complete(&d, 4, d.copies[k].bytes, &d);
+            assert(d.rx.ret_count == n + 3 - k);
+        }
+        service(&d, n / 3 + 1, 0);
+        assert(d.free_mask == ALL_FREE);
+    }
+    // A full pool refuses a new push before it can reach the simulated display.
+    assert(offer(&d, 0) && d.rx.st_errors == 1);
+    assert(d.rx.st_pushed == SUBMISSIONS && d.rx.st_popped == SUBMISSIONS);
+    service(&d, d.now, 1);
+    assert(d.state == STOPPED && d.free_mask == ALL_FREE);
+    free(d.copies);
+}
+
 static void check_exhaustion(void)
 {
     display_t d = {0};
@@ -190,6 +235,7 @@ int main(void)
 {
     check_inline();
     check_reordering();
+    check_duplicate_after_reuse();
     check_exhaustion();
     check_missing_and_restart();
     return 0;

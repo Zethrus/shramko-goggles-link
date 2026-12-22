@@ -769,13 +769,14 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, capfd):
     ('held display', 'frames stalled'), ('reconnect', 'stop'),
     ('no reconnect', 'frames stalled'), ('steady', 'stop'),
     ('delayed', 'stop'), ('missing', 'callback timeout'), ('blocked', 'frames stalled'),
+    ('stale', 'stop'), ('stale-only', 'callback timeout'),
 ])
 def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
     packets = five_packets(encoder)
     display = Display()
     returned = threading.Semaphore(0)
     idle = 4 if fault in ('reconnect', 'no reconnect') else 0.8
-    ownership = fault in ('delayed', 'missing', 'blocked')
+    ownership = fault in ('delayed', 'missing', 'blocked', 'stale', 'stale-only')
 
     def expect_frames(count):
         for _ in range(count):
@@ -811,9 +812,11 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
                 expect_frames(4 if fault == 'missing' else 5)
                 # A second IDR starts another five pictures, crossing the eight-buffer boundary.
                 first.sendall(b''.join(packets))
-                if fault == 'delayed':
+                if fault in ('delayed', 'stale'):
                     expect_frames(5)
                     pc.write(b'S')
+                elif fault == 'stale-only':
+                    expect_frames(4)  # Picture ten completes while nine stays outstanding.
                 else:
                     expect_frames(3)
             elif fault == 'before IDR':
@@ -860,6 +863,8 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         assert not returned.acquire(blocking=False)
         if fault in ('held display', 'reconnect'):
             assert 'dec=10 push=9 pop=6' in capfd.readouterr().err
+        if fault in ('stale', 'stale-only'):
+            assert capfd.readouterr().err.count('ignored duplicate for picture 1 during picture 9') == 1
         if fault in ('missing', 'blocked'):
             log = capfd.readouterr().err
             assert 'decoder waiting for frame 0' in log

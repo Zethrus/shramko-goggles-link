@@ -630,10 +630,41 @@ context with separate buffers can run while the old context remains alive.
 The ticks give a deterministic test boundary. A real timeout still needs
 measurement. The worker runs synchronously here. The [threaded loopback](#threaded-frame-ownership)
 exercises the same [completion handler](../tests/n3_receiver_completion.h)
-with a separate watchdog process. A duplicate **after** a
-valid completion and reuse still looks like a completion for the newer
-picture. Neither callback uniqueness nor safe destruction of the old
-context has been established on 0600.
+with a separate watchdog process. When the display sees the decoder's
+original descriptor, a duplicate **after** a valid completion and reuse
+still looks like a completion for the newer picture.
+
+### Duplicate callbacks after buffer reuse
+
+The PC control reproduced that failure with a single buffer and the
+exact-match handler. A second model keeps the eight decoder buffers and
+gives each display submission its own copy of the 816-byte descriptor.
+Only the descriptor is copied. The simulated display returns that copy's
+address and the worker returns the original buffer to the decoder.
+
+The [ownership test](../tests/n3_receiver_ownership.c) ran 18,000 submissions
+in groups of three, completing each group in reverse order. It replayed the
+first and previous callbacks for each reused buffer and tried the decoder
+address itself. None released the current picture. The pool used 14,688,000
+bytes for five minutes' worth of submissions at 60 fps. Submission 18,001
+was rejected before display. The model never wraps or recycles a display
+descriptor within that session.
+
+In the [threaded tests](../tests/test_linux_n3_watchdog.py), picture nine
+reused picture one's buffer. With x264 and NVENC the stale callback was
+ignored. All ten pictures completed when the genuine callback followed.
+When it was withheld, picture ten still completed and the watchdog timed
+out picture nine. Both paths restored the simulated service.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'receiver_frame_ownership or stale'
+```
+
+This experiment assumes the display accepts a copied descriptor and returns
+its exact address. Neither behavior has been established on 0600. The copy
+still references the same pixel memory. Safe release of that memory and
+the point at which all callbacks have ceased remain open. The bundled
+receiver and firmware restrictions are unchanged.
 
 ### Would updating the receiver help on 0600?
 
@@ -1154,19 +1185,27 @@ supervisor loss during a full local session after checkpoint renewal.
 The [host network helper](n3_network.py) also checks for leftover addresses
 and its checkpoint before reporting successful rollback.
 
-The next hardware check is a read-only baseline after the Assistant refresh.
-Release the N3 from the Windows VM, connect only that DJI device to Omarchy
-and leave it on its normal screen. Run from the checkout with no simulator.
+On 2026-12-22, after the Assistant refresh, revision `5ac089b0` identified
+one N3 at 480 Mbit/s on Omarchy. The PC video checks passed. The
+`rndis_host` adapter had carrier, but DHCP finished without an IPv4 address.
+The firmware version in this report came from the owner.
 
 ```bash
 python linux/n3_linux.py --report --n3-firmware 01.00.0600
 ```
 
-Confirm that the USB adapter belongs to the N3 and has carrier. The version
-is supplied by the owner. If automatic addressing leaves no host IPv4, follow
-the [temporary network test](README.md#temporary-n3-network-test-on-omarchy)
-and confirm restoration before the separate ping test. Leave existing
-addresses alone. These checks exercise the USB network only.
+The [temporary network test](README.md#temporary-n3-network-test-on-omarchy)
+verified `192.168.60.1/24` on the PC and rolled back before the separate
+`--ping-test`. The N3 at `192.168.60.2` answered all three pings in
+0.165–0.352 ms (mean 0.264 ms). After each test, independent checks matched
+the profile IDs, active devices and default routes to the pre-test snapshot.
+Carrier stayed up with no temporary address, subnet route, profile or
+checkpoint left. No video was sent to the goggles.
+
+The next offline question is whether the 0600 display interface preserves
+the submitted descriptor address through both normal completion and plane
+release. The [duplicate callback tests](#duplicate-callbacks-after-buffer-reuse)
+depend on that property. The network result provides no evidence about it.
 
 Keep the firmware restriction until there is evidence for actual H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB

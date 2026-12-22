@@ -1,5 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// PC models only. A duplicate after reuse is indistinguishable from a new pop.
+// PC models only. Keep each display address unique until the session is gone.
+typedef struct { _Alignas(uint64_t) unsigned char bytes[FRM_DESC_SZ]; } display_desc_t;
+
+static void *display_copy(rx_ctx_t *c, void *desc, display_desc_t *pool, size_t count)
+{
+    // The mock push runs under present_mtx. Bind the copy before exposing it to callbacks.
+    void *copy = NULL;
+    pthread_mutex_lock(&c->held_mtx);
+    for (int i = 0; i < MAX_HELD_SLOTS; i++) {
+        held_slot_t *slot = &c->held[i];
+        if (!slot->in_use || slot->fb != desc) continue;
+        if (slot->seq && slot->seq <= count) {
+            copy = pool[slot->seq - 1].bytes;
+            memcpy(copy, desc, FRM_DESC_SZ);
+            slot->fb = copy;
+        }
+        break;
+    }
+    pthread_mutex_unlock(&c->held_mtx);
+    return copy;
+}
+
 static int complete_frame(rx_ctx_t *c, void *inst, int8_t plane, void *desc)
 {
     if (inst != c->disp_inst || plane != c->plane) return 0;

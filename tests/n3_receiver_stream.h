@@ -12,7 +12,7 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, RELEASE, INCOMPLETE } callback_case;
+static enum { PINNED, DELAYED, MISSING, BLOCKED, RELEASE, INCOMPLETE, STALE, STALE_ONLY } callback_case;
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
 
@@ -29,6 +29,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "delayed")) callback_case = DELAYED;
     if (!strcmp(progress, "missing")) callback_case = MISSING;
     if (!strcmp(progress, "blocked")) callback_case = BLOCKED;
+    if (!strcmp(progress, "stale")) callback_case = STALE;
+    if (!strcmp(progress, "stale-only")) callback_case = STALE_ONLY;
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (release_test()) {
@@ -40,9 +42,9 @@ static void prepare_stream(void)
     }
 }
 
-static void report_completion(int i)
+static void report_completion(int i, void *desc)
 {
-    assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[i]));
+    assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, desc));
     // The watchdog can close its progress pipe before the final callbacks arrive.
     if (write(STDOUT_FILENO, &"ABCDEFGH"[i], 1) < 0)
         assert(release_test() && errno == EPIPE);
@@ -80,7 +82,20 @@ static int display(void *dev, int8_t plane, void *desc)
             if (i == 0) assert(complete_frame(ctx, dev, plane, desc));
             return 0;
         }
-        if (ctx->st_decoded != 1 || callback_case == BLOCKED) report_completion(i);
+        if (callback_case == STALE || callback_case == STALE_ONLY) {
+            static display_desc_t copies[10];
+            desc = display_copy(ctx, desc, copies, 10);
+            assert(desc && !memcmp(desc, ctx->frm_desc[i], FRM_DESC_SZ));
+            if (ctx->st_decoded == 9) {
+                assert(i == 0 && !complete_frame(ctx, dev, plane, copies[0].bytes));
+                assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
+                fprintf(stderr, "ignored duplicate for picture 1 during picture 9\n");
+                if (callback_case == STALE_ONLY) return 0;
+            }
+        } else if (ctx->st_decoded == 1 && callback_case != BLOCKED) {
+            return 0;
+        }
+        report_completion(i, desc);
         return 0;
     }
     if (automatic) {
@@ -108,10 +123,10 @@ static int decode(void *dev, void *req[2])
         // Only the return thread executes this branch.
         static int released;
         if (callback_case == DELAYED && i == 4 && !released) {
-            report_completion(0);
+            report_completion(0, ctx->frm_desc[0]);
             released = 1;
         }
-        if (i == 0 && callback_case != PINNED && !release_test()) {
+        if (i == 0 && (callback_case == DELAYED || callback_case == MISSING || callback_case == BLOCKED)) {
             if (callback_case == BLOCKED) {
                 fprintf(stderr, "return worker blocked\n");
                 for (;;) pause();
@@ -186,11 +201,11 @@ static void release_plane(void)
     pthread_mutex_unlock(&ctx->present_mtx);
     assert(parked == 4);
     enqueue_return(ctx, parked);
-    report_completion(3);
-    report_completion(1);
+    report_completion(3, ctx->frm_desc[3]);
+    report_completion(1, ctx->frm_desc[1]);
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[3]));
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
-    if (callback_case == RELEASE) report_completion(2);
+    if (callback_case == RELEASE) report_completion(2, ctx->frm_desc[2]);
 
     struct timespec limit;
     assert(clock_gettime(CLOCK_MONOTONIC, &limit) == 0);
