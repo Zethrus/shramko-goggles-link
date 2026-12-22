@@ -451,13 +451,13 @@ class RecoveryProfile:
         return longest
 
 
-def recovery_stream(portal, frames, *, endurance=False):
+def recovery_stream(portal, frames, *, endurance=False, check_session=None):
     """Run one uninterrupted stream or exercise early IDR and reconnect on localhost."""
     request_at = FPS * 5 if portal else 12
     next_idr = ((request_at - 1) // video.DEFAULT_GOP + 1) * video.DEFAULT_GOP + 1
     disconnect_at = frames // 2 if portal else request_at + 1
     disconnected = None
-    profile = RecoveryProfile() if portal else None
+    profile = RecoveryProfile() if portal or endurance else None
 
     def receiver(sock, interrupt):
         nonlocal disconnected
@@ -516,7 +516,8 @@ def recovery_stream(portal, frames, *, endurance=False):
                 sender.close()
                 raise
 
-        sent = send_recovering(connect, frames, portal, profile, endurance=endurance)
+        sent = send_recovering(connect, frames, portal, profile if portal else None,
+                               endurance=endurance, check_session=check_session)
     if endurance:
         sessions[0].result()
         return profile
@@ -790,9 +791,11 @@ def main(argv=None):
     mode.add_argument('--menu', action='store_true', help='open the Omarchy N3 terminal menu')
     mode.add_argument('--report', action='store_true', help='check PC video, USB, IPv4 and firmware compatibility')
     mode.add_argument('--hardware', action='store_true', help='inspect local N3 USB and network status without opening the device')
-    mode.add_argument('--network-test', action='store_true',
+    mode.add_argument('--network-test', action='store_const', dest='network', const='--network-test',
                       help='temporarily configure missing N3 host IPv4, verify and roll back with NetworkManager')
-    mode.add_argument('--ping-test', action='store_true',
+    mode.add_argument('--network-endurance', action='store_const', dest='network', const='--network-endurance',
+                      help='test temporary N3 IPv4 for five minutes with generated video on localhost, then roll back')
+    mode.add_argument('--ping-test', action='store_const', dest='network', const='--ping-test',
                       help='temporarily configure missing N3 host IPv4, ping the N3 three times and roll back')
     mode.add_argument('--check', action='store_true', help='check Wayland and NVIDIA encoding without capture')
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
@@ -826,10 +829,10 @@ def main(argv=None):
             return 0
         if args.hardware:
             return hardware()
-        if args.network_test or args.ping_test:
+        if args.network:
             # NetworkManager's D-Bus bindings live in the system Python, like the PipeWire helper.
             return subprocess.run([capture.system_python(), '-I', str(ROOT / 'linux' / 'n3_network.py'),
-                                   '--ping-test' if args.ping_test else '--network-test']).returncode
+                                   args.network]).returncode
         if args.check:
             subprocess.run([capture.system_python(), '-I', str(capture.HELPER), '--check'],
                            check=True, timeout=capture.CHECK_TIMEOUT_S)

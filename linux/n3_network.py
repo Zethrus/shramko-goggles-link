@@ -114,6 +114,7 @@ def temporary(manager, device, path, settings, nic, before, original, same_devic
                 # A checkpoint timeout must stop the session, even if the sender retries TCP timeouts.
                 raise ValueError(f'Could not renew the N3 network checkpoint. {exc}') from exc
             renew_at = now + CHECKPOINT_SECONDS / 3
+            return True
 
         yield nic, configured, maintain
     finally:
@@ -197,6 +198,29 @@ def temporary_address(dbus):
     return temporary(manager, props, path, settings, name, defaults, original, same_device)
 
 
+def run_endurance(dbus):
+    renewals = 0
+    with temporary_address(dbus) as link:
+        if link is None:
+            raise ValueError('Existing IPv4 configuration left unchanged. Endurance test skipped.')
+        _, configured, maintain = link
+
+        def check_session():
+            nonlocal renewals
+            if maintain():
+                renewals += 1
+                print(f'Checkpoint renewal {renewals} confirmed.', flush=True)
+
+        print('Generating five minutes of 1080p60 video on localhost only.', flush=True)
+        frames = n3.ENDURANCE_FRAMES
+        arrivals = n3.recovery_stream(None, frames, endurance=True, check_session=check_session).arrivals
+        if not configured() or not renewals:
+            raise ValueError('Temporary N3 connection or checkpoint renewal unconfirmed.')
+    gap = max(b - a for a, b in zip(arrivals, arrivals[1:]))
+    print(f'PASS  {frames} frames decoded locally in {arrivals[-1] - arrivals[0]:.2f} s, '
+          f'longest gap {gap * 1000:.2f} ms, {renewals} checkpoint renewals.')
+
+
 def run(dbus, ping=False):
     with temporary_address(dbus) as link:
         if link is None:
@@ -224,14 +248,17 @@ def run(dbus, ping=False):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['--network-test'], ['--ping-test']):
-        sys.exit('Use linux/n3_linux.py --network-test or --ping-test to request a temporary address test.')
+    if sys.argv[1:] not in (['--network-test'], ['--ping-test'], ['--network-endurance']):
+        sys.exit('Use linux/n3_linux.py --network-test, --ping-test or --network-endurance.')
     try:
         import dbus
     except ImportError:
         sys.exit('Install python-dbus for the system Python to run the NetworkManager test.')
     try:
-        run(dbus, ping=sys.argv[1] == '--ping-test')
+        if sys.argv[1] == '--network-endurance':
+            run_endurance(dbus)
+        else:
+            run(dbus, ping=sys.argv[1] == '--ping-test')
     except KeyboardInterrupt:
         sys.exit('Interrupted. Check the adapter if restoration was not confirmed.')
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError, dbus.DBusException) as error:

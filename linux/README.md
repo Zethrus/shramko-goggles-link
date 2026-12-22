@@ -191,6 +191,27 @@ runs even on timeout. Look for both a reply and confirmation that the original c
 and routes were restored. A reply verifies IP connectivity only. No reply is inconclusive
 because the device may ignore ICMP. The host-only `--network-test` remains available.
 
+### Five minutes with the N3 adapter and local video
+
+After automatic addressing fails, connect only the powered-on N3 and leave it at its
+normal screen. Run the [temporary network test](#temporary-n3-network-test-on-omarchy)
+first to check rollback. The longer test also needs FFmpeg with NVENC and FFprobe.
+
+```bash
+python linux/n3_linux.py --network-endurance
+```
+
+Approve the NetworkManager prompt if shown. Leave the cable connected until the
+helper confirms the original connection and routes. No simulator or screen share
+is needed. The PC generates and decodes 18,000 frames of 1080p60 H.264 over
+`127.0.0.1`. The test sends neither video nor pings to the N3.
+
+During frame delivery the helper rechecks the adapter, active profile and routes
+every 30 seconds before renewing the same 90-second checkpoint. If video stalls,
+renewals stop. Ctrl+C requests early cleanup. A pass requires successful local
+decoding, checkpoint renewal and verified rollback. If restoration is unconfirmed,
+check NetworkManager and rerun `--hardware` before another test.
+
 ### N3 addressing observations
 
 On 2026-12-21 we repeated the read-only check after reconnecting the N3 on Omarchy
@@ -214,6 +235,19 @@ Round trips ranged from 0.174 to 0.429 ms and averaged 0.277 ms. Default routes 
 unchanged. After rollback the adapter was disconnected in NetworkManager with carrier up,
 the saved profile still used automatic IPv4, and the temporary address, route and profile
 were gone. ICMP round trips do not measure video latency.
+
+On 2026-12-21 the five-minute `--network-endurance` test on Omarchy with
+NetworkManager 1.58.1-3 and the physical N3 USB adapter completed 10 renewals.
+The checkpoint covered only that adapter. After six renewals NetworkManager
+reported a rollback deadline 261 seconds after creation, up from 90 seconds.
+All 18,000 generated frames decoded on localhost in 299.80 seconds between
+first and last arrival. The longest arrival gap was 26.99 ms.
+
+After rollback, the same automatic profile was again waiting for an address.
+An independent check matched the active profile UUID, saved profile UUIDs and
+default routes to the pre-test snapshot. No temporary IPv4 address, route,
+profile or checkpoint remained. This run did not test video transport over USB
+or playback on the N3.
 
 The [Linux proposal in #112](https://github.com/AndriiShramko/shramko-goggles-link/issues/112#issuecomment-7680677086)
 and [Bazzite research in #367](https://github.com/AndriiShramko/shramko-goggles-link/pull/367)
@@ -307,7 +341,7 @@ network settings and cannot confirm a picture on firmware `01.00.0600`.
 #### Simulate a flight beyond the network timeout
 
 The live `--network-test` and `--ping-test` commands still use a single 90-second
-checkpoint. Only the offline tests connect frame progress to renewal.
+checkpoint. The simulation and `--network-endurance` connect frame progress to renewal.
 [NetworkManager's checkpoint API](https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.html)
 sets the new deadline relative to the time of each adjustment. The simulation
 checks the adapter, active connection and routes every 30 seconds during video

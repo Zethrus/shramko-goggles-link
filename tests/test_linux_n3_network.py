@@ -108,6 +108,32 @@ def test_network_test_uses_one_volatile_profile_then_rolls_back(nm):
     assert not nm.renewals
 
 
+@pytest.mark.parametrize('fault', [None, 'video', 'link', 'rollback', 'no progress'])
+def test_network_endurance_requires_progress_and_verified_rollback(nm, monkeypatch, capsys, fault):
+    def stream(portal, frames, *, endurance, check_session):
+        assert nm.active and portal is None and frames == 18000 and endurance
+        if fault != 'no progress':
+            for nm.seconds in range(300):
+                check_session()
+        if fault == 'video':
+            raise ValueError('decode failed')
+        if fault == 'link':
+            nm.Get = lambda iface, key: 30
+        return SimpleNamespace(arrivals=[0, 300])
+
+    monkeypatch.setattr(net.n3, 'recovery_stream', stream)
+    nm.rollback = int(fault == 'rollback')
+    if fault:
+        with pytest.raises((ValueError, RuntimeError), match='unconfirmed|decode failed'):
+            net.run_endurance(nm)
+        assert 'PASS' not in capsys.readouterr().out
+    else:
+        net.run_endurance(nm)
+        assert nm.renewals == list(range(30, 300, 30))
+        assert 'Original connection and routes verified.\nPASS' in capsys.readouterr().out
+    assert nm.events == ['checkpoint', 'activate', 'rollback'] and not nm.active
+
+
 def test_checkpoint_expires_without_progress(nm):
     with pytest.raises(RuntimeError, match='Original connection and routes verified.*Missing checkpoint'):
         with net.temporary_address(nm) as (_, configured, _):
@@ -240,15 +266,18 @@ def test_existing_address_never_changes_network(monkeypatch):
     net.run(None)
     with pytest.raises(ValueError, match='skipped'):
         net.run(None, ping=True)
+    with pytest.raises(ValueError, match='skipped'):
+        net.run_endurance(None)
 
 
 def test_network_flag_is_exclusive():
-    for flag in ('--hardware', '--check', '--benchmark', '--desktop', '--selftest', '--ping-test'):
-        with pytest.raises(SystemExit):
-            net.n3.main(['--network-test', flag])
+    for mode in ('--network-test', '--network-endurance'):
+        for flag in ('--hardware', '--check', '--benchmark', '--desktop', '--selftest', '--ping-test'):
+            with pytest.raises(SystemExit):
+                net.n3.main([mode, flag])
 
 
-@pytest.mark.parametrize('mode', ['--network-test', '--ping-test'])
+@pytest.mark.parametrize('mode', ['--network-test', '--ping-test', '--network-endurance'])
 def test_network_helper_only_pings_on_explicit_request(monkeypatch, mode):
     calls = []
     monkeypatch.setattr(net.subprocess, 'run', lambda cmd: calls.append(cmd) or SimpleNamespace(returncode=1))

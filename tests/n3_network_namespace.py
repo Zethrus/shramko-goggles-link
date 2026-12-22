@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Run only inside the private filesystem and network created by n3_network_namespace.sh."""
 import os
-import socket
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 if (__file__ != '/src/check.py' or os.environ.get('DBUS_SYSTEM_BUS_ADDRESS') != 'unix:path=/run/n3-test-bus'
@@ -42,39 +40,23 @@ def snapshot():
 
 def run_video(maintain):
     frames = 105 * n3.FPS
-    arrivals = []
     timeouts = []
     longest = 0
 
     def check_session():
         nonlocal longest
         tick = time.monotonic()
-        maintain()
+        renewed = maintain()
         longest = max(longest, time.monotonic() - tick)
         # Read back NetworkManager's creation-relative timeout just after each renewal.
-        if tick - start >= 32 + 30 * len(timeouts):
+        if renewed:
             timeouts.append(deadline())
 
     # No graphics devices are exposed in the namespace.
     n3.video.nvenc_output = lambda: ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
                                     '-x264-params', 'aud=1:keyint=120:scenecut=0']
 
-    def receive(peer):
-        with peer, peer.makefile('rb') as stream:
-            peer.settimeout(8)
-            peer.sendall(b'N3H\x01')
-            n3.verify_live(stream, frames, arrivals)
-
-    with socket.socket() as listener, ThreadPoolExecutor(1) as pool:
-        listener.bind(('127.0.0.1', 0))
-        listener.listen(1)
-        listener.settimeout(3)
-        with socket.create_connection(listener.getsockname(), timeout=2) as sender:
-            peer, address = listener.accept()
-            assert address == sender.getsockname()
-            result = pool.submit(receive, peer)
-            assert n3.send_recovering(lambda: sender, frames, endurance=True, check_session=check_session) == frames
-            result.result(timeout=12)
+    arrivals = n3.recovery_stream(None, frames, endurance=True, check_session=check_session).arrivals
     assert len(arrivals) == frames and arrivals[-1] - arrivals[0] > 90
     assert len(timeouts) == 3 and all(abs(t - target) <= 2 for t, target in zip(timeouts, (120, 150, 180)))
     gap = max(b - a for a, b in zip(arrivals, arrivals[1:]))
