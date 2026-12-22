@@ -891,6 +891,47 @@ def x264_command(frames):
             '-frames:v', str(frames), '-f', 'h264', 'pipe:1']
 
 
+def reference_nv12(encoded):
+    return subprocess.check_output(['ffmpeg', '-v', 'error', '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
+                                    '-f', 'rawvideo', 'pipe:1'], input=encoded, timeout=15)
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('mode', ['single', 'single-missing'])
+def test_single_picture_release(stream_receiver, encoder, mode):
+    cmd = x264_command(1) if encoder == 'x264' else n3.command(frames=1)
+    encoded = subprocess.check_output(cmd, timeout=20)
+    picture, = n3.video.split_aus(bytearray(encoded), flush=True)
+    assert n3.video.analyze_au(picture)[1] == 1
+    raw = reference_nv12(picture)
+    assert len(raw) == 1920 * 1080 * 3 // 2
+    with socket.socket() as listener, socket.socket() as client:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        client.bind(('127.0.0.1', 0))
+        client.settimeout(4)
+        env = dict(os.environ, N3_FIRST=str(client.getsockname()[1]), N3_WATCHDOG_PROGRESS=mode)
+        with subprocess.Popen([stream_receiver], stdin=listener, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, env=env) as receiver:
+            try:
+                client.connect(listener.getsockname())
+                assert n3.feedback(client) == b'N3H\x01'
+                client.sendall(n3.video.frame_au(picture))
+                # The first picture must reach the display without another packet or EOF.
+                assert select.select([receiver.stdout], [], [], 4)[0]
+                assert os.read(receiver.stdout.fileno(), 1) == b'0'
+                client.shutdown(socket.SHUT_WR)
+                returns, log = receiver.communicate(timeout=4)
+            finally:
+                if receiver.poll() is None:
+                    receiver.kill()
+    assert f'single NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
+    if mode == 'single':
+        assert receiver.returncode == 0 and returns == b'A'
+    else:
+        assert receiver.returncode == 4 and not returns and b'frame 0 still held' in log
+
+
 @pytest.mark.parametrize('encoder', [
     'x264', 'nvenc',
     pytest.param('pipewire', marks=pytest.mark.skipif(
@@ -958,9 +999,7 @@ def test_n3_stream_loopback(tmp_path, monkeypatch, encoder, stream_receiver):
     assert min(delays) >= 0
     print(f'{encoder} {frames} frames, send to simulated display (ms) median {statistics.median(delays):.2f} '
           f'p95 {statistics.quantiles(delays, n=100, method="inclusive")[94]:.2f} max {max(delays):.2f}')
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
-                          '-f', 'rawvideo', 'pipe:1'], input=b''.join(p[4:] for p in sample),
-                         stdout=subprocess.PIPE, check=True, timeout=15).stdout
+    raw = reference_nv12(b''.join(p[4:] for p in sample))
     size = 1920 * 1080 * 3 // 2
     assert len(raw) == 5 * size
     for i, (_, checksum) in enumerate(rows[:5]):

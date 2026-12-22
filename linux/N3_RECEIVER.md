@@ -965,6 +965,29 @@ returning buffer 1 every 50 ms while buffer 0 is overdue. The watchdog
 still expires buffer 0. Duplicate submissions, unmatched returns and
 mixing the two reporting formats end the session as invalid progress.
 
+### One picture without buffer reuse
+
+The [single-picture test](../tests/test_linux_n3_video.py) sends one
+generated 1920×1080 H.264 keyframe over localhost. It waits for a submission
+to the simulated display while the socket is still open. No second picture
+or end-of-stream signal is needed to make the software decoder produce
+that first frame. The visible NV12 rows match a separate FFmpeg decode
+by Adler-32, including after the sender ends the stream.
+
+This case holds the original decoder descriptor until simulated plane
+release. The sender never submits a second picture. Returning the original
+address twice produces just one completion. An empty release batch leaves
+the buffer unavailable and the process exits with code 4. Both paths use
+the receiver's real packet reader and return thread on the PC.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k single_picture_release
+```
+
+The physical decoder may buffer the first frame. A single picture avoids
+reuse during playback but still needs [confirmed shutdown](#does-display-close-wait-for-callbacks)
+and recovery of the DJI screen. This is a PC test only.
+
 ### Shutdown with outstanding frames
 
 The [shutdown tests](../tests/test_linux_n3_watchdog.py) use FFmpeg to
@@ -1348,7 +1371,9 @@ the profile IDs, active devices and default routes to the pre-test snapshot.
 Carrier stayed up with no temporary address, subnet route, profile or
 checkpoint left. No video was sent to the goggles.
 
-The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
+The [one-picture test](#one-picture-without-buffer-reuse) removes frame
+reuse from the first PC experiment. It cannot prove that the kernel has
+stopped reading the last frame. The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted
 `user_ctx` address? What guarantees the last access to each descriptor and

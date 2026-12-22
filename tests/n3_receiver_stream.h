@@ -12,7 +12,7 @@ static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY,
+static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY } callback_case;
 static display_desc_t copies[10];
@@ -34,6 +34,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "blocked")) callback_case = BLOCKED;
     if (!strcmp(progress, "stale")) callback_case = STALE;
     if (!strcmp(progress, "stale-only")) callback_case = STALE_ONLY;
+    if (!strcmp(progress, "single")) callback_case = SINGLE;
+    if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
@@ -112,6 +114,13 @@ static int display(void *dev, int8_t plane, void *desc)
     assert(GET_U32(desc, 0x50) == 2048 * 1080 && GET_U32(desc, 0x60) == GET_U32(desc, 0x50));
     assert(GET_U32(desc, 0x6c) == 2048 * 540);
     if (callback_case != PINNED) {
+        if (callback_case == SINGLE || callback_case == SINGLE_MISSING) {
+            // Keep the original descriptor outstanding until the sender ends the test.
+            assert(i == 0 && ctx->st_decoded == 1);
+            first_sums[0] = nv12_sum(i);
+            assert(write(STDOUT_FILENO, "0", 1) == 1);
+            return 0;
+        }
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
         if (release_test() || callback_case == STALE || callback_case == STALE_ONLY) {
             desc = display_copy(ctx, desc, copies, 10);
@@ -336,6 +345,20 @@ static void check_stream(void)
         output_index = 0;
         serve_client(ctx, client, -1, t0);
         close(client);
+        int single = callback_case == SINGLE || callback_case == SINGLE_MISSING;
+        if (single) {
+            assert(ctx->st_submitted == 1 && ctx->st_pushed == 1 && !ctx->st_popped && !ctx->st_reclaimed);
+            assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
+            assert(nv12_sum(0) == first_sums[0]);
+            fprintf(stderr, "single NV12 checksum %u\n", first_sums[0]);
+            void *original = ctx->frm_desc[0];
+            return_batch_t batch = {callback_case == SINGLE ? 2 : 0, {original, original}};
+            if (!dispatch_batch(batch, 0)) {
+                assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
+                fprintf(stderr, "release unconfirmed: frame 0 still held\n");
+                _Exit(4);
+            }
+        }
         if (release_test()) {
             release_plane();
             return;
@@ -345,6 +368,7 @@ static void check_stream(void)
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
+            if (single) return;
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
         }
     }
