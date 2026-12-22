@@ -19,7 +19,7 @@ import pytest
 from linux import n3_linux as n3
 from n3_display_watchdog import _FileWatch, guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
-from test_linux_n3_video import build_receiver_test, stream_receiver as stream_receiver, x264_command
+from test_linux_n3_video import build_receiver_test, run_idr_trial, stream_receiver as stream_receiver, x264_command
 
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe and signal simulation')
 
@@ -1292,6 +1292,64 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         assert display.state == 'running' and display.attempts == 1
         with pytest.raises(ConnectionRefusedError):
             socket.create_connection(address, timeout=1).close()
+
+
+@pytest.mark.skipif(os.getenv('N3_TEST_PIPEWIRE') != '1', reason='requires isolated PipeWire and NVENC')
+@pytest.mark.parametrize('encoder', ['pipewire'])
+@pytest.mark.parametrize('freeze', [False, True], ids=['resets', 'freeze'])
+def test_pipewire_requested_idr(tmp_path, stream_receiver, encoder, monkeypatch, freeze):
+    from test_linux_n3_pipewire import generated_monitor
+
+    frames = 30 * n3.FPS
+    display = Display()
+    returns = []
+    frozen = False
+    reason = None
+
+    def progress(count):
+        nonlocal frozen
+        returns.extend([time.monotonic()] * count)
+        if freeze and not frozen and len(returns) >= 4 * n3.FPS:
+            display.child.send_signal(signal.SIGSTOP)
+            frozen = True
+
+    @contextmanager
+    def watch(listener, env):
+        nonlocal reason
+        with link() as (host, pc), tempfile.TemporaryFile() as log, ThreadPoolExecutor(1) as pool:
+            def launch(spawn):
+                return spawn(stream_receiver, stdin=listener, env=dict(env, N3_WATCHDOG_PROGRESS='1'), stderr=log)
+
+            pc.write(b'L')
+            task = pool.submit(supervise, display, host, launch, startup=10, idle=4, on_progress=progress)
+            assert display.started.wait(3)
+            report = []
+            try:
+                yield report
+            finally:
+                reason = task.result(timeout=8)
+            log.seek(0)
+            assert reason == 'receiver exited' and display.child.returncode == 0
+            report.extend(line for line in log if line[:1].isdigit())
+
+    with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
+        with pytest.raises((ConnectionError, TimeoutError)) if freeze else nullcontext():
+            decoded = run_idr_trial(tmp_path, stream_receiver, 'h264_nvenc', True, frames, portal=portal, watch=watch)
+        assert portal.proc.poll() is not None and portal.stdout.closed
+        assert display.state == 'running' and display.attempts == 1 and not display.lock.locked()
+    assert frozen == freeze
+    if freeze:
+        assert reason == 'frames stalled' and display.child.returncode == -signal.SIGKILL
+        print(f'Watchdog restored the simulated display after a freeze at {len(returns)} frame returns')
+        return
+    assert len(returns) == decoded
+    _, outputs, repeats, _ = portal.rate_counts
+    assert outputs == frames and repeats < frames // 2
+    source = [end for stage, _, end in portal.capture_gaps if stage == 'source']
+    pauses = [(b - a) * 1000 for a, b in zip(returns, returns[1:])
+              if b - a > .050 and any(a < end <= b for end in source)]
+    assert len(pauses) >= 9, pauses
+    print(f'{decoded} frame returns, {repeats} repeats, matched source pauses (ms) {[round(p) for p in pauses]}')
 
 
 @contextmanager

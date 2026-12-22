@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// PC loopback only. Each raw YUV420P picture is preceded by a one-byte IDR request.
+// PC loopback only. Each raw picture is preceded by a one-byte IDR request.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,7 +9,8 @@
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
+    assert(argc == 2 || (argc == 3 && !strcmp(argv[2], "nv12")));
+    int nv12 = argc == 3;
     const AVCodec *codec = avcodec_find_encoder_by_name(argv[1]);
     assert(codec && (codec->id == AV_CODEC_ID_HEVC || codec->id == AV_CODEC_ID_H264));
     AVCodecContext *enc = avcodec_alloc_context3(codec);
@@ -18,7 +19,7 @@ int main(int argc, char **argv)
     assert(enc && frame && packet);
     enc->width = frame->width = 1920;
     enc->height = frame->height = 1080;
-    enc->pix_fmt = frame->format = AV_PIX_FMT_YUV420P;
+    enc->pix_fmt = frame->format = nv12 ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
     enc->time_base = (AVRational){1, 60};
     enc->framerate = (AVRational){60, 1};
     enc->bit_rate = enc->rc_max_rate = 12000000;
@@ -50,8 +51,8 @@ int main(int argc, char **argv)
     while ((force = getchar()) != EOF) {
         assert(force == 0 || force == 1);
         assert(!av_frame_make_writable(frame));
-        for (int plane = 0; plane < 3; plane++) {
-            int width = plane ? 960 : 1920, height = plane ? 540 : 1080;
+        for (int plane = 0; plane < (nv12 ? 2 : 3); plane++) {
+            int width = plane && !nv12 ? 960 : 1920, height = plane ? 540 : 1080;
             for (int y = 0; y < height; y++)
                 assert(fread(frame->data[plane] + y * frame->linesize[plane], width, 1, stdin) == 1);
         }

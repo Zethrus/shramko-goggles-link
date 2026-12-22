@@ -817,6 +817,35 @@ with no encoder restart, receiver drop or keyframe request. Rate conversion can
 repeat frames. The pauses remain visible in the callback timings even when every
 encoded picture arrives. The second connection runs the separate fault test above.
 
+#### Test immediate H.264 recovery and the watchdog during resets
+
+This test uses the same private 1080p60 monitor and nine pauses. It gives
+the [test encoder](../tests/n3_idr_encoder.c) the monitor's NV12 pictures
+directly. No game, screen picker, goggles or network configuration is involved.
+
+```bash
+N3_TEST_PIPEWIRE=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_watchdog.py -k pipewire_requested_idr
+```
+
+The first case keeps one encoder running across a reconnect after 12 pictures.
+The simulated decoder refuses six reference pictures at five-second intervals.
+The test checks each requested IDR against an independent decode and matches
+gaps in returned buffers to timestamps at the PipeWire source. Only returned
+buffers count as watchdog progress. Timing reports go to a separate log.
+
+On Omarchy with the RTX 3060, both runs returned 1,794 of 1,800 buffers and
+matched all nine pauses. Only the six deliberate refusals were missing.
+The rate converter repeated 130 and 134 pictures respectively, so the buffer
+counts include repeats. Median refusal-to-display times were 21.31 and 21.15 ms.
+The slowest recovery across both runs took 22.06 ms. Source pauses remained
+visible even with immediate keyframes.
+
+The second case suspends the test receiver after 240 frame returns. After
+four seconds without progress the watchdog killed the suspended child.
+Both cases verified that the simulated display restarted once, the session
+lock was released and the capture helper exited. This does not establish
+how the actual DJI display behaves on firmware 01.00.0600.
+
 ### Desktop and simulator tests
 
 For a **real monitor share**, launch Liftoff or Uncrashed and run the following separately for each game.

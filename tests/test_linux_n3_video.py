@@ -1027,19 +1027,51 @@ def test_hevc_recovery(encoder, gop):
 ])
 def test_requested_idr(tmp_path, stream_receiver, encoder, respond):
     """Keep one encoder through a TCP reconnect and a real receiver request on localhost."""
+    gpu = encoder.endswith('nvenc')
+    sustained = gpu and respond and os.getenv('N3_TEST_ENDURANCE') == '1'
+    frames = 12 + 60 * n3.FPS if sustained else (150 if gpu else 60)
+    run_idr_trial(tmp_path, stream_receiver, encoder, respond, frames)
+
+
+def read_nv12_picture(stream, picture):
+    # PortalCapture gives us an unbuffered pipe. A partial picture cannot start an encode.
+    remaining = memoryview(picture)
+    deadline = time.monotonic() + 3
+    while remaining:
+        timeout = deadline - time.monotonic()
+        if timeout <= 0 or not select.select([stream], [], [], timeout)[0]:
+            raise ValueError('PipeWire picture stalled')
+        size = stream.readinto(remaining)
+        if not size:
+            raise ValueError('Incomplete PipeWire picture')
+        remaining = remaining[size:]
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux capture pipe')
+def test_idr_capture_requires_complete_picture(monkeypatch):
+    reader, writer = os.pipe()
+    with os.fdopen(reader, 'rb', buffering=0) as stream, os.fdopen(writer, 'wb', buffering=0) as source:
+        picture = bytearray(6)
+        source.write(b'abcdefghi')
+        read_nv12_picture(stream, picture)
+        assert picture == b'abcdef'
+        source.close()
+        with pytest.raises(ValueError, match='Incomplete'):
+            read_nv12_picture(stream, picture)
+        monkeypatch.setattr(select, 'select', lambda *_: ([], [], []))
+        with pytest.raises(ValueError, match='stalled'):
+            read_nv12_picture(stream, picture)
+
+
+def run_idr_trial(tmp_path, stream_receiver, encoder, respond, frames, *, portal=None, watch=None):
     if not shutil.which('ffprobe') or encoder.encode() not in subprocess.check_output([*FF, '-encoders'], timeout=5):
         pytest.skip(f'requires FFprobe and FFmpeg with {encoder}')
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'libavcodec', 'libavutil'], text=True)
     exe = build_receiver_test(tmp_path, 'n3_idr_encoder', flags.split())
     codec = 'hevc' if encoder in ('libx265', 'hevc_nvenc') else 'h264'
-    gpu = encoder.endswith('nvenc')
-    sustained = gpu and respond and os.getenv('N3_TEST_ENDURANCE') == '1'
     warmup = 12
-    interval = 5 * n3.FPS if gpu else 20
-    frames = warmup + 60 * n3.FPS if sustained else (150 if gpu else 60)
+    interval = 5 * n3.FPS if encoder.endswith('nvenc') else 20
     raw_size = 1920 * 1080 * 3 // 2
-    source = [*FF, *n3.synthetic_input(), '-frames:v', str(frames),
-              '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
     units = []
     requests = []
     with ExitStack() as stack:
@@ -1058,19 +1090,33 @@ def test_requested_idr(tmp_path, stream_receiver, encoder, respond):
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         env = dict(os.environ, N3_FIRST=str(first.getsockname()[1]), N3_SECOND=str(second.getsockname()[1]),
                    N3_AUTO_RECOVERY='1', N3_REFUSAL_INTERVAL=str(interval))
-        receiver = launch([stream_receiver], listener, env)
-        worker = launch([exe, encoder], subprocess.PIPE)
+        if watch:
+            report = stack.enter_context(watch(listener, env))
+        else:
+            receiver = launch([stream_receiver], listener, env)
+        worker = launch([exe, encoder, 'nv12'] if portal else [exe, encoder], subprocess.PIPE)
         packets = hevc.packets(worker.stdout)
-        generator = launch(source, subprocess.DEVNULL)
+        if portal:
+            portal.cmd.extend(['--rate-sample', str(frames)])
+            stack.callback(portal.stop)
+            assert portal.start() == n3.SIZE
+            raw = bytearray(raw_size)
+        else:
+            source = [*FF, *n3.synthetic_input(), '-frames:v', str(frames),
+                      '-pix_fmt', 'yuv420p', '-f', 'rawvideo', 'pipe:1']
+            generator = launch(source, subprocess.DEVNULL)
         for client, count in ((first, warmup), (second, frames - warmup)):
             client.connect(listener.getsockname())
             assert n3.feedback(client) == b'N3H\x01'
             # Restart the pacing clock on reconnect, after encoder warmup.
             start = time.monotonic()
             for index in range(count):
-                raw = generator.stdout.read(raw_size)
-                assert len(raw) == raw_size
-                time.sleep(max(0, start + index / n3.FPS - time.monotonic()))
+                if portal:
+                    read_nv12_picture(portal.stdout, raw)
+                else:
+                    raw = generator.stdout.read(raw_size)
+                    assert len(raw) == raw_size
+                    time.sleep(max(0, start + index / n3.FPS - time.monotonic()))
                 force = index == 0
                 if select.select([client], [], [], 0)[0]:
                     assert n3.feedback(client) == b'N3I\x04'
@@ -1089,10 +1135,14 @@ def test_requested_idr(tmp_path, stream_receiver, encoder, respond):
             assert client.recv(1) == b''
         elapsed = time.monotonic() - start
         worker.stdin.close()
-        for proc in (worker, generator, receiver):
-            assert proc.wait(timeout=3) == 0
+        assert worker.wait(timeout=3) == 0
         assert not worker.stdout.read(1)
-        *timings, stats = receiver.stdout.read().splitlines()
+        if not portal:
+            assert generator.wait(timeout=3) == 0
+        if not watch:
+            assert receiver.wait(timeout=3) == 0
+            report = receiver.stdout.read().splitlines()
+    *timings, stats = report
     clean, decoded, gated = map(int, stats.split())
     losses = list(range(warmup + 1, frames, interval))
     assert requests and clean == warmup and decoded == frames - gated - len(losses)
@@ -1116,6 +1166,7 @@ def test_requested_idr(tmp_path, stream_receiver, encoder, respond):
           f'median {statistics.median(delays):.2f} max {max(delays):.2f}, '
           f'{frames - clean} pictures in {elapsed:.2f} s after reconnect, '
           f'{gated} dependent pictures withheld, {decoded}/{frames} displayed')
+    return decoded
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc', 'libx265', 'hevc_nvenc'])

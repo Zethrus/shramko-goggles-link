@@ -202,8 +202,8 @@ static int display(void *dev, int8_t plane, void *desc)
         if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
         if (refusal_interval && refused_at) {
             uint64_t displayed = now_us();
-            printf("%lu %llu %llu %u\n", attempts + ctx->st_gated - 1,
-                   (unsigned long long)refused_at, (unsigned long long)displayed, nv12_sum(ctx->frm_va[i]));
+            fprintf(watchdog ? stderr : stdout, "%lu %llu %llu %u\n", attempts + ctx->st_gated - 1,
+                    (unsigned long long)refused_at, (unsigned long long)displayed, nv12_sum(ctx->frm_va[i]));
             refused_at = 0;
         }
         return return_display_frame(dev, plane, desc);
@@ -522,7 +522,7 @@ static void check_stream(void)
     const char *interval = getenv("N3_REFUSAL_INTERVAL");
     if (interval) {
         refusal_interval = strtoul(interval, NULL, 10);
-        assert(automatic && !watchdog && refusal_interval > 2);
+        assert(automatic && refusal_interval > 2);
     }
     // Like serve_tcp, keep one decoder and one timestamp origin across client connections.
     const uint64_t t0 = now_us();
