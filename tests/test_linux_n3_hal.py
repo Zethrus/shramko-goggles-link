@@ -16,8 +16,13 @@ import pytest
 
 DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
 OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
-# ELF address and size for each 0600 display function traced through the HAL.
-DISPLAY_FUNCTIONS = {
+# ELF addresses and sizes for the 0600 display and memory paths.
+HAL_FUNCTIONS = {
+    'duss_hal_mem_alloc': (0x671d0, 44), 'duss_hal_mem_free': (0x67200, 52),
+    'duss_hal_mem_share': (0x674e0, 60), 'duss_hal_mem_sync_ext': (0x67580, 68),
+    'duss_hal_mem_register_free_cb': (0x67600, 64), 'duss_hal_mem_unregister_free_cb': (0x67640, 52),
+    'ion_custom_export_share_handle': (0x76390, 176), 'ion_custom_import_share_handle': (0x76440, 176),
+    'ion_custom_sync': (0x764f0, 148), 'duss_hal_attach_ion_mem': (0x76b20, 420),
     'duss_hal_attach_disp': (0xbcc60, 348), 'platform_disp_hal_class_get': (0xc8fd0, 740),
     'duss_hal_display_register_frame_cycle_callback': (0x64900, 48),
     'duss_hal_display_set_frame_cycle': (0x64930, 48),
@@ -190,6 +195,17 @@ def check_stock_interfaces(extract, version):
         assert expected <= imports, (name, sorted(expected - imports))
 
     if version == '0600':
+        ion = extract('libion.so')
+        assert hashlib.sha256(ion.read_bytes()).hexdigest() == '7c0f6c4548ee5a7929da6998a3c048f84ff3327e249fd8ab829864ba9cc06f00'
+        report, _, _ = _elf(ion)
+        assert {'ion_free', 'ion_share', 'ion_import'} <= _exports(report)
+        framework = extract('libduml_frwk.so')
+        assert hashlib.sha256(framework.read_bytes()).hexdigest() == 'a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314'
+        report, needed, _ = _elf(framework)
+        assert 'libduml_hal.so' in needed
+        imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_mem_(\w+)', report))
+        assert {'register_free_cb', 'import', 'share', 'free'} <= imports
+        assert 'unregister_free_cb' not in imports
         for name, digest in [
             ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
             ('libOmxLiveDispSink.so', '1e14211719d5ec1af425c915f3403c4233827d9863dbf937d21ecc5aa20837e3'),
@@ -202,6 +218,7 @@ def check_stock_interfaces(extract, version):
             assert {'register_frame_cycle_callback', 'register_vsync_callback', 'push_frame', 'wait_sync_signal',
                     'release_plane', 'close'} <= imports, name
             assert not {'dsync_init', 'dsync_deinit', 'pushframe_dsync'} & imports, name
+            assert not re.search(r'\bUND +duss_hal_mem_(un)?register_free_cb\b', report), name
 
 
 def test_n3_library_elf():
@@ -242,10 +259,10 @@ def check_library(path, version=None, decoder=None):
     exports = _exports(report)
     if handle == 'hal':
         assert {'duss_hal_display_close', 'duss_hal_display_release_plane'} <= exports
-        assert 'libduml_osal.so' in needed
+        assert {'libduml_osal.so', 'libion.so'} <= set(needed)
         symbols = re.findall(r'([0-9a-f]+) +(\d+) FUNC +GLOBAL +DEFAULT +\d+ +(\w+)', report)
-        display = {name: (int(addr, 16), int(size)) for addr, size, name in symbols if name in DISPLAY_FUNCTIONS}
-        assert display == DISPLAY_FUNCTIONS
+        functions = {name: (int(addr, 16), int(size)) for addr, size, name in symbols if name in HAL_FUNCTIONS}
+        assert functions == HAL_FUNCTIONS
     requested = {name for _, lib, name in lookups if lib == handle}
     assert len(requested) == (14 if handle == 'hal' else 3)
     print('direct exports', sorted(requested & exports))
@@ -323,15 +340,19 @@ def _check_candidates(rows, data):
     assert sum(s == 16 and n in candidates for n, s, _ in rows['libduml_vcodec.so']) == 18
     # Check competing names in every binary, including stock test executables.
     providers = {n: set() for n in candidates}
+    callback_stubs = set()
     binaries = set()
     with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
         reader = csv.reader(stream)
         next(reader)
         for binary, _, _, size, _, name in reader:
             binaries.add(binary)
+            if name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb') and int(size) == 16:
+                callback_stubs.add((binary, name))
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
     assert len(binaries) == 587
+    assert callback_stubs == {('libduml_frwk.so', 'duss_hal_mem_register_free_cb')}
     assert set.union(*providers.values()) == {DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec'}
     assert {n for n, sources in providers.items() if sources == {DECODER}} == {
         'DecEndOfStreamWithMode', 'DecFlush', 'VCDecDumlRegisterLogCallback'}
@@ -376,21 +397,21 @@ def test_n3_hal_function_indexes():
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
         large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
-        display = {}
+        functions = {}
         with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
             reader = csv.reader(stream)
             assert next(reader) == ['binary', 'addr', 'addr_hex', 'size', 'hash', 'name']
             for library, address, _, size, signature, name in reader:
-                if library == 'libduml_hal.so' and name in DISPLAY_FUNCTIONS and int(size) > 16:
+                if library == 'libduml_hal.so' and name in HAL_FUNCTIONS and int(size) > 16:
                     # The index uses Ghidra's image base and includes same-name import stubs.
-                    display[name] = int(address) - 0x100000, int(size)
+                    functions[name] = int(address) - 0x100000, int(size)
                 if library in large and int(size) > 16:
                     large[library].append((int(address), name, int(size), signature))
                 if library.endswith('.ko') and library not in rows:
                     rows[library] = Counter()
                 if library in rows:
                     rows[library][name, int(size), signature] += 1
-        assert display == DISPLAY_FUNCTIONS
+        assert functions == HAL_FUNCTIONS
         _check_candidates(rows, data)
         return rows, large
 

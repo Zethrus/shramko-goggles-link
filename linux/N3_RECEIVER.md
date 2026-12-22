@@ -800,6 +800,61 @@ REA records for the table, worker and registrations are
 `ev_1243a6eff35b7c837c8ca40d938ae22b03fa98070f1e51c7c07433a7c367f712`
 and `ev_24d19608e2eae1948b4ab88557f4ae79a9d55ec89342c0d452884138d7d3f149`.
 
+### Can the ION memory callback confirm frame release?
+
+**No.** The 0600 code gives us a notification about a shared allocation.
+It gives no guarantee that the display has finished reading a particular
+picture. Keep the buffer and descriptor alive even if this callback fires.
+
+The [0600 cache](#verified-0600-assistant-cache) shows three distinct
+values in the display path. Addresses below are ELF addresses.
+
+| Value | How DJI uses it |
+|---|---|
+| Shared file descriptor | The allocator at `0x76f90` calls `ion_share` to populate handle offset `+0x3c`. The callback worker watches this descriptor. |
+| ION token | `ion_custom_export_share_handle` populates `+0x40`. The share routine at `0x78120` copies this value. Display push stores it in `ion_handle` at request offset `+0x98`. |
+| Frame descriptor address | Display push stores this separately in `user_ctx` at request offset `+0x90`. The memory callback receives only its registered context. |
+
+`duss_hal_attach_ion_mem` at `0x76b20` connects the public wrappers to
+the following routines in `libduml_hal.so`.
+
+1. Registration at `0x78950` stores one callback and context per handle
+   and adds the file descriptor to epoll with mask `0x2000`. The
+   [0600 kernel headers](../tests/test_linux_n3_archive.py) identify
+   that bit as `EPOLLRDHUP`. The headers do not say when DJI's ION
+   driver sets it. A one-second poll timeout just repeats the wait.
+2. On that bit, the worker at `0x79d10` locks the handle, rechecks the
+   callback and calls it at `0x79dfc` with the lock held. It still needs
+   the handle to remove the watch and clear the callback and context.
+   Freeing or unregistering that handle inside the callback would try
+   to take the same lock.
+3. Normal free at `0x77380` calls unregister at `0x78c00` before cleanup.
+   It can continue to cleanup even if removing the watch fails. This path
+   shows no worker join. Cache synchronization at `0x785b0` also supplies
+   no evidence of a wait for display completion.
+
+In `libduml_frwk.so`, the shared-memory receive routine
+`duss_dsh_mb_recv_process` registers either a caller's callback at
+`0x1ee6b4` or a fallback at `0x1ee720`. The fallback at `0x1ee210`
+interprets the event as the sender freeing a shared handle, starts release
+monitoring and frees its own context. Neither stock display sink imports
+the registration function directly.
+
+The [ELF and index checks](../tests/test_linux_n3_hal.py) cover ten memory
+exports alongside the 27 display exports. Of 587 binaries in each of the
+0600 and 0900 indexes, only the framework has a 16-byte registration stub.
+The 0600 ELF confirms that import. The indexes do not establish how the
+private worker behaves on 0900 or when either kernel finishes a DMA read.
+
+REA records for ION, HAL dispatch, memory routines and worker are
+`ev_e232360000104aa01a175a492d17872b89298685994344c8ee2aa7b700b28d58`,
+`ev_d908e9d09e1c0ae78e2d7a6806e4b91479db9286fd7998ab21cc56d1640fac4c`,
+`ev_e938c326603802a15ed1032f9fbb88e1ee3d47f136fad2bb40dd09652b8e5822`
+and `ev_f099a8e205237fdd89e0edb63b4cebeb4a0187b4f3b3ce78e9adb4424008b293`.
+The framework receive path and fallback are
+`ev_73c7293486d946d518b39cb9fc43a9dbb4cd7f27ac76b404038f3dd59019edd8`
+and `ev_28d84ac9a99e3a7e7955e9d8059193b79927b4b9f85551593c52665e23064673`.
+
 ### What happens to the last frame in DJI's 0600 software?
 
 **One stock component expects the same descriptor address back.** This
@@ -1714,9 +1769,10 @@ The [one-picture test](#one-picture-without-buffer-reuse) avoids reusing
 the original frame. The [separate copy test](#dedicated-last-frame-buffer)
 checks that the display copy survives reuse after a simulated return.
 The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
-checks descriptor identity. Neither its callback nor the
+checks descriptor identity. Its callback, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read)
-prove that the kernel has stopped reading the last frame.
+and the [ION notification](#can-the-ion-memory-callback-confirm-frame-release)
+all leave the final hardware read unconfirmed.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted

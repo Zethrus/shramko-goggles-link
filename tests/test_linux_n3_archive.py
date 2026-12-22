@@ -128,11 +128,13 @@ def _check_display_headers(extract):
     display = './include/uapi/video/dji_display.h'
     dss = './include/video/dji_dss.h'
     frame = './include/uapi/dji/display/dji_framebuffer_base.h'
+    eventpoll = './include/uapi/linux/eventpoll.h'
     release = './include/generated/utsrelease.h'
     config = './include/generated/autoconf.h'
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         headers = {member.name: archive.extractfile(member).read().decode()
-                   for member in archive if member.isfile() and member.name in (display, dss, frame, release, config)}
+                   for member in archive
+                   if member.isfile() and member.name in (display, dss, frame, eventpoll, release, config)}
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
     options = set(headers[config].splitlines())
     for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4'):
@@ -140,8 +142,11 @@ def _check_display_headers(extract):
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
     assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
     print('Kernel', KERNEL_0600, 'matches all three modules. DJI display support configured built-in.')
-    for name in (display, dss, frame):
+    for name in (display, dss, frame, eventpoll):
         headers[name] = ' '.join(headers[name].split())
+    assert '#define EPOLLRDHUP (__force __poll_t)0x00002000' in headers[eventpoll]
+    assert '#define EPOLL_CTL_ADD 1' in headers[eventpoll]
+    assert '#define EPOLL_CTL_DEL 2' in headers[eventpoll]
     # A refresh, a snapshot of the current frame and a group of returned addresses are distinct.
     for name, code in [('GET_VSYNC', '15'), ('RELEASE_PLANE', '61'), ('PUSH_FRAME', '62'),
                        ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:
