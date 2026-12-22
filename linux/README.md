@@ -59,7 +59,7 @@ It does not read the installed firmware version.
 
 | Check on the Omarchy PC | Result | What remains unknown |
 |---|---|---|
-| Hyprland capture, RTX 3060 NVENC and N3 framing | Two [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in 30.15 seconds. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
+| Hyprland capture, RTX 3060 NVENC and N3 framing | Three [timed Liftoff flights](#recovery-during-a-simulator-flight) each delivered 1,800 decodable 1080p frames to localhost in about 30 seconds. The latest had four gaps over 50 ms outside restarts. | Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 replied to three pings at `192.168.60.2`. NetworkManager restored the previous configuration. | Video receiver availability and display recovery after a stream |
 | [Bundled receiver input test](#test-the-bundled-receivers-frame-reader) | The receiver's C frame reader passed 360 synthetic H.264 frames to a stand-in decoder on the PC. | Whether the N3 decoder and display work on `0600` |
@@ -474,6 +474,27 @@ The FFmpeg interval includes scaling, encoding and pipe delivery. The old sender
 for the next delimiter or end of stream to identify a complete picture, which took
 about one frame interval in both flights.
 
+#### Liftoff with the FLV reader
+
+At `8a7778f4`, a 1920×1080 Liftoff flight on the same PC delivered all 1,800 frames
+in a 30.081 s live test. The requested keyframe arrived at frame 301 after 361.1 ms.
+The first keyframe after the forced disconnect at frame 900 arrived after 533.6 ms.
+Both streams decoded independently in 9.178 s of offline verification.
+
+| Host measurement | Median | 95th percentile | Maximum |
+|---|---:|---:|---:|
+| FFmpeg input complete to packet send | 3.86 ms | 10.31 ms | 217.01 ms |
+| First FLV tag read to packet send | 0.05 ms | 0.11 ms | 1.19 ms |
+| Packet send to localhost read | 0.11 ms | 0.18 ms | 0.86 ms |
+| PipeWire input gap excluding restarts | 16.75 ms | 19.72 ms | 306.59 ms |
+| Receiver gap excluding restarts | 16.70 ms | 19.81 ms | 306.01 ms |
+
+The median wait after reading encoded data fell from 16.67–16.83 ms to 0.05 ms.
+Delivery averaged 60.50 fps over 29.734 s from first to last frame, including recovery.
+GStreamer counted 1,716 inputs, 150 repeats (8.3% of output) and 66 drops.
+Outside restarts, ten input gaps and four receiver gaps exceeded 50 ms.
+The summaries do not identify which frames stalled or what caused the pauses.
+
 ### Measuring the sender with generated video
 
 To test without sharing a screen, the following opt-in check starts a private PipeWire
@@ -502,8 +523,9 @@ All three runs decoded 1,800 frames at 1080p, recovered at frame
 The first two rows use the same start and end points for each picture in both
 versions. This includes time spent inside FFmpeg. For the original sender, the
 two recorded intervals were added per frame before calculating percentiles.
-The roughly 16 ms improvement applies to this generated source. It still needs
-a Liftoff retest and does not measure headset latency.
+The roughly 16 ms improvement applies to this generated source. The
+[Liftoff retest](#liftoff-with-the-flv-reader) measured the shorter wait in flight.
+Neither test measures headset latency.
 
 In a separate 360-frame NVENC pattern test, every decoded NV12 frame matched
 both the original FLV decode and a raw H.264 run. Fresh decoders also succeeded
