@@ -11,7 +11,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2);
     const AVCodec *codec = avcodec_find_encoder_by_name(argv[1]);
-    assert(codec && codec->id == AV_CODEC_ID_HEVC);
+    assert(codec && (codec->id == AV_CODEC_ID_HEVC || codec->id == AV_CODEC_ID_H264));
     AVCodecContext *enc = avcodec_alloc_context3(codec);
     AVFrame *frame = av_frame_alloc();
     AVPacket *packet = av_packet_alloc();
@@ -26,13 +26,16 @@ int main(int argc, char **argv)
     enc->gop_size = 120;
     enc->max_b_frames = 0;
     assert(!av_opt_set(enc->priv_data, "forced-idr", "1", 0));
-    if (!strcmp(argv[1], "libx265")) {
+    if (!strcmp(argv[1], "libx265") || !strcmp(argv[1], "libx264")) {
         assert(!av_opt_set(enc->priv_data, "preset", "ultrafast", 0));
         assert(!av_opt_set(enc->priv_data, "tune", "zerolatency", 0));
-        assert(!av_opt_set(enc->priv_data, "x265-params",
-                           "pools=2:log-level=error:aud=1:open-gop=0:repeat-headers=1:scenecut=0", 0));
+        if (codec->id == AV_CODEC_ID_H264)
+            assert(!av_opt_set(enc->priv_data, "x264-params", "aud=1:repeat-headers=1:scenecut=0", 0));
+        else
+            assert(!av_opt_set(enc->priv_data, "x265-params",
+                               "pools=2:log-level=error:aud=1:open-gop=0:repeat-headers=1:scenecut=0", 0));
     } else {
-        assert(!strcmp(argv[1], "hevc_nvenc"));
+        assert(!strcmp(argv[1], "hevc_nvenc") || !strcmp(argv[1], "h264_nvenc"));
         assert(!av_opt_set(enc->priv_data, "preset", "p1", 0));
         assert(!av_opt_set(enc->priv_data, "tune", "ull", 0));
         assert(!av_opt_set(enc->priv_data, "rc", "cbr", 0));

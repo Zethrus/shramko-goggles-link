@@ -736,16 +736,19 @@ the next scheduled IDR. This measures the periodic fallback. It does not
 predict the N3 hardware decoder's speed or a sender that responds immediately
 to a keyframe request.
 
-#### Request an HEVC keyframe during playback
+#### Request an H.264 or HEVC keyframe during playback
 
-Use the same build tools as the simulated display. The CPU test uses libx265.
-Setting `N3_TEST_NVENC=1` adds two matched NVIDIA runs on localhost.
+Use the same build tools as the simulated display. The first command tests
+libx264 and libx265. The second adds matched NVIDIA tests with and without
+feedback. The third runs the longer comparison on localhost.
 
 ```bash
-N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k hevc_requested_idr
+.venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k requested_idr
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k requested_idr
+N3_TEST_ENDURANCE=1 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k 'requested_idr and nvenc and True'
 ```
 
-The [test encoder](../tests/n3_hevc_encoder.c) keeps one libavcodec session
+The [test encoder](../tests/n3_idr_encoder.c) keeps one libavcodec session
 open across two TCP connections. It takes a generated 1080p YUV420P picture
 and a flag for each frame. A request sets the next input picture to I with
 `forced-idr` enabled. Each encoded packet has its own length, so forwarding
@@ -754,12 +757,32 @@ can start without waiting for another picture or restarting the encoder.
 The receiver closes the first connection after 12 pictures. The sender starts
 the second with a fresh IDR. The receiver refuses the following picture and
 requests another IDR. The control reads the requests and waits for the scheduled
-keyframe. Both runs check frame counts, decode the recovered stream independently
-and compare the recovered NV12 picture's checksum with the display callback.
+keyframe. The tests check frame counts, independently decode each recovered
+segment and compare its first NV12 picture's checksum with the display callback.
+The short CPU tests now refuse three pictures at 20-picture intervals.
 
-On 2026-12-22 three trials per case measured decoder refusal to the first
-recovered display callback. The second connection starts a fresh pacing clock
-at 60 fps. The CPU case checks correctness and may run slower than real time.
+In the sustained comparison on Omarchy, the RTX 3060 encoded the same 1080p60
+pattern at a 12 Mbit/s target. After the 12-picture warmup and reconnect, the
+receiver refused picture 2 and every 300th picture thereafter. It counted
+packets withheld while waiting for an IDR when scheduling the next refusal.
+This kept the interruptions at the same source positions for both codecs.
+
+| Codec | Pictures displayed after reconnect | Refusals | Extra pictures withheld | Median recovery | Slowest recovery |
+|---|---:|---:|---:|---:|---:|
+| H.264 | 3,588/3,600 | 12 | 0 | 22.83 ms | 24.68 ms |
+| HEVC | 3,588/3,600 | 12 | 0 | 25.34 ms | 27.57 ms |
+
+Both streams took 59.99 seconds after reconnect. Each request produced an
+independently decodable picture on the next encoder input. All 24 checksums
+matched. In separate single-refusal controls, waiting for the next scheduled
+IDR took 1,991.11 ms for H.264 and 1,991.09 ms for HEVC. Both controls withheld
+118 dependent pictures. These times measure decoder refusal to the simulated
+display callback and exclude USB and the physical display.
+
+The original HEVC tests on 2026-12-22 measured one refusal per run, from
+decoder refusal to the first recovered display callback. The second connection
+starts a fresh pacing clock at 60 fps. CPU tests check correctness and may
+run slower than real time.
 
 | Encoder and response | Recovery times (ms) | Dependent pictures withheld per run | Displayed per run |
 |---|---|---:|---:|
@@ -767,7 +790,7 @@ at 60 fps. The CPU case checks correctness and may run slower than real time.
 | RTX 3060 HEVC, periodic only | 1,992.14, 1,992.35, 1,994.73 | 118 | 31/150 |
 | libx265, request honored | 89.14, 90.94, 91.65 | 0 | 59/60 |
 
-Each run includes one deliberate refusal. A picture already in flight when
+Each of those runs included one deliberate refusal. A picture already in flight when
 the request arrives can also be withheld. These results cover the PC test
 build only. The H.264 recovery launcher and the bundled receiver are unchanged.
 

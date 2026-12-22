@@ -11,6 +11,7 @@ static AVFrame *picture;
 static struct SwsContext *convert;
 static sem_t available[8];
 static int recovery, attempts, output_index;
+static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
@@ -199,13 +200,12 @@ static int display(void *dev, int8_t plane, void *desc)
     }
     if (automatic) {
         if (ctx->st_decoded == 12) assert(shutdown(client, SHUT_RDWR) == 0);
-#ifdef N3_TEST_HEVC
-        if (recovery && attempts == 3) {
+        if (refusal_interval && refused_at) {
             uint64_t displayed = now_us();
-            printf("%llu %llu %u\n", (unsigned long long)refused_at, (unsigned long long)displayed,
-                   nv12_sum(ctx->frm_va[i]));
+            printf("%lu %llu %llu %u\n", attempts + ctx->st_gated - 1,
+                   (unsigned long long)refused_at, (unsigned long long)displayed, nv12_sum(ctx->frm_va[i]));
+            refused_at = 0;
         }
-#endif
         return return_display_frame(dev, plane, desc);
     }
     if (recovery && attempts == 3 && getenv("N3_REPLAY_GOP"))
@@ -253,17 +253,23 @@ static int decode(void *dev, void *req[2])
     memcpy(&pts, (uint8_t *)req[1] + 0x1c0, sizeof pts);
     assert(pts >= last_pts);
     last_pts = pts;
-    if (recovery && ++attempts == 2) {
-        refused_at = now_us();
-        return -1; // Refuse one reference frame.
-    }
-
     int slot = 0;
     while (slot < 8 && ctx->strm_desc[slot] != req[1]) slot++;
     assert(slot < 8);
     int len = GET_U32(req[1], 0x40);
-    if (recovery && (attempts == 1 || attempts == 3))
-        assert(v0_au_kind(ctx->strm_va[slot], len) == V0_AU_IDR);
+    if (recovery) {
+        attempts++;
+        // Count gated packets too, so the two codecs lose the same source pictures.
+        if (attempts == 2 || (refusal_interval && (attempts + ctx->st_gated) % refusal_interval == 2)) {
+            if (refusal_interval)
+                assert(!refused_at && v0_au_kind(ctx->strm_va[slot], len) == V0_AU_NONIDR);
+            refused_at = now_us();
+            refusals++;
+            return -1;
+        }
+        if (attempts == 1 || attempts == 3 || (refusal_interval && refused_at))
+            assert(v0_au_kind(ctx->strm_va[slot], len) == V0_AU_IDR);
+    }
     AVPacket *packet = av_packet_alloc();
     assert(packet && av_new_packet(packet, len) == 0);
     memcpy(packet->data, ctx->strm_va[slot], len);
@@ -513,6 +519,11 @@ static void check_stream(void)
 
     unsigned long clean = 0;
     automatic = getenv("N3_AUTO_RECOVERY") != NULL;
+    const char *interval = getenv("N3_REFUSAL_INTERVAL");
+    if (interval) {
+        refusal_interval = strtoul(interval, NULL, 10);
+        assert(automatic && !watchdog && refusal_interval > 2);
+    }
     // Like serve_tcp, keep one decoder and one timestamp origin across client connections.
     const uint64_t t0 = now_us();
     for (recovery = 0; recovery <= 1; recovery++) {
@@ -566,15 +577,12 @@ static void check_stream(void)
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
         }
     }
-    assert(ctx->st_errors == 1 && ctx->st_idr_req >= 1 && !ctx->st_dropped);
+    assert(refusals && ctx->st_errors == refusals && ctx->st_idr_req >= refusals && !ctx->st_dropped);
     if (automatic) {
         // Linux may deliver bytes already buffered when shutdown was called at frame 12.
         assert(clean >= 12 && attempts >= 3);
-#ifdef N3_TEST_HEVC
-        assert(ctx->st_gated <= 118); // The control run waits for the scheduled IDR.
-#else
-        assert(ctx->st_gated < 118);
-#endif
+        if (refusal_interval) assert(!refused_at && ctx->st_gated <= 118 * refusals);
+        else assert(ctx->st_gated < 118);
         assert(ctx->st_submitted == ctx->st_decoded && ctx->st_decoded == ctx->st_popped);
         log_stats(ctx, "recovered");
         // With a watchdog, stdout carries only frame returns.
