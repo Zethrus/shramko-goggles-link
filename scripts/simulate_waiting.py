@@ -31,6 +31,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -343,10 +344,14 @@ def start_notice():
     import instance_guard
     real_acquire = instance_guard.acquire
     own_guard = '%s-simulation-%d' % (instance_guard.DEFAULT_NAME, os.getpid())
+    held = []
 
     def acquire(name=instance_guard.DEFAULT_NAME, log=None, kernel32=None):
-        return real_acquire(own_guard if name == instance_guard.DEFAULT_NAME and kernel32 is None else name, log,
-                            kernel32)
+        guard = real_acquire(own_guard if name == instance_guard.DEFAULT_NAME and kernel32 is None else name,
+                             log, kernel32)
+        if guard is not None:
+            held.append(guard)
+        return guard
     # the start path refuses while DJI Assistant 2 runs on this PC (winpnp.dji_assistant_processes, the real process
     # list): the scene's PC runs none, as in tests/conftest.py
     import winpnp
@@ -379,6 +384,10 @@ def start_notice():
             return 'refused'
         except SystemExit as e:             # a refusal by exit code (3: another copy) fails this scene, not G3
             return f'exit {e.code}'
+        finally:
+            # Each simulated start represents a fresh process. Release only its own locks.
+            while held:
+                held.pop().release()
         return 'returned'
 
     os.environ.update(user_dirs)
@@ -395,8 +404,10 @@ def start_notice():
     app.window_default, app.cli_console = (lambda: False), (lambda: 'had')
     print('\n' + '=' * 30 + ' scene: start_notice ' + '=' * 30, flush=True)
     try:
-        r1 = run()
-        r2 = run()
+        # The simulated console never starts capture. Keep the host's Wayland checks out of this scene.
+        with patch.dict(os.environ, XDG_SESSION_TYPE='x11'):
+            r1 = run()
+            r2 = run()
     finally:
         (sys.argv, check_once, app.reach_service_mode, app.start_log, app.environment_report, deploy.Adb,
          deploy.find_adb, builtins.input, app.say, app.window_default, app.cli_console) = saved
@@ -481,8 +492,7 @@ def run_scene(name):
     def fake_nodes(present=True):
         if scene.t() > scene.seconds:
             raise Done()
-        real = [n for n in REAL_NODES(present) if n['vid'] != 0x2CA3]      # hide whatever DJI is really plugged in
-        return real + (scene.extra(scene.t()) if present else [])
+        return scene.extra(scene.t()) if present else []
 
     class FakeLink:
         driver = 'simulated'
@@ -509,7 +519,9 @@ def run_scene(name):
 
     def fake_open(cls, *args, **kwargs):
         if scene.per_node is not None:
-            return REAL_OPEN.__func__(cls, *args, **kwargs)
+            # These fixtures model Windows PnP. Linux would otherwise query the host's libusb.
+            with patch.object(goggles_usb, 'sys', platform='win32'):
+                return REAL_OPEN.__func__(cls, *args, **kwargs)
         if scene.no_driver is not None:
             raise goggles_usb.NoDriver(scene.no_driver or None, 'simulated: no driver on the control interface')
         if scene.device is not None:
@@ -533,8 +545,8 @@ def run_scene(name):
     import usb.util
     real_usb0 = (usb.core.find, usb.util.get_string, goggles_usb._libusb0_backend, goggles_usb._system32,
                  goggles_usb.libusb0_dlls, goggles_usb.Libusb0Link)
+    usb.core.find = lambda **kw: list(scene.usb0 or ()) if kw.get('find_all') else None
     if scene.usb0 is not None:
-        usb.core.find = lambda **kw: list(scene.usb0)
         usb.util.get_string = lambda dev, idx: dev.strings.get(idx)
         goggles_usb._libusb0_backend = lambda dll: type('Be', (), {'shramko_layout': {'name': 'simulated'}})()
         goggles_usb._system32 = lambda name: 'C:\\SIMULATED\\' + name
