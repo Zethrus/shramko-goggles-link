@@ -519,7 +519,8 @@ def five_packets(encoder):
     return [n3.video.frame_au(unit) for unit in units]
 
 
-RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'lost confirmation')
+RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'drained-close',
+                 'drained-ok', 'lost confirmation')
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 SINGLE_RESULTS = {
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
@@ -1070,7 +1071,8 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault == 'late-reader' or (fault not in COPY_LINK_LOSS and SINGLE_RESULTS.get(fault) == (0, 1))
+    confirmed = fault in ('late-reader', 'drained-ok') or (
+        fault not in COPY_LINK_LOSS and SINGLE_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
@@ -1119,7 +1121,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                     reason = 'link lost' if fault in COPY_LINK_LOSS else 'receiver exited'
                     assert receive() == ('single exit', reason, *SINGLE_RESULTS[fault])
                 else:
-                    assert receive() == ('receiver exit', 0 if fault in ('late-reader', 'lost confirmation') else 4)
+                    assert receive() == ('receiver exit', 0 if confirmed or fault == 'lost confirmation' else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
@@ -1159,6 +1161,8 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     ('incomplete', b'DB', 'frame 2 still held'), ('rewritten', b'DB', 'frame 2 still held'),
     ('release-error', b'', 'frame 1 still held'), ('oversized', b'', 'frame 1 still held'),
     ('drained-error', b'DBC', 'plane release failed after all frame returns'),
+    ('drained-close', b'DBC', 'plane release missing after all frame returns'),
+    ('drained-ok', b'DBC', None),
     ('close-only', b'', 'frame 1 still held'),
     ('blocked-reader', b'DBC', 'pop reader still active'),
 ])
@@ -1206,7 +1210,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
         assert late.read() == completions
     log = capfd.readouterr().err
     assert log.count('late pop read three handles') == int(fault == 'late-reader')
-    assert log.count('display close returned zero') == int(fault == 'close-only')
+    assert log.count('display close returned zero') == int(fault in ('close-only', 'drained-close'))
     assert log.count('release unconfirmed') == int(failure is not None)
     if failure:
         assert f'release unconfirmed: {failure}' in log

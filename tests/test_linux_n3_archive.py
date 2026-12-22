@@ -4,6 +4,7 @@ import io
 import json
 import mmap
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -287,6 +288,16 @@ def _check_display_boot(extract):
     assert app.startswith(b'gs_backlight_detect_and_recover_bl\0', 0xec26)
     assert app.startswith(b'%s() line %d: running\0', 0xb452)
 
+    # Account for the other literal service requests outside normal boot and init.
+    for name in ('dji_sys', 'cpu_dvfs.sh', 'cpu_hotplug.sh', 'ddr_dfs.sh', 'devpd_ctrl.sh',
+                 'system_suspend_rtc_resume.sh'):
+        assert b'setprop dji.glasses_service 0' in extract(name, 'bin').read_bytes(), name
+    for name, line in [('simulator_test.sh', b'start dji_glasses'),
+                       ('player_test_script.sh', b'start dji_media_player dji_glasses dji_media_server'),
+                       ('zv900_timing_switch_test.sh', b'# start dji_glasses')]:
+        script = extract(name, 'bin').read_bytes()
+        assert line in (row.strip() for row in script.splitlines()), name
+
 
 def _check_image_paths(system, vendor):
     """Check the stock mount entry and direct references, without inferring runtime cleanup."""
@@ -298,12 +309,17 @@ def _check_image_paths(system, vendor):
     assert b'/rtp_player_pipe_aac.json/' in etc
     for path in (system, vendor):
         with path.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
-            # Only the directory entry contains the RTP graph name. Computed paths remain possible.
-            first = image.find(b'rtp_player_pipe')
-            if path == system:
-                assert first >= 0 and image.find(b'rtp_player_pipe', first + 1) == -1
-            else:
-                assert first == -1
+            requests = re.findall(rb'dji\.glasses_service(.{0,2})', image)
+            assert sorted(requests) == ([b' 0'] * 6 + [b' 1', b'=0', b'=1'] if path == system else [])
+            assert image.find(b'init.svc.dji_glasses') == -1
+            # Only directory entries contain these names. Computed paths remain possible.
+            for name in (b'rtp_player_pipe', b'simulator_test.sh', b'player_test_script.sh',
+                         b'zv900_timing_switch_test.sh'):
+                first = image.find(name)
+                if path == system:
+                    assert first >= 0 and image.find(name, first + 1) == -1, name
+                else:
+                    assert first == -1, name
             assert image.find(b'/data/local/tmp') >= 0
             for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
                          b'/proc/display/irqs', b'extra_blending'):

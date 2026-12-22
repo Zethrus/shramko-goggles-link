@@ -270,7 +270,8 @@ def _check_video_profiles(extract, config, names, player):
     assert render['Name'] == 'iv_renderer.yuv' and render['DefaultChannel'] == 'lcdc0_dsi'
     screen, = (s for s in render['NativeScreenConfig'] if s['Channel'] == render['DefaultChannel'])
     assert (screen['OutWidth'], screen['OutHeight']) == (1920, 1080)
-    assert {'libOmxVC8000DCodec.so', 'libOmxDispSink.so', 'libOmxLiveDispSink.so'} <= names
+    assert {'libOmxVC8000DCodec.so', 'libOmxDispSink.so', 'libOmxLiveDispSink.so',
+            'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so'} <= names
 
     codec = extract('libOmxVC8000DCodec.so')
     data = codec.read_bytes()
@@ -386,6 +387,8 @@ def check_stock_interfaces(extract, version):
             ('libdisp_eng.so', '6eb53a7d3398b901da21fe32c6cd953ccd5ecfb7cb573e140aafcc3baab32370'),
             ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
             ('libOmxLiveDispSink.so', '1e14211719d5ec1af425c915f3403c4233827d9863dbf937d21ecc5aa20837e3'),
+            ('libOmxPanoVideoSink.so', '3fac5988e2ce276a14291354abc65948687f68d28117887b0f8050a048e16a06'),
+            ('libOmxLcdcWBSource.so', '79f1aa2a3bb08f8459a187cd96b201c36f1db668a6ec65d6332bcd5b57487cb0'),
         ]:
             path = extract(name)
             assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
@@ -396,6 +399,11 @@ def check_stock_interfaces(extract, version):
             if name == 'libdisp_eng.so':
                 _check_display_queue(extract, report, needed)
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_output_src_set'}
+            elif name == 'libOmxPanoVideoSink.so':
+                assert b'OMX.dji.iv_renderer.yuv.panoramic\0' in path.read_bytes()
+                expected.add('register_vsync_callback')
+            elif name == 'libOmxLcdcWBSource.so':
+                assert b'OMX.dji.video_reader.lcdc\0' in path.read_bytes()
             else:
                 suffix = b'overlay' if name == 'libOmxDispSink.so' else b'liveview'
                 assert b'OMX.dji.iv_renderer.yuv.' + suffix + b'\0' in path.read_bytes()
@@ -491,7 +499,7 @@ def test_n3_library_sources():
     for version in ('0600', '0900', '1000'):
         assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
-                   'test_djidss_close_user_app'):
+                   'test_djidss_close_user_app', 'player_test_script', 'zv900_timing_switch_test'):
         path = f'bin/{script}.sh'
         assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     names = {'hal': 'libduml_hal.so', 'vc': 'libduml_vcodec.so'}
@@ -551,6 +559,8 @@ def _check_candidates(rows, data):
     providers = {n: set() for n in candidates}
     memory_stubs = set()
     display_stubs = set()
+    frame_clients = {f'duss_hal_display_{op}': set() for op in (
+        'push_frame', 'register_frame_cycle_callback', 'release_plane')}
     binaries = set()
     with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
         reader = csv.reader(stream)
@@ -559,12 +569,17 @@ def _check_candidates(rows, data):
             binaries.add(binary)
             if name in DISPLAY_CONTROLS and int(size) == 16:
                 display_stubs.add((binary, name))
+            if name in frame_clients and int(size) == 16 and binary != 'libduml_hal.so':
+                frame_clients[name].add(binary)
             if int(size) == 16 and name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb',
                                             'duss_hal_mem_get_fd', 'duss_hal_mem_dma_request_chan', 'ion_sync_fd'):
                 memory_stubs.add((binary, name))
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
     assert len(binaries) == 587
+    for name, clients in frame_clients.items():
+        assert clients == {'test_disp', 'libdisp_eng.so', 'libOmxDispSink.so', 'libOmxLiveDispSink.so',
+                           'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so'}, name
     assert display_stubs == {('test_disp', name) for name in DISPLAY_CONTROLS} | {
         ('libdisp_eng.so', 'duss_hal_display_output_src_set'),
         ('libOmxDispSink.so', 'duss_hal_display_plane_fcolor_set'),
@@ -619,6 +634,7 @@ def test_n3_hal_function_indexes():
         data = (Path(directory) / filename).read_bytes()
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
+                                             'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so',
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so', 'libOmxVC8000DCodec.so',
                                              'libOmxCore.so', 'libOmxRtptsDemuxer.so',
                                              'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
@@ -689,6 +705,12 @@ def test_n3_hal_function_indexes():
                                              ('libOmxLiveDispSink.so', 614, 714, 245)]:
         assert sum(old[library].values()) == before and sum(new[library].values()) == after
         assert sum((old[library] & new[library]).values()) == matches
+
+    for library, count in [('libOmxPanoVideoSink.so', 413), ('libOmxLcdcWBSource.so', 188)]:
+        assert sum(old[library].values()) == sum(new[library].values()) == count
+        for a, b in ((old, new), (new, old)):
+            changed, = (a[library] - b[library]).elements()
+            assert changed[0] == 'getComponentFactory'
 
     # Close changed size even though all of the compositor's indexed rows match.
     for index, close_size, destructor_size in [(old, 300, 36), (new, 316, 48)]:

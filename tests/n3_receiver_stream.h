@@ -18,7 +18,7 @@ static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SING
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
-              CLOSE_ONLY, DRAINED_ERROR } callback_case;
+              CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK } callback_case;
 static display_desc_t copies[10];
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
@@ -69,6 +69,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
     if (!strcmp(progress, "drained-error")) callback_case = DRAINED_ERROR;
+    if (!strcmp(progress, "drained-close")) callback_case = DRAINED_CLOSE;
+    if (!strcmp(progress, "drained-ok")) callback_case = DRAINED_OK;
     if (!strcmp(progress, "oversized")) callback_case = OVERSIZED;
     if (!strcmp(progress, "rewritten")) callback_case = REWRITTEN;
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
@@ -392,18 +394,19 @@ static void release_plane(void)
         assert(!memcmp(ctx->frm_desc[2], copies[2].bytes, FRM_DESC_SZ));
         batch.frames[5] = ctx->frm_desc[2];
     }
-    int returned = 0;
-    if (callback_case == DRAINED_ERROR) {
-        // Normal pop finishes first. The subsequent release fails with an empty batch.
+    int returned = -1; // Zero is a successful explicit release with no new returns.
+    if (callback_case == DRAINED_ERROR || callback_case == DRAINED_CLOSE || callback_case == DRAINED_OK) {
+        // All normal returns arrive before the release or close request.
         assert(dispatch_batch(batch, 0) == 3);
         batch.count = 0;
     }
-    if (callback_case == CLOSE_ONLY) {
+    int close_only = callback_case == CLOSE_ONLY || callback_case == DRAINED_CLOSE;
+    if (close_only) {
         // The 0600 close fallback supplies no result buffer and ignores the helper error.
         fprintf(stderr, "display close returned zero without release callbacks\n");
     } else {
         returned = dispatch_batch(batch, callback_case == RELEASE_ERROR || callback_case == DRAINED_ERROR);
-        assert(returned == (callback_case == RELEASE || reading ? 3 :
+        assert(returned == (callback_case == DRAINED_OK ? 0 : callback_case == RELEASE || reading ? 3 :
                             callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
     }
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
@@ -422,7 +425,8 @@ static void release_plane(void)
     if (reading) finish_reader(reader, callback_case == BLOCKED_READER, limit);
     assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
     if (returned < 0) {
-        fprintf(stderr, "release unconfirmed: plane release failed after all frame returns\n");
+        fprintf(stderr, "release unconfirmed: plane release %s after all frame returns\n",
+                close_only ? "missing" : "failed");
         _Exit(4);
     }
     assert(ctx->st_decoded == 5 && !ctx->st_reclaimed && !ctx->st_errors);

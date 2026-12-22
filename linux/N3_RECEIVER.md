@@ -198,9 +198,9 @@ decoder and display output unverified.
 | Player | In `libOmxPlayer.so`, `initVideoDecoderAndSplitter` at `0x5f1e0` selects separate AVC and HEVC roles. The VC8000D branch appends `vc8000d` to the component name. |
 | Decoder component | `libOmxVC8000DCodec.so` registers `OMX.dji.video_decoder.avc.vc8000d` and `OMX.dji.video_decoder.hevc.vc8000d` in its factory table. Its `init` at `0x10b00` checks the input format and can fall back to the role name. It selects 0 for AVC and 1 for HEVC. |
 | Decoder implementation | In `libduml_vcodec.so`, `vsi_dec_init` at `0x41a50` maps those values to 2 and 1 respectively. In `lib_vc_decoder.so`, `DecInit` at `0x2c730` selects the H.264 or HEVC function table. The HEVC initialization path calls `HevcDecInit` at the call site `0x2e04c`. |
-| Display | The default `lcdc0_dsi` channel in `player_cfg.json` specifies 1920×1080. `initVideoOutChannels` at `0x73350` has branches that append `.overlay`. The installed YUV components end in `.overlay` and `.liveview`. Neither reconstructed image contains the literal `extra_blending`. There is no evidence that this label in the report refers to the stock overlay. |
+| Display | The default `lcdc0_dsi` channel in `player_cfg.json` specifies 1920×1080. `initVideoOutChannels` at `0x73350` has branches that append `.overlay`. The installed YUV components include `.overlay`, `.liveview` and [`.panoramic`](#do-other-stock-display-clients-confirm-release). Neither reconstructed image contains the literal `extra_blending`. There is no evidence that this label in the report refers to the stock overlay. |
 
-Both sinks import display submission, frame callbacks and plane release.
+All three sinks import display submission, frame callbacks and plane release.
 Changing the codec leaves [buffer lifetime](#descriptor-identity-through-the-0600-display-library)
 and recovery unresolved. Across the eight inventories the player configuration
 is identical, but only 194 of 495 indexed VC8000D component rows match
@@ -1140,6 +1140,33 @@ for the live sink, regular sink and optional cleanup are
 `ev_7095ff6104b2c1352fc2e119aeed7991624566221ffe7bf5f3c7879a71d9911c`
 and `ev_d94cd14af5db5fffcb35ca25e36d49ce88776d9f0255cc772756c4854edf896d`.
 
+### Do other stock display clients confirm release?
+
+The [function index checks](../tests/test_linux_n3_hal.py) found the same
+six clients with 16-byte stubs for frame submission, callback registration
+and plane release among 587 indexed binaries on both 0600 and 0900. Alongside
+`test_disp`, `libdisp_eng.so` and the two sinks above, two more components
+import all three functions in the verified 0600 image. Both appear in
+`omx_config.json`. Their presence does not establish runtime selection.
+
+* In `libOmxPanoVideoSink.so`, `frameBufferCallback` (0x10ad0) forwards
+  the descriptor. `returnBufferCb` (0x13c40) looks up the buffer by
+  descriptor address and queues the result under a mutex. `DisplayRender::stop`
+  (0x107b0) retries release once after 100 ms for −1012 and reports failure
+  if the error persists. `deinit` (0x105b0) can log the stop error, proceed
+  to close and return success. Keep the explicit release result.
+* `libOmxLcdcWBSource.so` handles display writeback. Its producer (0x6b40)
+  waits for sync before submitting a buffer. The callback (0x6810) uses the
+  returned descriptor to calculate the byte count. Stop (0x51f0) checks
+  release. Deinitialization (0x5390) joins the producer thread before close.
+  This is a separate path from VIDEO0 scanout.
+
+Only the `getComponentFactory` record differs between the two indexes
+for each component (412 of 413 and 187 of 188 records match respectively).
+These are normalized function records. Neither component supplies a
+guarantee about the driver's last memory access, and the index cannot
+exclude dynamic lookups. The addresses above refer to the 0600 ELF files.
+
 ### Can a built-in pattern release the last frame?
 
 **A successful pattern change gives the receiver no evidence that it can
@@ -1360,6 +1387,21 @@ For a future controlled test, record separately whether the screen and buttons
 recover while powered, whether a full power-off and normal startup restores
 them with USB disconnected, and whether any settings or files remain changed.
 A stock boot alone cannot verify recovery after interrupted playback.
+
+### Can another stock process restart the screen?
+
+The [archive checks](../tests/test_linux_n3_archive.py) account for all
+nine literal `dji.glasses_service` references in the verified 0600 system
+and vendor images. Two are init rules. Only normal boot requests a start.
+`dji_sys` contains a stop request, as do five power and clock test scripts.
+Neither image contains the literal status property `init.svc.dji_glasses`.
+
+The simulator test checks the process ID and can request a start. The
+player test requests a start with two media services. The timing switch
+test has a commented-out start. Each script name occurs only in the
+`/bin` directory listing. None establishes automatic recovery after a PC
+disconnect. Computed names, other IPC and the encrypted boot image remain
+outside this check.
 
 ### Can the 0600 LCD monitor restore the DJI screen?
 
@@ -1807,6 +1849,8 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
 | Release fails after reading all six handles | No release callbacks were delivered. The receiver retained all three outstanding buffers and exited with code 4. |
 | Normal callbacks return all four submitted frames before plane release fails | The receiver exited with code 4 despite balanced frame counts. The session guard refused a retry. |
+| All four frames returned before a successful close without explicit release | The receiver exited with code 4 and reported the missing release. |
+| All four frames returned before successful explicit release | The release batch was empty. The receiver exited cleanly with the same four frame returns. |
 | Close reports success without explicit release or further normal callbacks | No held buffer was recycled. The receiver exited with code 4 and the shared session lock prevented a retry. |
 | Reported count of seven | The model rejected the result before reading any handles and reported unconfirmed release. |
 | Original decoder address returned instead of the submitted copy | The bytes and memory handle matched, but the address differed. Buffer 2 stayed held. |
@@ -1987,6 +2031,8 @@ when the confirmation is missing.
 | Reader still active after all returns | Refused |
 | Matching memory handle at a different address | Refused |
 | Close alone with three frames still held | Refused |
+| All frames returned, then close alone or a failed release | Refused |
+| All frames returned, then explicit release succeeded with an empty batch | Allowed |
 | Supervisor died after clean receiver exit, before confirmation | Refused |
 
 The [tests](../tests/test_linux_n3_watchdog.py) simulate rollback by default.
@@ -2184,7 +2230,8 @@ checkpoint left. No video was sent to the goggles.
 The [one-picture test](#one-picture-without-buffer-reuse) avoids reusing
 the original frame. The [separate copy test](#dedicated-last-frame-buffer)
 checks that the display copy survives reuse after a simulated return.
-The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
+The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software),
+[panoramic sink](#do-other-stock-display-clients-confirm-release)
 and [compositor queue](#does-the-stock-display-engine-confirm-frame-release)
 check descriptor identity. Their callbacks, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
