@@ -572,7 +572,14 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             raise OSError('simulated missing confirmation')
         return 'running' if running.value else 'stopped'
 
+    def observe_ui():
+        if fault == 'ui check':
+            control.send('awaiting screen and buttons')
+            return control.recv()
+        return True, True  # Other scenarios simulate a working screen and buttons.
+
     display.status = status
+    display.observe_ui = observe_ui
     display.stop, display.restart = stop_service, restore_service
 
     def session(log_fd):
@@ -634,7 +641,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                 with pytest.raises(RuntimeError, match='initial display state unconfirmed'):
                     supervise(display, host, None, startup=1, idle=1)
                 return
-            if fault == 'clean':
+            if fault in ('clean', 'ui check'):
                 pc.write(b'S')
             reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
                                on_progress=progress)
@@ -668,7 +675,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         finally:
             os.close(scratch)
 
-    check_rollback = renewal is not None or fault in FILE_CONFLICTS or fault == 'log-only'
+    check_rollback = renewal is not None or fault in FILE_CONFLICTS or fault in (
+        'log-only', 'ui check', 'restart failed', 'status lost')
     staged = root is not None and (single or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
     timeout = 1 if fault == 'log-only' else 3 if single else None
     try:
@@ -791,6 +799,27 @@ def test_guard_file_cleanup_after_crash(tmp_path, fault):
                 assert fresh() == 'file preflight conflict: shramko-n3'
             assert pending.read_bytes() == b'partial'
         with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+            assert retry() == 'display busy'
+
+
+@pytest.mark.parametrize('fault', ['blank', 'buttons frozen', 'no reply', 'service exited', 'healthy'])
+def test_guard_requires_responsive_ui_after_rollback(fault):
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    with recovery_process(ctx, lease, running, 'ui check') as (_, control, receive):
+        assert receive()[0] == 'restart'
+        assert receive() == 'awaiting rollback' and running.value
+        if fault == 'service exited':
+            running.value = False
+        control.send('restored')
+        assert receive() == 'awaiting screen and buttons' and not lease.acquire(False)
+        if fault != 'no reply':
+            control.send((fault != 'blank', fault != 'buttons frozen'))
+        assert receive() == ((0, {}) if fault == 'healthy' else 'display recovery unconfirmed')
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        if fault == 'healthy':
+            assert retry()[0] == 'restart' and retry() == (0, {})
+        else:
             assert retry() == 'display busy'
 
 
@@ -1015,6 +1044,8 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert receive() == 'file conflict during playback'
         elif fault in ('restart failed', 'status lost'):
             assert receive() == receive() == ('restart', owner)
+            assert receive() == 'awaiting rollback' and not lease.acquire(False)
+            control.send('restored')
             assert receive() == 'display recovery unconfirmed'
             assert bool(running.value) == (fault == 'status lost')
         else:

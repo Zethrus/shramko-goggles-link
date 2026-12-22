@@ -280,6 +280,13 @@ def _check_display_boot(extract):
         'on property:dji.glasses_service=1 start dji_glasses '
         'on property:dji.glasses_service=0 stop dji_glasses')
 
+    # Pin the exact executable and LCD monitor strings from the offline callback review.
+    app = extract('dji_glasses', 'bin').read_bytes()
+    assert hashlib.sha256(app).hexdigest() == '7f4589c84ff87bffed59e3d636b7fbd7be8bfceab86b28b024d94c272b7426a4'
+    assert app.startswith(b'dji.debug.lcd_recover\0', 0xcf67)
+    assert app.startswith(b'gs_backlight_detect_and_recover_bl\0', 0xec26)
+    assert app.startswith(b'%s() line %d: running\0', 0xb452)
+
 
 def _check_image_paths(system, vendor):
     """Check the stock mount entry and direct references, without inferring runtime cleanup."""

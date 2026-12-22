@@ -366,19 +366,30 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             os.close(fd)
         status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
         exits = _reap_adopted()
-        # Never restart a display that was already stopped before this session.
         markers = handoff.read()
-        if markers.startswith(b'S'):
+    # Never restart a display that was already stopped before this session.
+    stop_requested = markers.startswith(b'S')
+    try:
+        if stop_requested:
             with display.lock:
                 _recover(display, None)
-    # A restored display alone cannot authorize reuse of a still-active network session.
-    conflict = conflict or monitor.conflict()
-    if confirm_cleanup is not None:
-        confirm_cleanup()
+    finally:
+        # Check rollback even if the display failed to restart.
+        conflict = conflict or monitor.conflict()
+        if confirm_cleanup is not None:
+            confirm_cleanup()
     if conflict:
         raise RuntimeError('file conflict during playback')
     if expired or (require_release and (status != 0 or markers != b'SR')):
         raise RuntimeError('receiver release unconfirmed')
+    if stop_requested:
+        # A service can exit during rollback or stay running with a frozen UI.
+        try:
+            if (_request(display, display.observe_ui) != (True, True)
+                    or _request(display, display.status) != 'running'):
+                raise RuntimeError('display recovery unconfirmed')
+        except (OSError, EOFError) as exc:
+            raise RuntimeError('display recovery unconfirmed') from exc
     return status, exits
 
 

@@ -26,7 +26,7 @@ the Android binary.
 | Question | Evidence | Decision |
 |---|---|---|
 | Can Omarchy capture Liftoff while maintaining the N3 connection? | The [physical adapter retest](README.md#check-n3-connectivity-during-a-simulator-flight) decoded 18,000 1080p frames locally, received 12 of 12 ICMP replies and verified host network restoration. | Keep PipeWire, NVENC H.264 and temporary addressing. ICMP samples do not measure video throughput. |
-| Did that flight exercise the goggles receiver? | [Flight mode](n3_network.py) uses the [Python localhost receiver](n3_linux.py) and FFprobe. The [C receiver test](../tests/n3_receiver_stream.h) uses a generated source, FFmpeg decoding and simulated display callbacks. | No flight has joined Liftoff, the pinned receiver and the physical display on this firmware. |
+| Did that flight exercise the goggles receiver? | [Flight mode](n3_network.py) uses the [Python localhost receiver](n3_linux.py) and FFprobe. A [separate Liftoff flight](README.md#check-immediate-h264-recovery-during-a-liftoff-flight) exercised the C receiver on the PC with simulated display callbacks. | No flight has joined Liftoff, the pinned receiver and the physical display on this firmware. |
 | Is the firmware ready? | The [offline checks](#verified-0600-assistant-cache) found the required exports. The [launcher test](../tests/test_n3_video0.py) checks three spellings of 0600 and refuses each before device access. | Retain the restriction. Check the [HAL interface](#next-decision) and seek independent playback and recovery results for this build. |
 | Can cleanup be trusted on the headset? | Host rollback succeeded after DHCP retries. Tests simulate restoration of the DJI service. | Require separate confirmation of a visible, responsive DJI screen after stop, startup failure, interrupted USB and restart. A service status or restored network profile alone cannot confirm this. |
 
@@ -1361,6 +1361,26 @@ recover while powered, whether a full power-off and normal startup restores
 them with USB disconnected, and whether any settings or files remain changed.
 A stock boot alone cannot verify recovery after interrupted playback.
 
+### Can the 0600 LCD monitor restore the DJI screen?
+
+The stock LCD monitor runs **inside** `dji_glasses`. It stops with the
+process. Its backlight recovery callback only logs a message on this build.
+The [archive check](../tests/test_linux_n3_archive.py) pins the reviewed
+executable and strings. The following observations come from static analysis
+of that executable, using ELF virtual addresses before relocation.
+
+| Location | Observation |
+|---|---|
+| `gs_lcd_init` at `0x39140` | Copies `gs_bl_attr` into the LCD state. At `0x39aec` it requests an in-process task named `lcd_monitor_task` with entry point `0x39d20`. |
+| `gs_lcd_monitor_task` at `0x39d20` | Sleeps 500 ms per iteration and reads `dji.debug.lcd_recover`. The enabled path checks two callback slots at offsets `0x18` and `0x20`. |
+| Initial callback table | The packed Android relocations point from `0x3ff40` to `gs_backlight_ops` at `0x3fe70` and from `0x3fe88` to `0x38d00`. The temperature slot at `0x3fe90` starts empty. |
+| `gs_backlight_detect_and_recover_bl` at `0x38d00` | A valid argument takes the logging path for `running`. A null argument takes the error logging path. Neither path requests a restart or checks the picture or buttons. |
+
+The initial table cannot establish which callbacks are installed at runtime.
+Neither this log message nor a running service confirms that the user can
+see and operate the DJI interface. The [PC recovery tests](#recovery-after-supervisor-death)
+model those observations separately.
+
 ### What could survive a power cycle on 0600?
 
 **Treat session files as persistent.** The [offline cache test](#verified-0600-assistant-cache)
@@ -1918,6 +1938,15 @@ supervisor with the video socket still open.
 | Suspended receiver | The recovery process reaps the receiver after `SIGKILL`. |
 | Restart fails | After three attempts the next session is refused. |
 | Restart succeeds but no status reply arrives | Recovery remains unconfirmed and the next session is refused. |
+| Service exits during network rollback | A fresh service check prevents a retry even if both simulated UI checks pass. |
+| Screen blank, buttons frozen or observation timed out | The shared lock stays held even with a running service. |
+
+The guard checks network rollback even when service recovery fails. After
+rollback, it requires a fresh simulated observation of the screen and button
+response, then checks the service again before allowing another session.
+The test supplies both observations over a private pipe in the UI fault cases.
+The 200 ms request limit applies only to the PC simulation. There is no
+corresponding hardware probe.
 
 Each video case checks that a competing session is refused, the old
 listener closes and a retry succeeds only after confirmed recovery.
