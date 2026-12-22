@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import select
 import shutil
 import socket
 import statistics
@@ -364,6 +365,139 @@ def test_bundled_receiver_session(tmp_path):
     for failure, code in [('loader', 2), ('pipeline', 3)]:
         result = subprocess.run([exe, failure], timeout=5)
         assert result.returncode == code, failure
+
+
+@pytest.fixture
+def receiver_server(tmp_path):
+    exe = build_receiver_test(tmp_path, 'n3_receiver_input')
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        address = listener.getsockname()
+        with subprocess.Popen([exe, 'server'], stdin=listener, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, bufsize=0) as proc:
+            listener.close()
+            try:
+                assert select.select([proc.stderr], [], [], 3)[0]
+                assert proc.stderr.readline().startswith(b'listening on ')
+                yield proc, address
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+
+def finish_server(proc, address, *, restore, timeout):
+    frames, log = proc.communicate(timeout=timeout)
+    assert proc.returncode == 0, log
+    assert log.endswith(b'restore requested=%d\n' % restore), log
+    with pytest.raises(ConnectionRefusedError):
+        socket.create_connection(address, timeout=1).close()
+    return frames, log
+
+
+def test_receiver_server_interrupted_startup(receiver_server, monkeypatch, nm):
+    proc, address = receiver_server
+
+    def cancel(*args, **kwargs):
+        proc.terminate()
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(n3.video, 'wait_listen', cancel)
+    with pytest.raises(KeyboardInterrupt):
+        offline_session(nm, monkeypatch, lambda _: pytest.fail('unexpected stream'))
+    frames, _ = finish_server(proc, address, restore=False, timeout=2)
+    assert not frames and not nm.active
+    assert nm.events == ['checkpoint', 'activate', 'stop display', 'launch', 'restore', 'check display', 'rollback']
+
+
+@pytest.mark.parametrize('stage', ['partial', 'grace'])
+def test_receiver_server_interrupt(receiver_server, stage):
+    proc, address = receiver_server
+    with socket.create_connection(address, timeout=2) as client:
+        assert n3.feedback(client) == b'N3H\x01'
+        if stage == 'partial':
+            client.sendall(struct.pack('<I', 100) + b'cut')
+        else:
+            client.shutdown(socket.SHUT_WR)
+            assert client.recv(1) == b''
+        proc.terminate()
+    frames, _ = finish_server(proc, address, restore=False, timeout=2)
+    assert not frames
+
+
+@pytest.mark.skipif(os.getenv('N3_TEST_DEADLINES') != '1', reason='real receiver timers up to 60 seconds')
+@pytest.mark.parametrize('case', ['no-client', 'delayed', 'silent'])
+def test_receiver_server_timeout(receiver_server, case):
+    proc, address = receiver_server
+    began = time.monotonic()
+    if case == 'no-client':
+        frames, log = finish_server(proc, address, restore=True, timeout=65)
+        assert b'no client within 60000 ms' in log
+        assert 59.5 <= time.monotonic() - began < 65
+    else:
+        if case == 'delayed':
+            time.sleep(58)
+        with socket.create_connection(address, timeout=2) as client:
+            assert n3.feedback(client) == b'N3H\x01'
+            start = time.monotonic()
+            if case == 'silent':
+                client.settimeout(13)
+                assert client.recv(1) == b''
+                print(f'Idle client closed after {time.monotonic() - start:.3f} s')
+                assert 9.9 <= time.monotonic() - start < 13
+                start = time.monotonic()
+        frames, log = finish_server(proc, address, restore=True, timeout=5)
+        assert b'no client within the 3000 ms' in log
+        assert 2.9 <= time.monotonic() - start < 5
+    print(f'{case} restoration requested after {time.monotonic() - began:.3f} s')
+    assert not frames
+
+
+@pytest.mark.skipif(os.getenv('N3_TEST_DEADLINES') != '1', reason='real three-second reconnect grace')
+@pytest.mark.parametrize('delay', [2.5, 3.5])
+def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
+    proc, address = receiver_server
+    data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
+    key = flv.AUD + flv.START + flv.SPS + flv.START + flv.PPS + flv.START + flv.IDR
+    sockets = []
+    frame_checks = []
+    disconnected = None
+
+    def encoder(portal, frames, *, recovery):
+        stream = data + (flv.avc_picture(False, flv.PSLICE) if frames == 2 else b'')
+        return [sys.executable, '-c', f'import sys; sys.stdout.buffer.write({stream!r})']
+
+    def connect():
+        assert nm.active
+        if disconnected is not None:
+            time.sleep(max(0, delay - (time.monotonic() - disconnected)))
+        sock = socket.create_connection(address, timeout=1)
+        sockets.append(sock)
+        return sock
+
+    def send(maintain):
+        def cut_second_frame():
+            nonlocal disconnected
+            maintain()
+            if len(frame_checks) == 1:
+                sockets[0].shutdown(socket.SHUT_WR)
+                disconnected = time.monotonic()
+            frame_checks.append(time.monotonic())
+
+        return n3.send_recovering(connect, 2, check_session=cut_second_frame)
+
+    monkeypatch.setattr(n3, 'command', encoder)
+    result = offline_session(nm, monkeypatch, send)
+    assert nm.events[-3:] == ['restore', 'check display', 'rollback'] and not nm.active
+    if delay < 3:
+        assert result == 0 and len(sockets) == 2
+        print(f'Reconnected and ready to send new keyframe after {frame_checks[-1] - disconnected:.3f} s')
+    else:
+        assert result == 1 and len(sockets) == 1
+        assert any('Recovery limit' in message for message in nm.messages)
+    frames, log = finish_server(proc, address, restore=True, timeout=5)
+    assert all(sock.fileno() == -1 for sock in sockets)
+    assert frames == key * len(sockets)
+    assert b'no client within the 3000 ms' in log
 
 
 def test_pinned_receiver_length_boundaries(tmp_path):

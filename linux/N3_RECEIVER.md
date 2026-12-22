@@ -35,14 +35,11 @@ before monitor selection could exhaust that window. Confirm capture and the
 first frame before any future display change. Cancellation should leave the
 headset untouched.
 
-After client loss the receiver allows three seconds for reconnection. The
-Linux recovery test permits four attempts and a two-second socket timeout.
-Those limits do not guarantee a reconnect within three seconds. The
-[offline session](../tests/test_linux_n3_video.py) simulates the host cleanup
-order and substitutes the streaming function. Its localhost listener accepts
-two clients without enforcing the receiver's deadline. Test both sides of that
-deadline before relying on reconnect. Once the receiver exits, verify display
-restoration before considering another session.
+The receiver allows three seconds for reconnection after it detects client
+loss. The Linux sender's four attempts and two-second socket timeout can
+outlast that window. The [deadline tests](#receiver-deadlines-on-localhost)
+confirm that a late attempt can fail even with retries left. Once the receiver
+exits, verify display restoration before considering another session.
 
 ## What can move from Windows to Linux
 
@@ -219,6 +216,40 @@ also exercises the pinned C receiver with the Linux desktop sender and simulated
 Liftoff resets. Its CPU decoder and display callbacks run on the PC. To undo this
 test, revert its commit on a clean branch. The local branch
 `rollback/n3-before-receiver-integration-fa9ae916` preserves the starting tree.
+
+### Receiver deadlines on localhost
+
+The [Linux tests](../tests/test_linux_n3_video.py) run the pinned receiver's
+`serve_tcp` loop with its original clock and timeout values. The [PC test
+program](../tests/n3_receiver_input.c) accepts only a socket that pytest has
+already bound to `127.0.0.1`. It records the bytes submitted for decoding and
+the receiver's decision about restoring the display. It never calls the
+hardware initialization or display restoration routines.
+
+Run all eight cases from the checkout on Linux with a C compiler. Allow
+about two and a half minutes. The three interruption cases also run in the
+default suite.
+
+```bash
+N3_TEST_DEADLINES=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k receiver_server
+```
+
+| Scenario | Omarchy observation |
+|---|---|
+| No first client | The receiver closed the listener and requested restoration after 60.001 s. |
+| First connection after 58 s | The client received the greeting. It disconnected immediately. The receiver requested restoration at 61.003 s, after a fresh three-second wait. |
+| Connected but silent client | The connection closed after 10.001 s. The receiver requested restoration after 13.003 s total. |
+| Sender reconnect delayed 2.5 s | The sender was ready to send a fresh keyframe at 2.509 s. Both connections delivered the expected keyframe bytes. |
+| Sender reconnect delayed 3.5 s | The listener had closed. The sender exhausted its retries and the simulated host reported failure. Only the first keyframe arrived. |
+| Interrupted during startup, a partial frame or the reconnect wait | The receiver closed without requesting restoration. After startup cancellation, the simulated host attempted restoration and checked the service before network rollback. |
+
+The reconnect cases use the Linux recovery sender with synthetic H.264 framing.
+They interrupt the connection just before the second frame. Both outcomes
+exercise the host's simulated restore, service check and network rollback.
+The receiver's restore decision and host actions are observed separately.
+These measurements exclude hardware decoding, physical USB loss detection and
+the time for the DJI screen to return. They cannot establish how two real
+restoration attempts would interact.
 
 ### Reconnection with decoder state preserved
 
