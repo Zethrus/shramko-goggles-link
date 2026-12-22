@@ -501,6 +501,8 @@ copy has been tested here. Keep the N3 on 0600. The inventory and
 function-index comparisons need no firmware change or newer cache.
 
 Use Python 3.11 or later with pytest, `brotli`, `debugfs` and GNU `readelf`.
+For 0600, the [display layout check](#does-0600-expose-a-display-fence)
+also uses a 64-bit Linux C compiler (`cc`) and Linux development headers.
 Keep the input outside the checkout. No device, elevated privileges, network
 connection or firmware update is needed.
 
@@ -840,7 +842,7 @@ interprets the event as the sender freeing a shared handle, starts release
 monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
-The [ELF and index checks](../tests/test_linux_n3_hal.py) cover ten memory
+The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
 exports alongside the 27 display exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
@@ -854,6 +856,53 @@ and `ev_f099a8e205237fdd89e0edb63b4cebeb4a0187b4f3b3ce78e9adb4424008b293`.
 The framework receive path and fallback are
 `ev_73c7293486d946d518b39cb9fc43a9dbb4cd7f27ac76b404038f3dd59019edd8`
 and `ev_28d84ac9a99e3a7e7955e9d8059193b79927b4b9f85551593c52665e23064673`.
+
+### Does 0600 expose a display fence?
+
+**No verified completion signal emerged from the stock display path.**
+A fence would let the receiver wait until the display finishes reading
+the submitted picture. The kernel supports fences, but we still need
+evidence that this display driver creates and signals one for that read.
+
+The [0600 archive test](../tests/test_linux_n3_archive.py) confirms
+`DMA_SHARED_BUFFER`, `SYNC_FILE`, `ION` and `ION_EAGLE` in the kernel
+configuration. The internal headers declare a DMA-BUF reservation object,
+poll callbacks and `dma_resv_add_shared_fence`. The userspace headers
+declare `DMA_BUF_IOCTL_SYNC` and sync-file query and merge operations.
+They omit `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` and `DMA_BUF_IOCTL_IMPORT_SYNC_FILE`.
+These declarations alone cannot tell us whether polling a particular
+buffer covers display activity.
+
+The [layout check](../tests/n3_display_layout.c) compiles the pinned
+headers with `cc -fsyntax-only` on 64-bit Linux. The request size
+(`0x420`) and push command (`0xc4204462`) match the 0600 AArch64 code.
+`ioctl_disp_vop_push_frame` clears the request at `0xcbef4`, writes
+`user_ctx` at offset `0x90` and `ion_handle` at `0x98`, and leaves
+`frame_buffer.fd` at `0xa8` zero. After the ioctl at `0xcc344`, the
+success path can recycle image-quality data starting at `0xb0`. It
+returns without reading the frame fd. The field name cannot establish
+that it carries a release fence.
+
+| Other possible signal | What the 0600 code does |
+|---|---|
+| Buffer fd | `duss_hal_mem_get_fd` dispatches to `0x77770`, which copies the existing fd from handle offset `0x3c`. There is no per-picture identifier in this operation. |
+| Memory sync | `ion_custom_sync` calls ioctl `0xc0104906` at `0x76534`. The legacy `ion_sync_fd` path uses `0xc0084907` at `0x28e4`. Both return status. Neither establishes a display wait. |
+| Display event poll | At `0xc6cd8` the event task polls the cancellation fd. Unregister writes to that same fd to stop the task. |
+| ION DMA callback | A DMA channel request at `0x78d00` starts the worker at `0x79ff0`. It polls a message socket at `0x7a17c` for separately submitted transfers. The display push path does not request that channel. |
+
+The [library checks](../tests/test_linux_n3_hal.py) find no direct
+imports of these fd lookups, DMA channel routines, polling or sync-file
+waits in `libdisp_eng.so`, `libOmxDispSink.so` or `libOmxLiveDispSink.so`.
+Both firmware indexes do show fd lookup stubs in `test_hal_mem` and
+`lib_hal_dji_gdc.so`. Neither index covers the built-in display driver's
+implementation. **Keep buffer reuse blocked** until the driver or a
+matching contract ties completion to the last read, including on stop.
+
+REA records for libion, HAL submission, polling and DMA channels are
+`ev_8fa1c89c414faa459c1138a0945f66b29d50ca620023087e50701a8940f2cd2e`,
+`ev_0665de60f169074a9b396e63174c5a3d08c5d897cd49c37f4fd82e8b74e99a99`,
+`ev_dd5978b3c9a182b7599a1d16ec3c275278fe9a2d9fcd359e70ad95ac942d652a`
+and `ev_7ad6a408c49712dfa9d03f150641ff7a190cda77fb7a428afd7f176a0d07babf`.
 
 ### What happens to the last frame in DJI's 0600 software?
 
@@ -1771,7 +1820,8 @@ checks that the display copy survives reuse after a simulated return.
 The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
 checks descriptor identity. Its callback, the
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read)
-and the [ION notification](#can-the-ion-memory-callback-confirm-frame-release)
+the [ION notification](#can-the-ion-memory-callback-confirm-frame-release)
+and the [DMA-BUF interfaces](#does-0600-expose-a-display-fence)
 all leave the final hardware read unconfirmed.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented

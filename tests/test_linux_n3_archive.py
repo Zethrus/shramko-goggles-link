@@ -129,19 +129,36 @@ def _check_display_headers(extract):
     dss = './include/video/dji_dss.h'
     frame = './include/uapi/dji/display/dji_framebuffer_base.h'
     eventpoll = './include/uapi/linux/eventpoll.h'
+    dma = './include/linux/dma-buf.h'
+    resv = './include/linux/dma-resv.h'
     release = './include/generated/utsrelease.h'
     config = './include/generated/autoconf.h'
+    uapi = ('video/dji_display.h', 'video/dji_display_timing.h', 'video/dji_framebuffer.h', 'video/dji_panel.h',
+            'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
+            'linux/dma-buf.h', 'linux/sync_file.h')
+    wanted = {'./include/uapi/' + name for name in uapi} | {dss, eventpoll, dma, resv, release, config}
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         headers = {member.name: archive.extractfile(member).read().decode()
-                   for member in archive
-                   if member.isfile() and member.name in (display, dss, frame, eventpoll, release, config)}
+                   for member in archive if member.isfile() and member.name in wanted}
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
     options = set(headers[config].splitlines())
-    for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4'):
+    for option in ('DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4',
+                   'DMA_SHARED_BUFFER', 'SYNC_FILE', 'ION', 'ION_EAGLE'):
         assert f'#define CONFIG_{option} 1' in options, option
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
     assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
     print('Kernel', KERNEL_0600, 'matches all three modules. DJI display support configured built-in.')
+    assert 'struct dma_resv *resv;' in headers[dma]
+    assert 'struct dma_fence_cb cb;' in headers[dma] and '} cb_excl, cb_shared;' in headers[dma]
+    assert 'void dma_resv_add_shared_fence(' in headers[resv]
+    # Only the pinned headers, in the archive test's temporary directory. No linking or execution.
+    include = kernel_headers.parent / 'include'
+    for name in uapi:
+        path = include / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(headers['./include/uapi/' + name], encoding='utf-8')
+    subprocess.run(['cc', '-std=c11', '-fsyntax-only', '-I', include,
+                    Path(__file__).with_name('n3_display_layout.c')], check=True)
     for name in (display, dss, frame, eventpoll):
         headers[name] = ' '.join(headers[name].split())
     assert '#define EPOLLRDHUP (__force __poll_t)0x00002000' in headers[eventpoll]

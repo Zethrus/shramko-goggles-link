@@ -19,8 +19,11 @@ OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
 # ELF addresses and sizes for the 0600 display and memory paths.
 HAL_FUNCTIONS = {
     'duss_hal_mem_alloc': (0x671d0, 44), 'duss_hal_mem_free': (0x67200, 52),
+    'duss_hal_mem_get_fd': (0x67300, 60), 'duss_hal_mem_sync': (0x674a0, 60),
     'duss_hal_mem_share': (0x674e0, 60), 'duss_hal_mem_sync_ext': (0x67580, 68),
     'duss_hal_mem_register_free_cb': (0x67600, 64), 'duss_hal_mem_unregister_free_cb': (0x67640, 52),
+    'duss_hal_mem_dma_request_chan': (0x67680, 144), 'duss_hal_mem_dma_submit': (0x67710, 224),
+    'duss_hal_mem_dma_issue': (0x678e0, 136),
     'ion_custom_export_share_handle': (0x76390, 176), 'ion_custom_import_share_handle': (0x76440, 176),
     'ion_custom_sync': (0x764f0, 148), 'duss_hal_attach_ion_mem': (0x76b20, 420),
     'duss_hal_attach_disp': (0xbcc60, 348), 'platform_disp_hal_class_get': (0xc8fd0, 740),
@@ -198,7 +201,7 @@ def check_stock_interfaces(extract, version):
         ion = extract('libion.so')
         assert hashlib.sha256(ion.read_bytes()).hexdigest() == '7c0f6c4548ee5a7929da6998a3c048f84ff3327e249fd8ab829864ba9cc06f00'
         report, _, _ = _elf(ion)
-        assert {'ion_free', 'ion_share', 'ion_import'} <= _exports(report)
+        assert {'ion_free', 'ion_share', 'ion_import', 'ion_sync_fd'} <= _exports(report)
         framework = extract('libduml_frwk.so')
         assert hashlib.sha256(framework.read_bytes()).hexdigest() == 'a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314'
         report, needed, _ = _elf(framework)
@@ -207,6 +210,7 @@ def check_stock_interfaces(extract, version):
         assert {'register_free_cb', 'import', 'share', 'free'} <= imports
         assert 'unregister_free_cb' not in imports
         for name, digest in [
+            ('libdisp_eng.so', '6eb53a7d3398b901da21fe32c6cd953ccd5ecfb7cb573e140aafcc3baab32370'),
             ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
             ('libOmxLiveDispSink.so', '1e14211719d5ec1af425c915f3403c4233827d9863dbf937d21ecc5aa20837e3'),
         ]:
@@ -215,10 +219,15 @@ def check_stock_interfaces(extract, version):
             report, needed, _ = _elf(path)
             assert 'libduml_hal.so' in needed
             imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_display_(\w+)', report))
-            assert {'register_frame_cycle_callback', 'register_vsync_callback', 'push_frame', 'wait_sync_signal',
-                    'release_plane', 'close'} <= imports, name
+            expected = {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal', 'release_plane', 'close'}
+            if name != 'libdisp_eng.so':
+                expected.add('register_vsync_callback')
+            assert expected <= imports, name
             assert not {'dsync_init', 'dsync_deinit', 'pushframe_dsync'} & imports, name
-            assert not re.search(r'\bUND +duss_hal_mem_(un)?register_free_cb\b', report), name
+            undefined = set(re.findall(r'\bUND +(\w+)', report))
+            assert not {'duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb', 'duss_hal_mem_get_fd',
+                        'ion_sync_fd', 'sync_wait', 'sync_merge', 'sync_file_info', 'poll', 'ppoll', 'epoll_wait'} & undefined, name
+            assert not any(symbol.startswith('duss_hal_mem_dma_') for symbol in undefined), name
 
 
 def test_n3_library_elf():
@@ -340,19 +349,25 @@ def _check_candidates(rows, data):
     assert sum(s == 16 and n in candidates for n, s, _ in rows['libduml_vcodec.so']) == 18
     # Check competing names in every binary, including stock test executables.
     providers = {n: set() for n in candidates}
-    callback_stubs = set()
+    memory_stubs = set()
     binaries = set()
     with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
         reader = csv.reader(stream)
         next(reader)
         for binary, _, _, size, _, name in reader:
             binaries.add(binary)
-            if name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb') and int(size) == 16:
-                callback_stubs.add((binary, name))
+            if int(size) == 16 and name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb',
+                                            'duss_hal_mem_get_fd', 'duss_hal_mem_dma_request_chan', 'ion_sync_fd'):
+                memory_stubs.add((binary, name))
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
     assert len(binaries) == 587
-    assert callback_stubs == {('libduml_frwk.so', 'duss_hal_mem_register_free_cb')}
+    assert memory_stubs == {
+        ('libduml_frwk.so', 'duss_hal_mem_register_free_cb'),
+        ('lib_hal_dji_gdc.so', 'duss_hal_mem_get_fd'), ('test_hal_mem', 'duss_hal_mem_get_fd'),
+        ('libOmxFFmuxer.so', 'duss_hal_mem_dma_request_chan'), ('libOmxLastDurRemux.so', 'duss_hal_mem_dma_request_chan'),
+        ('libwlm_liveview.so', 'duss_hal_mem_dma_request_chan'),
+    }
     assert set.union(*providers.values()) == {DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec'}
     assert {n for n, sources in providers.items() if sources == {DECODER}} == {
         'DecEndOfStreamWithMode', 'DecFlush', 'VCDecDumlRegisterLogCallback'}
