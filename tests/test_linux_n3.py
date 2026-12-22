@@ -300,7 +300,13 @@ def n3_usb(tmp_path):
 
 
 @pytest.mark.parametrize('address, code', [(None, 1), ('169.254.5.6', 1), ('192.168.60.1', 0)])
-def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address, code):
+@pytest.mark.parametrize('storage', [False, True])
+def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address, code, storage):
+    (n3_usb / '3-4:1.0/bInterfaceClass').write_text('e0\n')
+    interface = n3_usb / '3-4:1.2' if storage else n3_usb.parent / '1-2:1.2'
+    interface.mkdir()
+    (interface / 'bInterfaceClass').write_text('08\n')
+
     def local_address(cmd, **kwargs):
         assert cmd == ['ip', '-j', '-4', 'address', 'show', 'dev', 'enp9s0f3u4']
         rows = [{'ifname': 'enp9s0f3u4', 'addr_info': [
@@ -311,6 +317,7 @@ def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address
     assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == code
     out = capsys.readouterr().out
     assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
+    assert ('Unmount any mounted N3 storage' in out) == storage
     assert ('--network-test' in out) == bool(code)
     assert ('ping tests will skip' in out) == (code == 0)
     assert (address or 'none') in out

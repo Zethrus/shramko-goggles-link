@@ -52,6 +52,9 @@ def inspect_adapter(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')
     speed = (dev / 'speed').read_text().strip()
     count = (dev / 'bNumInterfaces').read_text().strip()
     print(f'DJI Goggles N3 (zv300)  USB {duml.VID:04x}:{pid}  port {dev.name}  {speed} Mbit/s  {count} interfaces')
+    if any(p.read_text().strip() == '08' for p in dev.glob(f'{dev.name}:*/bInterfaceClass')):
+        print('USB storage interface present. Album may be unavailable over USB. '
+              'Unmount any mounted N3 storage before unplugging or powering off.')
     bus, number = (int((dev / key).read_text()) for key in ('busnum', 'devnum'))
     node = nodes / f'{bus:03d}' / f'{number:03d}'
     if node.exists():

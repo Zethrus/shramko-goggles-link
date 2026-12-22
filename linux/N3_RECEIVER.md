@@ -1388,6 +1388,49 @@ recover while powered, whether a full power-off and normal startup restores
 them with USB disconnected, and whether any settings or files remain changed.
 A stock boot alone cannot verify recovery after interrupted playback.
 
+### Stock playback on the owner's N3
+
+On 2026-12-22 the owner tested firmware 01.00.0600 with USB disconnected.
+The N3 started normally and the menu responded. The owner played an existing
+recording in the DJI album for about 15 seconds, saw moving video and backed
+out during playback. The normal screen returned without a reboot. Opening
+the menu, moving the selection and backing out worked again.
+
+With playback stopped and USB still disconnected, the owner powered the
+N3 fully off and back on. The screen and controls worked at startup. The
+same clip played again for about 10 seconds and the menu responded after
+exiting playback.
+
+The owner intentionally enabled **OTG Wired Connection to Computer**.
+With USB connected and playback stopped, the N3 displayed
+`OTG Wired Connection` in red and disabled Album. The [Linux check](README.md#read-only-n3-hardware-diagnostics)
+identified the N3 at 480 Mbit/s with eight interfaces. The RNDIS link had
+carrier and no host IPv4 address. A separate check of the same USB port
+found a USB storage interface and a read/write exFAT mount. The Album
+restriction appeared before any manual address assignment or streaming.
+
+The owner left USB connected while we unmounted only the N3 volume on
+Omarchy. After closing and reopening the menu, Album was still greyed
+out and the red OTG text remained. Linux confirmed the volume was still
+unmounted and the RNDIS link was up. Unmounting the filesystem alone
+did not restore Album.
+
+When the owner unplugged USB without restarting the goggles, Linux no
+longer detected a DJI device. Album became selectable and the clip played
+again. The red OTG text remained visible. Treat the text, host USB
+detection and ability to play video as separate observations.
+
+Before the final power cycle, the owner selected **Exit** under **About →
+OTG Wired Connection to Computer**. After restart the red text was gone
+and Album and the controls worked. We did not check the text between Exit
+and shutdown or test USB with OTG left off. This run cannot isolate which
+step cleared the text or whether an ordinary USB connection disables Album.
+
+The recording stayed on the goggles. Its codec, resolution and frame rate
+were not measured. This checks the built-in player and controls. It leaves
+PC video input, display buffer release and recovery after interruption of
+the experimental receiver unverified.
+
 ### Can another stock process restart the screen?
 
 The [archive checks](../tests/test_linux_n3_archive.py) account for all
@@ -2248,7 +2291,9 @@ driver contract. Does each normal or release return preserve the submitted
 its memory handle, including on a failed release? Until those questions are
 answered, keep descriptor copies confined to the PC model.
 
-Keep the firmware restriction until there is evidence for actual H.264 playback
+The [stock playback test](#stock-playback-on-the-owners-n3) established
+normal playback and menu response on the owner's N3 before and after a
+power cycle. Keep the firmware restriction until there is evidence for PC-sent H.264 playback
 and return of the normal DJI display after a clean stop, failed startup, USB
 interruption and restart on 0600.
 
