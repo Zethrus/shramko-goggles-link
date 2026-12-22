@@ -752,6 +752,50 @@ respectively are `ev_e7b36f1f362ee2cf2f7223c869d49139418b6e9568ea9e8dee7c5e8f0cd
 and `ev_b926325f0c53d0a9f78e81ea7bcf65ac395d9f39c508c37fc67fa3efa8ded98d`.
 The null argument and error path were checked in AArch64 disassembly.
 
+### What happens to the last frame in DJI's 0600 software?
+
+**One stock component expects the same descriptor address back.** This
+supports checking pointer identity in the PC model. It leaves the last
+driver access to the underlying memory unresolved.
+
+In `libOmxLiveDispSink.so`, the path through `_returnLastHoldBuffer`
+(0x19970) with a held picture allocates an internal frame and copies the
+pixels (0x19b04). It waits for sync **before** pushing that frame
+(0x19cc8–0x19cd8). The PC descriptor copy still shares the original
+pixels. Neither the sync wait nor a successful push confirms their return.
+
+The sink registers the callback at 0x17110 via 0x16b38. It forwards the
+HAL's third argument unchanged to `frameReturnCallback`. The comparison
+at 0x197b8–0x197c0 uses the same pointer slot (offset 0x540) as the push.
+A match clears the internal hold flags at 0x198c4. Separately, `deinit`
+calls release at 0x112d4 and takes an assertion path on error. On the
+successful close path it cleans up the internal allocation after 0x114f0.
+This does not establish that every stop submits a replacement picture.
+
+In `libOmxDispSink.so`, `stopVideo` waits 40 ms before releasing a valid
+plane (0xf70c–0xf718). Only −1012 triggers a 100 ms wait and one retry
+(0xf720–0xf77c). The method can log failure and still return zero at
+0xf87c. In the 0600 HAL, a failed release ioctl at 0xcca88 maps to
+**−1001** at 0xccb28. After a successful ioctl, the optional display IQ
+cleanup at 0xccc84 can propagate a separate error via 0xcc8f0 before any
+release callbacks. We have no evidence that this hook is active for
+VIDEO0 or produces −1012. Keep the release result separate from the
+frame count, and do not use either delay as a cleanup deadline.
+
+The [offline checks](../tests/test_linux_n3_hal.py) pin both 0600 files
+and verify their HAL imports. The 0600 and 0900 indexes match 423 of 424
+records in `libOmxDispSink.so`, including `stopVideo`. Only 245 records
+match between the 614 and 714 in `libOmxLiveDispSink.so`. Its last-frame
+helpers, return callback, buffer processing and deinitialization all
+differ by indexed size or signature. These comparisons use normalized
+function records. They cannot identify the runtime path on either release.
+
+ELF addresses above were checked with AArch64 disassembly. REA records
+for the live sink, regular sink and optional cleanup are
+`ev_451d1eaec669a272449d4130c5420a20e9a033e3531f24a3e67b34c8f02de6ec`,
+`ev_7095ff6104b2c1352fc2e119aeed7991624566221ffe7bf5f3c7879a71d9911c`
+and `ev_d94cd14af5db5fffcb35ca25e36d49ce88776d9f0255cc772756c4854edf896d`.
+
 ### Which kernel contains the 0600 display driver?
 
 The Assistant cache identifies **5.4.123-rt59-g3dd1c5c18648-ab24631**.
@@ -1193,6 +1237,7 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Host control pipe closed with the video socket still open | The watchdog detected link loss. The receiver drained the same buffers and exited cleanly. |
 | Host lost and callback for buffer 2 withheld | The receiver reported an unconfirmed release after an 80 ms test deadline and exited with code 4 without returning buffer 2 to the decoder. |
 | Release fails after reading all six handles | No release callbacks were delivered. The receiver retained all three outstanding buffers and exited with code 4. |
+| Normal callbacks return all four submitted frames before plane release fails | The receiver exited with code 4 despite balanced frame counts. The session guard refused a retry. |
 | Close reports success without explicit release or further normal callbacks | No held buffer was recycled. The receiver exited with code 4 and the shared session lock prevented a retry. |
 | Reported count of seven | The model rejected the result before reading any handles and reported unconfirmed release. |
 | Original decoder address returned instead of the submitted copy | The bytes and memory handle matched, but the address differed. Buffer 2 stayed held. |
@@ -1559,8 +1604,9 @@ Carrier stayed up with no temporary address, subnet route, profile or
 checkpoint left. No video was sent to the goggles.
 
 The [one-picture test](#one-picture-without-buffer-reuse) removes frame
-reuse from the first PC experiment. It cannot prove that the kernel has
-stopped reading the last frame. The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
+reuse from the first PC experiment. The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software)
+checks descriptor identity, but its callback cannot prove that the kernel
+has stopped reading the last frame. The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted
 `user_ctx` address? What guarantees the last access to each descriptor and

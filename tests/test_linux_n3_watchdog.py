@@ -518,7 +518,7 @@ def five_packets(encoder):
     return [n3.video.frame_au(unit) for unit in units]
 
 
-RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'lost confirmation')
+RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'lost confirmation')
 SINGLE_CASES = ('single', 'single-leftover', 'single-missing', 'single-frozen', 'single-partial', 'single-eof')
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 
@@ -1098,6 +1098,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     ('stop', b'DBC', None), ('link lost', b'DBC', None), ('late-reader', b'DBC', None),
     ('incomplete', b'DB', 'frame 2 still held'), ('rewritten', b'DB', 'frame 2 still held'),
     ('release-error', b'', 'frame 1 still held'), ('oversized', b'', 'frame 1 still held'),
+    ('drained-error', b'DBC', 'plane release failed after all frame returns'),
     ('close-only', b'', 'frame 1 still held'),
     ('blocked-reader', b'DBC', 'pop reader still active'),
 ])

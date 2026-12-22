@@ -172,6 +172,19 @@ def check_stock_interfaces(extract, version):
         expected.update('duss_hal_' + suffix for suffix in cleanup)
         assert expected <= imports, (name, sorted(expected - imports))
 
+    if version == '0600':
+        for name, digest in [
+            ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
+            ('libOmxLiveDispSink.so', '1e14211719d5ec1af425c915f3403c4233827d9863dbf937d21ecc5aa20837e3'),
+        ]:
+            path = extract(name)
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
+            report, needed, _ = _elf(path)
+            assert 'libduml_hal.so' in needed
+            imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_display_(\w+)', report))
+            assert {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal',
+                    'release_plane', 'close'} <= imports, name
+
 
 def test_n3_library_elf():
     filename = os.getenv('N3_ELF_FILE')
@@ -270,6 +283,8 @@ def test_n3_video_inventories():
         assert old[path][1] != new[path][1]
     for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
                                 ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),
+                                ('lib64/libOmxDispSink.so', 101024, 101024),
+                                ('lib64/libOmxLiveDispSink.so', 178240, 224304),
                                 ('etc/display_frame_rate_map.json', 2158, 5122)]:
         assert (old[path][0], new[path][0]) == (before, after) and old[path][1] != new[path][1]
 
@@ -338,6 +353,7 @@ def test_n3_hal_function_indexes():
         data = (Path(directory) / filename).read_bytes()
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
+                                             'libOmxDispSink.so', 'libOmxLiveDispSink.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
@@ -395,9 +411,19 @@ def test_n3_hal_function_indexes():
         assert sum(old[library].values()) == sum(new[library].values()) == count
         assert sum((old[library] & new[library]).values()) == matches
 
-    for library, before, after, matches in [('libdisp_eng.so', 93, 95, 41), ('lib_vc_decoder.so', 1212, 1212, 446)]:
+    for library, before, after, matches in [('libdisp_eng.so', 93, 95, 41), ('lib_vc_decoder.so', 1212, 1212, 446),
+                                             ('libOmxDispSink.so', 424, 424, 423),
+                                             ('libOmxLiveDispSink.so', 614, 714, 245)]:
         assert sum(old[library].values()) == before and sum(new[library].values()) == after
         assert sum((old[library] & new[library]).values()) == matches
+
+    # Compare actual methods, excluding import stubs. The two sinks share several names.
+    lifecycle = {'returnLastHoldBuffer', 'frameReturnCallback', 'processBuffer', 'deinit'}
+    for library, extra, same in [('libOmxDispSink.so', 'stopVideo', True),
+                                 ('libOmxLiveDispSink.so', '_returnLastHoldBuffer', False)]:
+        for method in lifecycle | {extra}:
+            a, b = [{(s, h) for n, s, h in index[library] if n == method and s > 16} for index in (old, new)]
+            assert len(a) == len(b) == 1 and (a == b) == same, (library, method)
 
     def sizes(index):
         return Counter((name, size) for name, size, _ in index['lib_vc_decoder.so'].elements())

@@ -14,7 +14,7 @@ static int recovery, attempts, output_index;
 static int automatic, client, watchdog;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
-              CLOSE_ONLY } callback_case;
+              CLOSE_ONLY, DRAINED_ERROR } callback_case;
 static display_desc_t copies[10];
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
@@ -46,6 +46,7 @@ static void prepare_stream(void)
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
+    if (!strcmp(progress, "drained-error")) callback_case = DRAINED_ERROR;
     if (!strcmp(progress, "oversized")) callback_case = OVERSIZED;
     if (!strcmp(progress, "rewritten")) callback_case = REWRITTEN;
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
@@ -284,11 +285,16 @@ static void release_plane(void)
         batch.frames[5] = ctx->frm_desc[2];
     }
     int returned = 0;
+    if (callback_case == DRAINED_ERROR) {
+        // Normal pop finishes first. The subsequent release fails with an empty batch.
+        assert(dispatch_batch(batch, 0) == 3);
+        batch.count = 0;
+    }
     if (callback_case == CLOSE_ONLY) {
         // The 0600 close fallback supplies no result buffer and ignores the helper error.
         fprintf(stderr, "display close returned zero without release callbacks\n");
     } else {
-        returned = dispatch_batch(batch, callback_case == RELEASE_ERROR);
+        returned = dispatch_batch(batch, callback_case == RELEASE_ERROR || callback_case == DRAINED_ERROR);
         assert(returned == (callback_case == RELEASE || reading ? 3 :
                             callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
     }
@@ -321,6 +327,10 @@ static void release_plane(void)
         assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
     }
     assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
+    if (returned < 0) {
+        fprintf(stderr, "release unconfirmed: plane release failed after all frame returns\n");
+        _Exit(4);
+    }
     assert(ctx->st_decoded == 5 && !ctx->st_reclaimed && !ctx->st_errors);
 }
 
