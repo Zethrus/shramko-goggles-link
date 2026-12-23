@@ -532,6 +532,9 @@ SINGLE_RESULTS = {
 COPY_LINK_LOSS = ('single-copy-link', 'single-copy-link-blocked', 'single-copy-reset')
 SINGLE_CASES = (*SINGLE_RESULTS, 'single-frozen', 'single-partial')
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
+# Screen visible, controls responsive, two luma samples outside the menu.
+FIRST_PICTURE = (True, True, b'\x10\xeb')
+NEXT_PICTURE = (True, True, b'\xeb\x10')
 
 
 def session_tree(root):
@@ -573,11 +576,13 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             raise OSError('simulated missing confirmation')
         return 'running' if running.value else 'stopped'
 
+    pictures = iter((FIRST_PICTURE, NEXT_PICTURE))
+
     def observe_ui():
         if fault == 'ui check':
-            control.send('awaiting screen and buttons')
+            control.send('awaiting screen, buttons and video')
             return control.recv()
-        return True, True  # Other scenarios simulate a working screen and buttons.
+        return FIRST_PICTURE if fault == 'frozen picture' else next(pictures)
 
     display.status = status
     display.observe_ui = observe_ui
@@ -677,7 +682,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             os.close(scratch)
 
     check_rollback = renewal is not None or fault in FILE_CONFLICTS or fault in (
-        'log-only', 'ui check', 'restart failed', 'status lost')
+        'log-only', 'ui check', 'frozen picture', 'restart failed', 'status lost')
     staged = root is not None and (single or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
     timeout = 1 if fault == 'log-only' else 3 if single else None
     try:
@@ -803,8 +808,20 @@ def test_guard_file_cleanup_after_crash(tmp_path, fault):
             assert retry() == 'display busy'
 
 
-@pytest.mark.parametrize('fault', ['blank', 'buttons frozen', 'no reply', 'service exited', 'healthy'])
-def test_guard_requires_responsive_ui_after_rollback(fault):
+@pytest.mark.parametrize('fault, observations', [
+    ('blank', [(False, True, b'\x10\xeb')]),
+    ('buttons frozen', [(True, False, b'\x10\xeb')]),
+    ('missing video', [(True, True)]),
+    ('no reply', [None]),
+    ('one picture', [FIRST_PICTURE, None]),
+    ('frozen picture', [FIRST_PICTURE, FIRST_PICTURE]),
+    ('wrong picture', [FIRST_PICTURE, (True, True, b'\x10\xec')]),
+    ('out of order', [NEXT_PICTURE]),
+    ('buttons stopped', [FIRST_PICTURE, (True, False, b'\xeb\x10')]),
+    ('service exited', [FIRST_PICTURE, NEXT_PICTURE]),
+    ('healthy', [FIRST_PICTURE, NEXT_PICTURE]),
+])
+def test_guard_requires_responsive_ui_after_rollback(fault, observations):
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     with recovery_process(ctx, lease, running, 'ui check') as (_, control, receive):
@@ -813,9 +830,10 @@ def test_guard_requires_responsive_ui_after_rollback(fault):
         if fault == 'service exited':
             running.value = False
         control.send('restored')
-        assert receive() == 'awaiting screen and buttons' and not lease.acquire(False)
-        if fault != 'no reply':
-            control.send((fault != 'blank', fault != 'buttons frozen'))
+        for observation in observations:
+            assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
+            if observation is not None:
+                control.send(observation)
         assert receive() == ((0, {}) if fault == 'healthy' else 'display recovery unconfirmed')
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
         if fault == 'healthy':
@@ -984,7 +1002,8 @@ def test_guard_during_startup(fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost') + FILE_CONFLICTS)
+@pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost',
+                                   'frozen picture') + FILE_CONFLICTS)
 def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
@@ -1043,6 +1062,10 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             log.parent.rmdir()
             control.send('restored')
             assert receive() == 'file conflict during playback'
+        elif fault == 'frozen picture':
+            assert receive() == 'awaiting rollback' and running.value
+            control.send('restored')
+            assert receive() == 'display recovery unconfirmed' and running.value
         elif fault in ('restart failed', 'status lost'):
             assert receive() == receive() == ('restart', owner)
             assert receive() == 'awaiting rollback' and not lease.acquire(False)
@@ -1058,7 +1081,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             socket.create_connection(address, timeout=1).close()
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault in ('restart failed', 'status lost') or fault in FILE_CONFLICTS:
+        if fault in ('restart failed', 'status lost', 'frozen picture') or fault in FILE_CONFLICTS:
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
@@ -1650,7 +1673,7 @@ def test_watchdog_session_sender_crash(stream_receiver, monkeypatch, frozen, bot
 
 @watchdog_session
 @pytest.mark.parametrize('encoder', ['pipewire'])
-@pytest.mark.parametrize('fault', ['responsive', 'suspended'])
+@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'frozen picture'])
 def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
     from test_linux_n3_pipewire import generated_monitor
 
@@ -1694,10 +1717,16 @@ def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
                 sender.close()
         # Only a successful namespace exit confirms the original snapshot and no checkpoint.
         events.send('restored')
-        status, exits = receive()
-        assert status == -signal.SIGKILL and watchdog in exits
-        assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
+        if fault == 'frozen picture':
+            assert receive() == 'display recovery unconfirmed' and running.value
+        else:
+            status, exits = receive()
+            assert status == -signal.SIGKILL and watchdog in exits
+            assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        assert retry()[0] == 'restart' and retry() == (0, {})
-    print(f'Supervisor lost, receiver {fault}, renewed timeout {renewal.value} s, retry passed')
+        if fault == 'frozen picture':
+            assert retry() == 'display busy'
+        else:
+            assert retry()[0] == 'restart' and retry() == (0, {})
+    print(f'Supervisor lost, {fault}, renewed timeout {renewal.value} s, retry decision verified')

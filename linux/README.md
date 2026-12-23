@@ -493,11 +493,13 @@ after renewal with a responsive or suspended receiver. Two more
 [kill both the watchdog and sender](N3_RECEIVER.md#simultaneous-watchdog-and-sender-failure).
 The surviving parent must restore the simulated display, the capture and encoder
 processes must exit and the isolated network must return to its original state.
-The final two [kill the supervisor](N3_RECEIVER.md#recovery-after-supervisor-death)
+The final three [kill the supervisor](N3_RECEIVER.md#recovery-after-supervisor-death)
 and require an independent process to hold the session lock through network rollback.
+The third simulates a frozen picture after restart. The next session must
+stay blocked even with a running service and responsive buttons.
 
 Use `-k watchdog_session_sender_crash` for the four sender crashes or
-`-k watchdog_session_supervisor_loss` for the two supervisor crashes.
+`-k watchdog_session_supervisor_loss` for the three supervisor crashes.
 Omit `N3_TEST_ENDURANCE=1` for short runs that finish before renewal.
 The crash tests use Linux `/proc` and `os.pidfd_open` to track the video
 processes. They send signals only to their own test processes.

@@ -2239,15 +2239,24 @@ supervisor with the video socket still open.
 | Suspended receiver | The recovery process reaps the receiver after `SIGKILL`. |
 | Restart fails | After three attempts the next session is refused. |
 | Restart succeeds but no status reply arrives | Recovery remains unconfirmed and the next session is refused. |
-| Service exits during network rollback | A fresh service check prevents a retry even if both simulated UI checks pass. |
+| Service exits during network rollback | A final service check prevents a retry even if both video observations pass. |
 | Screen blank, buttons frozen or observation timed out | The shared lock stays held even with a running service. |
+| Last picture frozen with responsive controls | Repeating the first video sample leaves recovery unconfirmed and prevents a retry, including after supervisor loss with x264 or NVENC. |
 
 The guard checks network rollback even when service recovery fails. After
-rollback, it requires a fresh simulated observation of the screen and button
-response, then checks the service again before allowing another session.
-The test supplies both observations over a private pipe in the UI fault cases.
-The 200 ms request limit applies only to the PC simulation. There is no
-corresponding hardware probe.
+rollback, it requests two observations of a simulated moving pattern outside
+the menu. Two brightness samples must change from dark/light (16, 235) to
+light/dark (235, 16), in order. Both observations must also report a visible
+screen and responsive buttons. A missing sample, an unrelated change or a
+reply containing only screen and button status keeps the lock held. The
+guard checks the service again before allowing another session.
+
+The two observations share a 200 ms deadline in the PC simulation. The
+test supplies the pattern separately from the encoded video. This checks
+the recovery decision when [Gallery exits on timeout](#does-leaving-gallery-confirm-that-live-view-recovered)
+or the menu still responds over a frozen image. It cannot measure the
+physical screen or distinguish a static scene from a stalled feed without
+a known moving reference.
 
 Each video case checks that a competing session is refused, the old
 listener closes and a retry succeeds only after confirmed recovery.
@@ -2267,6 +2276,13 @@ had its temporary address. Both retries succeeded after the lab verified
 the original profiles, device state, addresses, routes and absence of
 checkpoints. A separate test withheld rollback confirmation and verified
 that another session could not acquire the lock.
+
+With a frozen picture, the same test refused the retry both before and
+after checkpoint renewal. In the longer run NetworkManager renewed the
+timeout to 120 seconds. The isolated network returned to its original
+state with no checkpoint remaining. The simulated display service stayed
+up and the buttons responded, but the repeated video sample kept the
+session locked.
 
 The recovery process must survive. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the

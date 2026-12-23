@@ -383,10 +383,13 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
     if expired or (require_release and (status != 0 or markers != b'SR')):
         raise RuntimeError('receiver release unconfirmed')
     if stop_requested:
-        # A service can exit during rollback or stay running with a frozen UI.
+        # Read the simulated video layer separately from the responsive menu overlay.
+        deadline = time.monotonic() + SERVICE_TIMEOUT
         try:
-            if (_request(display, display.observe_ui) != (True, True)
-                    or _request(display, display.status) != 'running'):
+            for patch in (b'\x10\xeb', b'\xeb\x10'):
+                if _request(display, display.observe_ui, deadline) != (True, True, patch):
+                    raise RuntimeError('display recovery unconfirmed')
+            if _request(display, display.status) != 'running':
                 raise RuntimeError('display recovery unconfirmed')
         except (OSError, EOFError) as exc:
             raise RuntimeError('display recovery unconfirmed') from exc
