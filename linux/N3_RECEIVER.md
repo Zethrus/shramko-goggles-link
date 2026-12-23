@@ -2418,7 +2418,10 @@ at the tenth decoder submission, even if the sender leaves the socket
 open or sends an eleventh picture. Each picture gets a separate display
 descriptor, handle and copy of both padded NV12 planes. Ten pictures
 represent about 167 ms at 60 fps and use 33,177,600 bytes for display
-pixels alone. The test checks picture contents and ownership without
+pixels alone. The PC reserves and writes all ten buffers before
+`init_pipeline` opens the simulated ION device or enables VIDEO0.
+Each display submission checks the plane sizes and uses its own slot
+exactly once. The test checks picture contents and ownership without
 timing physical presentation.
 
 Decoder slots 0 and 1 are reused for pictures nine and ten. A paused
@@ -2434,20 +2437,31 @@ The simulator frees the copies after the return worker exits.
 | Ten pictures, or eleven offered | Ten completions. The receiver exited cleanly and a retry succeeded. |
 | EOF after four pictures | Four completions and exit code 5. |
 | Sender goes silent partway through picture nine | Eight completions. The independent three-second deadline stopped the session. |
-| Allocation fails on picture nine | Eight completions and exit code 4. |
+| Reservation fails at any slot from 1 through 10 | All earlier reservations freed, zero submissions or completions and exit code 4. |
 | Picture nine's callback is missing or the release batch fails | Nine or eight completions respectively and exit code 4. |
 | The reader remains blocked after release | All ten completions arrived. The reader missed the 80 ms test deadline and the receiver exited with code 4. |
 
-Every failure prevented a retry. All 16 synthetic x264 and NVENC cases
-also passed with a private NetworkManager instance and virtual adapters
-on Omarchy. Set `N3_TEST_WATCHDOG_SESSION=1` to include that rollback check.
-A separate local run replayed seven cases from each of the three
-keyframes in the [Liftoff recording](#can-album-index-a-pc-generated-mp4).
-All 21 runs matched the expected completion order and exit status. Only
-the synthetic tests exercised the silent sender.
+Every failure prevented a retry. The watchdog stops the simulated stock
+service before launching the receiver. Even an early reservation failure
+therefore requires a service restart. In all ten fault cases the watchdog
+observed that restart, waited for rollback and kept the session locked
+because receiver release was unconfirmed. These cases need no video socket.
+
+On Omarchy, separate address-space limits on the ordinary PC receiver
+forced real `malloc` failures at each slot. Each time, the receiver freed
+exactly the preceding allocations and exited with code 4. The ten injected
+failures also passed AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer.
+
+All 14 synthetic x264 and NVENC playback cases passed with a private
+NetworkManager instance and virtual adapters. Set `N3_TEST_WATCHDOG_SESSION=1`
+to include that rollback check. A separate local run replayed six cases
+from each of the three keyframes in the
+[Liftoff recording](#can-album-index-a-pc-generated-mp4).
+All 18 runs matched the expected submission order, return order and exit
+status. Only the synthetic tests exercised the silent sender.
 
 ```bash
-N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_requires_receiver_release -k burst
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_burst_allocation_failure or (guard_requires_receiver_release and burst)'
 ```
 
 The PC can join its own reader. This experiment cannot establish when
@@ -2462,7 +2476,7 @@ firmware restriction remains in place.
 requires **65.17 MiB** for input, decoder output and retained pixels.
 The [pipeline test](../tests/n3_receiver_pipeline.c) totals the requests
 from the bundled receiver. The [stream test](../tests/n3_receiver_stream.h)
-checks the combined size after the tenth successful copy allocation.
+checks the combined size after pipeline initialization, before accepting video.
 
 | Buffers held together | Count | Bytes each | Total bytes |
 |---|---:|---:|---:|
@@ -2503,10 +2517,10 @@ The public ION header assigns DMA heap **type** 2, while debug data in
 `odcma_drv.ko` assigns 4. Neither enum establishes which heap **IDs**
 the mask selects on a running N3.
 
-Keep the live path disabled. The next offline check is to reserve the
-entire copy pool before the first simulated display submission and test
-cleanup when any reservation fails. Even successful reservation would
-leave the driver's final read and stock display recovery unverified.
+Keep the live path disabled. The PC reserves only the copies up front.
+The bundled receiver still requests its input and decoder pools after
+enabling VIDEO0. A successful copy reservation cannot establish whether
+those later allocations will succeed or when the driver finishes reading.
 
 REA records for HAL allocation, heap status, libion and decoder allocation
 respectively are `ev_04fa775bf577bc1648ee2d06377bcf5f5e314afe941c99c4400410d30f912208`,

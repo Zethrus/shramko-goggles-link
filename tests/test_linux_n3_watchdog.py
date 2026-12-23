@@ -527,7 +527,7 @@ RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'dr
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 BOUNDED_RESULTS = {
     'burst': (0, 10), 'burst-extra': (0, 10), 'burst-short': (5, 4),
-    'burst-alloc': (4, 8), 'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
+    'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
     'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
     'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
@@ -622,7 +622,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
-    bounded = fault in BOUNDED_CASES
+    reservation_failure = fault.startswith('burst-alloc-')
+    bounded = fault in BOUNDED_CASES or reservation_failure
 
     def crash(watchdog=None):
         child = display.child
@@ -687,6 +688,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
 
         with link() as (host, pc):
             def launch(spawn):
+                if reservation_failure:
+                    return spawn(receiver, env=dict(os.environ, N3_WATCHDOG_PROGRESS=fault), stderr=log_fd)
                 if fault == 'log-only':
                     script = "import os,time\nfor i in range(400):\n os.write(2, b'waiting\\n'); time.sleep(.01)"
                     return spawn(sys.executable, '-I', '-c', script, stderr=log_fd)
@@ -1166,7 +1169,31 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
+@pytest.mark.parametrize('encoder', ['x264'])
+@pytest.mark.parametrize('slot', range(1, 11))
+def test_guard_burst_allocation_failure(stream_receiver, encoder, slot, tmp_path):
+    """No listener or sender. Reservation must fail before the first pipeline step."""
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    root = session_tree(tmp_path)
+    log = root / n3.video.DEVICE_LOG.lstrip('/')
+    with recovery_process(ctx, lease, running, f'burst-alloc-{slot}', stream_receiver,
+                          root=root) as (owner, control, receive):
+        event, supervisor = receive()
+        assert event == 'restart' and supervisor != owner and running.value
+        assert receive() == ('bounded exit', 'receiver exited', 4, 0)
+        assert receive() == 'awaiting rollback' and not lease.acquire(False)
+        assert log.read_bytes() == f'burst reservation failed at slot {slot}, freed {slot - 1}\n'.encode()
+        log.unlink()
+        log.parent.rmdir()
+        control.send('restored')
+        assert receive() == 'receiver release unconfirmed'
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        assert retry() == 'display busy'
+
+
 def check_burst_log(contents, packets, fault, confirmed):
+    assert contents.startswith(b'burst reserved 33177600 bytes\nion: open+start ok\n')
     if confirmed:
         raw = reference_nv12(b''.join(packet[4:] for packet in packets[:10]))
         size = 1920 * 1080 * 3 // 2
@@ -1182,7 +1209,6 @@ def check_burst_log(contents, packets, fault, confirmed):
             return  # The supervisor deadline interrupted the open socket.
         assert {
             'burst-short': b'incomplete burst: 4 pictures',
-            'burst-alloc': b'burst allocation failed at picture 9',
             'burst-missing': b'burst release unconfirmed: 1',
             'burst-error': b'burst release unconfirmed: -1',
             'burst-blocked': b'pop reader still active',

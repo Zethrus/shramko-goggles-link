@@ -16,15 +16,16 @@ static uint64_t refused_at;
 static int automatic, client, watchdog;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
-              BURST, BURST_ALLOC, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
+              BURST, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
               SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED } callback_case;
-enum { BURST_FRAMES = 10 };
+enum { BURST_FRAMES = 10, BURST_BYTES = 2048 * (1080 + 540) };
 static display_desc_t copies[BURST_FRAMES];
 static void *burst_pixels[BURST_FRAMES];
+static int burst_used;
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
@@ -60,6 +61,34 @@ static int copy_link_loss(void)
     return callback_case == COPY_LINK || callback_case == COPY_LINK_BLOCKED || callback_case == COPY_RESET;
 }
 
+static int free_burst(void)
+{
+    int freed = 0;
+    for (int k = 0; k < BURST_FRAMES; k++) {
+        if (!burst_pixels[k]) continue;
+        free(burst_pixels[k]);
+        burst_pixels[k] = NULL;
+        freed++;
+    }
+    return freed;
+}
+
+static void reserve_burst(int fail_slot)
+{
+    assert(!step && !submitted && !allocated);
+    for (int k = 0; k < BURST_FRAMES; k++) {
+        if (k + 1 != fail_slot) burst_pixels[k] = malloc(BURST_BYTES);
+        if (!burst_pixels[k]) {
+            int freed = free_burst();
+            fprintf(stderr, "burst reservation failed at slot %d, freed %d\n", k + 1, freed);
+            exit(4);
+        }
+        // Touch every page before starting the mock display. malloc alone can be lazy.
+        memset(burst_pixels[k], 0xa5, BURST_BYTES);
+    }
+    fprintf(stderr, "burst reserved %d bytes\n", BURST_FRAMES * BURST_BYTES);
+}
+
 static void prepare_stream(void)
 {
     const char *progress = getenv("N3_WATCHDOG_PROGRESS");
@@ -75,7 +104,11 @@ static void prepare_stream(void)
     if (!strcmp(progress, "guarded-stop")) callback_case = GUARDED_STOP;
     if (!strcmp(progress, "guarded-blocked")) callback_case = GUARDED_BLOCKED;
     if (!strcmp(progress, "burst")) callback_case = BURST;
-    if (!strcmp(progress, "burst-alloc")) callback_case = BURST_ALLOC;
+    int fail_slot = 0;
+    if (!strncmp(progress, "burst-alloc-", 12)) {
+        assert(parse_int_range(progress + 12, 1, BURST_FRAMES, &fail_slot) == 0);
+        callback_case = BURST;
+    }
     if (!strcmp(progress, "burst-missing")) callback_case = BURST_MISSING;
     if (!strcmp(progress, "burst-error")) callback_case = BURST_ERROR;
     if (!strcmp(progress, "burst-blocked")) callback_case = BURST_BLOCKED;
@@ -94,6 +127,7 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single-copy-link")) callback_case = COPY_LINK;
     if (!strcmp(progress, "single-copy-link-blocked")) callback_case = COPY_LINK_BLOCKED;
     if (!strcmp(progress, "single-copy-reset")) callback_case = COPY_RESET;
+    if (burst_test()) reserve_burst(fail_slot);
     if (single_test() || burst_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
@@ -205,17 +239,10 @@ static void end_pixel_read(struct timespec limit);
 static int display_burst(int i, void *original)
 {
     int k = output_index - 1;
-    assert(k >= 0 && k < BURST_FRAMES && i == k % 8 && !burst_pixels[k]);
-    size_t bytes = GET_U32(original, 0x60) + GET_U32(original, 0x6c);
-    assert(bytes == 3317760);
-    if (callback_case != BURST_ALLOC || k != 8) burst_pixels[k] = malloc(bytes);
-    if (!burst_pixels[k]) {
-        fprintf(stderr, "burst allocation failed at picture %d\n", k + 1);
-        _Exit(4);
-    }
-    // Each retained copy has the same checked plane lengths. Exclude the test reader's snapshot.
-    if (k == BURST_FRAMES - 1) assert(pool_bytes + BURST_FRAMES * bytes == 68337664);
-    memcpy(burst_pixels[k], ctx->frm_va[i], bytes);
+    assert(k == burst_used && k < BURST_FRAMES && i == k % 8 && burst_pixels[k]);
+    assert(GET_U32(original, 0x60) == 2048 * 1080 && GET_U32(original, 0x6c) == 2048 * 540);
+    memcpy(burst_pixels[k], ctx->frm_va[i], BURST_BYTES);
+    burst_used++;
     void *copy = display_copy(ctx, original, copies, BURST_FRAMES, 0);
     assert(copy == copies[k].bytes);
     void *handle = &burst_pixels[k];
@@ -662,6 +689,7 @@ static void release_last_frame(void)
 
 static void check_stream(void)
 {
+    if (burst_test()) assert(pool_bytes + BURST_FRAMES * BURST_BYTES == 68337664);
     decoder = avcodec_alloc_context3(NULL);
     assert(decoder);
     decoder->thread_count = 1;
@@ -789,7 +817,10 @@ static void close_stream(void)
 {
     assert(!last.held);
     free(last.pixels);
-    for (int k = 0; k < BURST_FRAMES; k++) free(burst_pixels[k]);
+    if (burst_test()) {
+        int freed = free_burst();
+        assert(freed == BURST_FRAMES && burst_used == BURST_FRAMES);
+    }
     for (int i = 0; i < MAX_HELD_SLOTS; i++) assert(!ctx->held[i].in_use);
     for (int i = 0; i < 8; i++) {
         assert(!ctx->strm_busy[i]);
