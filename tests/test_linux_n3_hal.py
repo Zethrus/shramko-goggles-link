@@ -449,10 +449,34 @@ def _check_video_profiles(extract, config, names, player):
             'duss_hal_detach_vdec'} <= _imports(report) & _exports(wrapper)
 
 
+def _check_album(extract):
+    """Check the staged clip's name against the 0600 scanner, without opening a card."""
+    config = json.loads(extract('media_file2.json', 'etc').read_bytes())
+    assert '.MP4' in config['capability']['video']
+    assert config['policy']['only_dji_products'] is False and config['policy']['do_file_recover'] is True
+    rule, = (r for r in config['rules'] if r['name'] == 'dcf')
+    assert (rule['l1_dir_no_lower'], rule['dir_postfix']) == (100, 'MEDIA')
+    assert (rule['file_prefix'], rule['file_no_lower']) == ('DJI_', 1)
+    plugin, = (p for p in config['plugins'] if p['name'] == 'dcf')
+    assert plugin['dl_path'] == '/system/lib64/libmf_fnm_dcf2.so'
+    assert plugin['creator'] in _exports(_elf(extract('libmf_fnm_dcf2.so'))[0])
+    server = extract('libmedia_file_server.so')
+    pattern = rb'^/mnt/media_rw/[^/]+/DCIM/[0-9]{3}MEDIA/DJI_[0-9]{4}_?[0-9]{0,3}\.[A-Za-z0-9]{3,4}$'
+    assert pattern + b'\0' in server.read_bytes()
+    assert re.fullmatch(pattern, b'/mnt/media_rw/example/DCIM/100MEDIA/DJI_0001.MP4')
+    common = _exports(_elf(extract('libmf_fnm_common.so'))[0])
+    assert {'mf2_get_scan_policy', 'mf2_get_recover_policy', 'mf2_is_valid_ext', 'mf2_fnm_get_ready_file',
+            'media_file_do_parse'} <= _imports(_elf(server)[0]) & common
+    assert {'_ZN13Mp4FileParser9parse' + box + 'EP12mf_file_info'
+            for box in ('MVHD', 'TKHD', 'MDHD', 'STSZ')} <= common
+
+
 def _check_stock_player(extract):
     """Pin the inspected 0600 player path without loading any device libraries."""
     service = json.loads(extract('dji_media_service.json', 'etc').read_bytes())
     assert service['modules']['mdc_server']['loadable'] is False
+    assert service['modules']['media_file']['loadable'] is True
+    _check_album(extract)
     modes = service['modes']
     assert modes['default_workmode'] == 'liveview'
     assert {name for name, mode in modes.items() if name != 'default_workmode' and mode['supportable']} == {

@@ -613,6 +613,24 @@ preserved its settings. After SIGKILL the observer saw the original profile
 at 0.03 s and checkpoint expiry at 90.12 s. A new temporary address test
 then succeeded and restored the profile again.
 
+### Prepare an N3 Album test clip on the PC
+
+```bash
+python linux/n3_linux.py --album-clip
+```
+
+This creates `work/n3-album/DCIM/100MEDIA/DJI_0001.MP4` in the checkout.
+It uses six seconds of moving test patterns and the N3 sender's 1080p60
+H.264 NVENC settings. It needs FFmpeg with NVENC and FFprobe. It never
+captures the desktop, connects to goggles or copies anything to a card.
+It refuses an existing `work/n3-album`. Move that folder aside to repeat
+the test, or remove just the generated folder to undo it.
+
+The [0600 Album review](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4)
+explains why this is a playback candidate. For a later physical test use
+an empty spare card. The filename can collide with a real recording and
+the firmware can run file recovery during scanning.
+
 ### Offline codec comparison and recovery
 
 ```bash

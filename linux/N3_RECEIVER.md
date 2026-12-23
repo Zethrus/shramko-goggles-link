@@ -262,6 +262,47 @@ REA records for the core, configuration readers and source wrapper are
 `ev_0c645f9f5df348116514fcf18c0ef322f10a49d809e9f9dd614b34bc3baea0c2`
 and `ev_281803e31cfc1b1f6039870edc808ec30c505115b5717fd7f6a6dbee96e721dd`.
 
+### Can Album index a PC-generated MP4?
+
+**A six-second [test clip](README.md#prepare-an-n3-album-test-clip-on-the-pc)
+passes the PC checks.** Listing and playback on the N3 remain untested.
+The clip uses the sender's synthetic source and H.264 encoder settings.
+FFmpeg puts the resulting stream into an MP4 without re-encoding it.
+
+The [archive test](../tests/test_linux_n3_hal.py) checks the following
+evidence from 0600 build 24631. Addresses are relative to each ELF image.
+
+* The media file module is enabled. `media_file2.json` includes `.MP4`,
+  sets `only_dji_products` to false and enables file recovery. The DCF
+  rule starts at directory 100 and file 1. The DCF library scans `DCIM`
+  at `0x109f0`. The relative path `DCIM/100MEDIA/DJI_0001.MP4` fits the
+  mounted path pattern in `libmedia_file_server.so`.
+* In that server, `scanSingleDir` at `0x1d840` consults the scan policy.
+  It checks the extension through `isFileSupported` at `0x1f1d0` and
+  looks for an indexed record through `getReadyFileInfo` at `0x1f620`.
+  The scanner can call `doRecover`, which uses `duss_remux_recovery`.
+  Matching the name alone cannot guarantee an Album entry.
+* In `libmf_fnm_common.so`, `Mp4FileParser::doDetailParse` at `0x58b20`
+  finds the movie and video track. It reads the movie header, track
+  dimensions, media header and sample count. The generated MP4 has
+  `moov` before `mdat`, version-zero headers, one video track and no audio.
+
+On the Omarchy NVENC run, the MP4 contained 360 distinct 1920×1080
+H.264 High Level 4.2 pictures at 60 fps, with no B-frames. Keyframes
+were at 0, 2 and 4 seconds. The largest original access unit was 51,457
+bytes. Independent FFmpeg decodes to NV12 gave matching SHA-256 hashes
+for every frame before and after remuxing. The movie duration was
+6,000 ticks at 1,000 Hz and the video duration was 92,160 ticks at
+15,360 Hz. The timing table specifies 360 samples of 256 ticks each.
+
+For a physical check, use an empty spare card with the goggles powered
+off during card changes. Keep the normal recording card separate. With
+[USB disconnected](#why-did-album-stay-grey-after-unmounting-on-linux),
+check whether the clip appears, whether the pattern moves for six seconds
+and whether the menu responds after playback. A missing entry leaves
+decoder compatibility unknown. Even successful playback tests the stock
+file player only. Live transport and recovery remain unverified.
+
 ### Can stock live view receive video from the PC without Album?
 
 **No PC input was identified in the enabled 0600 live-view paths.** The

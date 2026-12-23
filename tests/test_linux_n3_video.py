@@ -916,6 +916,45 @@ def decoded_hashes(video, codec):
     return [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
 
 
+def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeypatch):
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe') or not shutil.which('timeout'):
+        pytest.skip('requires FFmpeg, FFprobe and timeout')
+    if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+        pytest.skip('requires FFmpeg with libx264')
+    monkeypatch.setattr(n3, 'ROOT', tmp_path)
+    monkeypatch.setattr(n3, 'FRAMES', 12)
+    cmd = x264_command(n3.FRAMES)
+    cmd[-3:-3] = ['-g', '6']
+    monkeypatch.setattr(n3, 'codec_trial_command', lambda codec: cmd)
+    assert n3.main(['--album-clip']) == 0
+    clip = tmp_path / 'work/n3-album/DCIM/100MEDIA/DJI_0001.MP4'
+    data = clip.read_bytes()
+    assert data.index(b'moov') < data.index(b'mdat')
+    frames = decoded_hashes(data, 'mov')
+    assert len(set(frames)) == 12
+    assert frames == decoded_hashes(subprocess.check_output(cmd, timeout=20), 'h264')
+    assert n3.main(['--album-clip']) == 1
+    assert clip.read_bytes() == data
+
+
+def test_album_clip_discards_failed_validation(tmp_path, monkeypatch):
+    monkeypatch.setattr(n3, 'ROOT', tmp_path)
+    monkeypatch.setattr(n3, 'check_h264_restart', lambda data: None)
+
+    def run(cmd, **kwargs):
+        if cmd[0] == 'ffprobe':
+            return subprocess.CompletedProcess(cmd, 0, stdout=b'{"streams":[]}', stderr=b'')
+        if cmd[-1] != 'pipe:1':
+            n3.Path(cmd[-1]).write_bytes(b'incomplete')
+        return subprocess.CompletedProcess(cmd, 0, stdout=b'h264')
+
+    monkeypatch.setattr(subprocess, 'run', run)
+    assert n3.main(['--album-clip']) == 1
+    assert not list((tmp_path / 'work').iterdir())
+    with pytest.raises(SystemExit):
+        n3.main(['--album-clip', '--desktop'])
+
+
 def hevc_command(encoder, frames, gop=None):
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         pytest.skip('requires FFmpeg and FFprobe')

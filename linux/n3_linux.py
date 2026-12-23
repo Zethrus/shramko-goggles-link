@@ -644,10 +644,10 @@ def probe_command(codec, *, live=False):
             'stream=codec_name,width,height,has_b_frames,nb_read_frames', '-of', 'json', 'pipe:0']
 
 
-def check_decode(output, frames, codec):
+def check_decode(output, frames, codec, **extra):
     streams = json.loads(output).get('streams')
     if streams != [dict(codec_name=codec, width=SIZE[0], height=SIZE[1], has_b_frames=0,
-                        nb_read_frames=str(frames))]:
+                        nb_read_frames=str(frames), **extra)]:
         raise ValueError('Unexpected decoded video: %s' % streams)
 
 
@@ -711,6 +711,34 @@ def codec_trial_command(codec):
     options[options.index('-c:v') + 1] = codec + '_nvenc'
     return ['ffmpeg', '-v', 'error', '-nostdin', *synthetic_input(), *options,
             '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
+
+
+def album_clip():
+    """Stage one synthetic MP4 in the checkout. Never select or mount removable storage."""
+    work = ROOT / 'work'
+    target = work / 'n3-album'
+    if work.is_symlink() or os.path.lexists(target):
+        raise ValueError('Need a local work directory and an unused work/n3-album path.')
+    data = subprocess.run(codec_trial_command('h264'), stdout=subprocess.PIPE, check=True, timeout=30).stdout
+    check_h264_restart(data)
+    work.mkdir(exist_ok=True)
+    relative = Path('DCIM/100MEDIA/DJI_0001.MP4')
+    with tempfile.TemporaryDirectory(dir=work) as folder:
+        stage = Path(folder) / target.name
+        clip = stage / relative
+        clip.parent.mkdir(parents=True)
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-n', '-r', str(FPS),
+                        '-f', 'h264', '-i', 'pipe:0', '-c:v', 'copy', '-movflags', '+faststart', str(clip)],
+                       input=data, check=True, timeout=30)
+        fields = 'codec_name,width,height,has_b_frames,nb_read_frames,avg_frame_rate,codec_tag_string,pix_fmt'
+        probe = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=' + fields,
+                                '-of', 'json', str(clip)], capture_output=True, check=True, timeout=20)
+        if probe.stderr:
+            raise ValueError(probe.stderr.decode(errors='replace')[:300])
+        check_decode(probe.stdout, FRAMES, 'h264', avg_frame_rate=f'{FPS}/1', codec_tag_string='avc1',
+                     pix_fmt='yuv420p')
+        stage.rename(target)
+    print(f'PC decoded {FRAMES} frames at 1080p{FPS}. Album playback untested.\n{target / relative}')
 
 
 def compare_codecs():
@@ -923,6 +951,7 @@ def main(argv=None):
     mode.add_argument('--selftest', action='store_true', help='send a synthetic pattern to a local receiver')
     mode.add_argument('--recovery-test', action='store_true', help='test a keyframe request and reconnect on localhost')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
+    mode.add_argument('--album-clip', action='store_true', help='create a synthetic H.264 MP4 under work/n3-album on the PC')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     mode.add_argument('--desktop-recovery', action='store_true', help='test recovery on one local monitor share (30 s)')
     mode.add_argument('--desktop-endurance', action='store_true', help='verify 5 minutes of uninterrupted local capture')
@@ -945,6 +974,9 @@ def main(argv=None):
             return report(args.n3_firmware)
         if args.compare_codecs:
             compare_codecs()
+            return 0
+        if args.album_clip:
+            album_clip()
             return 0
         if args.recovery_test:
             check_recovery(*recovery_stream(None, frames))
