@@ -514,18 +514,20 @@ def test_watchdog_rejects_overlap_and_ignores_old_pipe():
         assert display.attempts == 2 and display.state == 'running'
 
 
-def five_packets(encoder):
-    cmd = n3.command(frames=5) if encoder == 'nvenc' else x264_command(5)
+def video_packets(encoder, count=5):
+    cmd = n3.command(frames=count) if encoder == 'nvenc' else x264_command(count)
     data = subprocess.check_output(cmd, timeout=20)
     units = n3.video.split_aus(bytearray(data), flush=True)
-    assert [n3.video.analyze_au(unit)[1] for unit in units] == [1, 0, 0, 0, 0]
+    assert [n3.video.analyze_au(unit)[1] for unit in units] == [1] + [0] * (count - 1)
     return [n3.video.frame_au(unit) for unit in units]
 
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'drained-close',
                  'drained-ok', 'lost confirmation', 'guarded-stop', 'guarded-blocked')
 # Receiver exit and decoder completions are independent when the display holds its own copy.
-SINGLE_RESULTS = {
+BOUNDED_RESULTS = {
+    'burst': (0, 10), 'burst-extra': (0, 10), 'burst-short': (5, 4),
+    'burst-alloc': (4, 8), 'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
     'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
     'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
@@ -534,7 +536,7 @@ SINGLE_RESULTS = {
     'single-copy-link': (0, 1), 'single-copy-link-blocked': (4, 1), 'single-copy-reset': (0, 1),
 }
 COPY_LINK_LOSS = ('single-copy-link', 'single-copy-link-blocked', 'single-copy-reset')
-SINGLE_CASES = (*SINGLE_RESULTS, 'single-frozen', 'single-partial')
+BOUNDED_CASES = (*BOUNDED_RESULTS, 'single-frozen', 'single-partial', 'burst-stall')
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 # Screen visible, controls responsive, two luma samples outside the menu.
 FIRST_PICTURE = (True, True, b'\x10\xeb')
@@ -620,7 +622,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
-    single = fault in SINGLE_CASES
+    bounded = fault in BOUNDED_CASES
 
     def crash(watchdog=None):
         child = display.child
@@ -674,7 +676,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                     assert control.poll(2) and control.recv() == 'reset'
                 pc.close()
                 return
-            if single:
+            if bounded:
+                if fault == 'burst-stall' and returned == 8:
+                    control.send('eight returns')
                 return  # The receiver must stop independently of the host and its control pipe.
             if release:
                 pc.write(b'S')
@@ -693,9 +697,11 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                         env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
                         if release:
                             env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
-                        if single:
+                        if bounded:
                             env['N3_WATCHDOG_PROGRESS'] = (
                                 'single' if fault in ('single-leftover', 'single-partial', 'single-eof') else fault)
+                            if fault in ('burst-extra', 'burst-short', 'burst-stall'):
+                                env['N3_WATCHDOG_PROGRESS'] = 'burst'
                         env.pop('N3_AUTO_RECOVERY', None)
                         child = spawn(receiver, stdin=listener, env=env, stderr=log_fd)
                         control.send(('listen', listener.getsockname()))
@@ -724,10 +730,10 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                 pc.write(b'S')
             reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
                                on_progress=progress)
-            if single:
-                control.send(('single exit', reason, display.child.returncode, returned))
-                if reason != 'receiver exited' or returned != 1:
-                    raise RuntimeError('single picture unconfirmed')
+            if bounded:
+                control.send(('bounded exit', reason, display.child.returncode, returned))
+                if reason != 'receiver exited' or returned != (10 if fault.startswith('burst') else 1):
+                    raise RuntimeError('bounded playback unconfirmed')
                 return
             assert reason == 'stop'
             if release:
@@ -755,13 +761,13 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             os.close(scratch)
 
     check_rollback = renewal is not None or external_ui or fault == 'log-only'
-    staged = root is not None and (single or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
-    timeout = 1 if fault == 'log-only' else 3 if single else None
+    staged = root is not None and (bounded or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
+    timeout = 1 if fault == 'log-only' else 3 if bounded else None
     try:
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
             if root is None:
                 root = session_tree(Path(folder))
-            control.send(guard_session(display, lease, session, root=root, require_release=release or single,
+            control.send(guard_session(display, lease, session, root=root, require_release=release or bounded,
                                        stage=stage if staged else None,
                                        supervisor_timeout=timeout,
                                        confirm_cleanup=confirm_cleanup if check_rollback else None))
@@ -1077,7 +1083,7 @@ def test_guard_during_startup(fault):
 @pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost',
                                    *VIDEO_FAILURES) + FILE_CONFLICTS)
 def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
-    video = b''.join(five_packets(encoder))
+    video = b''.join(video_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     root = session_tree(tmp_path)
@@ -1160,15 +1166,45 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
+def check_burst_log(contents, packets, fault, confirmed):
+    if confirmed:
+        raw = reference_nv12(b''.join(packet[4:] for packet in packets[:10]))
+        size = 1920 * 1080 * 3 // 2
+        assert len(raw) == 10 * size
+        sums = [zlib.adler32(raw[i:i + size]) for i in range(0, len(raw), size)]
+        assert len(set(sums)) == 10
+        assert f'late NV12 shared {sums[0]} retained {sums[0]}\n'.encode() in contents
+        assert [line for line in contents.splitlines() if line.startswith(b'burst picture')] == [
+            f'burst picture {i} checksum {checksum}'.encode() for i, checksum in enumerate(sums, 1)]
+    else:
+        assert b'burst picture' not in contents
+        if fault == 'burst-stall':
+            return  # The supervisor deadline interrupted the open socket.
+        assert {
+            'burst-short': b'incomplete burst: 4 pictures',
+            'burst-alloc': b'burst allocation failed at picture 9',
+            'burst-missing': b'burst release unconfirmed: 1',
+            'burst-error': b'burst release unconfirmed: -1',
+            'burst-blocked': b'pop reader still active',
+        }[fault] in contents
+
+
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', RELEASE_CASES + SINGLE_CASES)
+@pytest.mark.parametrize('fault', RELEASE_CASES + BOUNDED_CASES)
 def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_path):
-    packets = five_packets(encoder)
-    video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
+    burst = fault.startswith('burst')
+    packets = video_packets(encoder, 11 if burst else 5)
+    if burst:
+        count = {'burst-extra': 11, 'burst-short': 4, 'burst-stall': 8}.get(fault, 10)
+        video = b''.join(packets[:count])
+        if fault == 'burst-stall':
+            video += packets[count][:9]
+    else:
+        video = packets[0] if fault in BOUNDED_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop') or (
-        fault not in COPY_LINK_LOSS and SINGLE_RESULTS.get(fault) == (0, 1))
+    confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop', 'burst', 'burst-extra') or (
+        fault not in COPY_LINK_LOSS and BOUNDED_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
@@ -1184,7 +1220,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             assert phase == 'listen'
             client.connect(address)
             assert n3.feedback(client) == b'N3H\x01'
-            if fault in SINGLE_CASES:
+            if fault in BOUNDED_CASES:
                 startup = log.stat()
                 assert startup.st_size > 0
             client.sendall(video)
@@ -1193,9 +1229,11 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))
                 client.close()
                 control.send('reset')
-            if fault == 'single-eof':
+            if fault in ('single-eof', 'burst-short'):
                 client.shutdown(socket.SHUT_WR)
-            if fault == 'single-partial':
+            if fault == 'burst-stall':
+                assert receive() == 'eight returns'
+            if fault in ('single-partial', 'burst-stall'):
                 # No FIN or control message. The independent deadline must beat the 10 s read timeout.
                 assert receive() == ('restart', owner)
                 with pytest.raises(ConnectionRefusedError):
@@ -1213,22 +1251,24 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                     assert len(select.select(fds, [], [], 0)[0]) == 2
             else:
                 assert receive()[0] == 'restart'
-                if fault in SINGLE_CASES:
+                if fault in BOUNDED_CASES:
                     reason = 'link lost' if fault in COPY_LINK_LOSS else 'receiver exited'
-                    assert receive() == ('single exit', reason, *SINGLE_RESULTS[fault])
+                    assert receive() == ('bounded exit', reason, *BOUNDED_RESULTS[fault])
                 else:
                     assert receive() == ('receiver exit', 0 if confirmed or fault == 'lost confirmation' else 4)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
                 assert lab_request(network, b'check') == b'active'
-        if fault in SINGLE_CASES:
+        if fault in BOUNDED_CASES:
             assert os.path.samestat(startup, log.stat())
             contents = log.read_bytes()
             assert b'vdec: started' in contents
-            if fault == 'guarded-error':
+            if burst:
+                check_burst_log(contents, packets, fault, confirmed)
+            elif fault == 'guarded-error':
                 assert b'release unconfirmed: push failed during read' in contents[startup.st_size:]
-            elif fault in SINGLE_RESULTS and fault != 'single-eof':
+            elif fault in BOUNDED_RESULTS and fault != 'single-eof':
                 assert b'single NV12 checksum' in contents[startup.st_size:]
             if fault in COPY_LINK_LOSS:
                 state = 'reset' if fault == 'single-copy-reset' else 'silent'
@@ -1269,7 +1309,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     ('guarded-stop', b'DBC', None), ('guarded-blocked', b'DB', 'pop reader still active'),
 ])
 def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, failure, capfd):
-    packets = five_packets(encoder)
+    packets = video_packets(encoder)
     video = b''.join(packets)
     display = Display()
     with ExitStack() as pipes, ThreadPoolExecutor(1) as pool:
@@ -1334,7 +1374,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
     ('stale', 'stop'), ('stale-only', 'callback timeout'), ('guarded-reuse', 'stop'),
 ])
 def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
-    packets = five_packets(encoder)
+    packets = video_packets(encoder)
     display = Display()
     returned = threading.Semaphore(0)
     idle = 4 if fault in ('reconnect', 'no reconnect') else 0.8

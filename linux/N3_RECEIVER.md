@@ -2410,6 +2410,50 @@ recovers.
 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'single-copy and x264'
 ```
 
+### Ten pictures without reusing display memory
+
+The [PC receiver](../tests/n3_receiver_stream.h) stops accepting input
+at the tenth decoder submission, even if the sender leaves the socket
+open or sends an eleventh picture. Each picture gets a separate display
+descriptor, handle and copy of both padded NV12 planes. Ten pictures
+represent about 167 ms at 60 fps and use 33,177,600 bytes for display
+pixels alone. The test checks picture contents and ownership without
+timing physical presentation.
+
+Decoder slots 0 and 1 are reused for pictures nine and ten. A paused
+reader holds the first display copy across both writes and the release
+batch. That batch returns picture ten before nine and includes a duplicate
+and a stale address. After the reader finishes and all decoder slots
+return, the test overwrites all eight decoder buffers. The ten retained
+pictures and the delayed read still match an independent FFmpeg decode.
+The simulator frees the copies after the return worker exits.
+
+| [Watchdog test](../tests/test_linux_n3_watchdog.py) | Result |
+|---|---|
+| Ten pictures, or eleven offered | Ten completions. The receiver exited cleanly and a retry succeeded. |
+| EOF after four pictures | Four completions and exit code 5. |
+| Sender goes silent partway through picture nine | Eight completions. The independent three-second deadline stopped the session. |
+| Allocation fails on picture nine | Eight completions and exit code 4. |
+| Picture nine's callback is missing or the release batch fails | Nine or eight completions respectively and exit code 4. |
+| The reader remains blocked after release | All ten completions arrived. The reader missed the 80 ms test deadline and the receiver exited with code 4. |
+
+Every failure prevented a retry. All 16 synthetic x264 and NVENC cases
+also passed with a private NetworkManager instance and virtual adapters
+on Omarchy. Set `N3_TEST_WATCHDOG_SESSION=1` to include that rollback check.
+A separate local run replayed seven cases from each of the three
+keyframes in the [Liftoff recording](#can-album-index-a-pc-generated-mp4).
+All 21 runs matched the expected completion order and exit status. Only
+the synthetic tests exercised the silent sender.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_requires_receiver_release -k burst
+```
+
+The PC can join its own reader. This experiment cannot establish when
+the 0600 driver stops reading after shutdown, whether the N3 has enough
+free display memory, or whether the stock screen would recover. The
+firmware restriction remains in place.
+
 ### Shutdown with outstanding frames
 
 The [shutdown tests](../tests/test_linux_n3_watchdog.py) use FFmpeg to

@@ -16,15 +16,23 @@ static uint64_t refused_at;
 static int automatic, client, watchdog;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
+              BURST, BURST_ALLOC, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
               SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
               CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED } callback_case;
-static display_desc_t copies[10];
+enum { BURST_FRAMES = 10 };
+static display_desc_t copies[BURST_FRAMES];
+static void *burst_pixels[BURST_FRAMES];
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
+
+static int burst_test(void)
+{
+    return callback_case >= BURST && callback_case <= BURST_BLOCKED;
+}
 
 static int single_test(void)
 {
@@ -43,7 +51,7 @@ static int guarded_shutdown(void)
 
 static int copied_descriptors(void)
 {
-    return release_test() || callback_case == STALE || callback_case == STALE_ONLY ||
+    return release_test() || burst_test() || callback_case == STALE || callback_case == STALE_ONLY ||
            callback_case == GUARDED_REUSE || callback_case == GUARDED_ERROR;
 }
 
@@ -66,6 +74,11 @@ static void prepare_stream(void)
     if (!strcmp(progress, "guarded-error")) callback_case = GUARDED_ERROR;
     if (!strcmp(progress, "guarded-stop")) callback_case = GUARDED_STOP;
     if (!strcmp(progress, "guarded-blocked")) callback_case = GUARDED_BLOCKED;
+    if (!strcmp(progress, "burst")) callback_case = BURST;
+    if (!strcmp(progress, "burst-alloc")) callback_case = BURST_ALLOC;
+    if (!strcmp(progress, "burst-missing")) callback_case = BURST_MISSING;
+    if (!strcmp(progress, "burst-error")) callback_case = BURST_ERROR;
+    if (!strcmp(progress, "burst-blocked")) callback_case = BURST_BLOCKED;
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
     if (!strcmp(progress, "single-frozen")) callback_case = SINGLE_FROZEN;
@@ -81,7 +94,7 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single-copy-link")) callback_case = COPY_LINK;
     if (!strcmp(progress, "single-copy-link-blocked")) callback_case = COPY_LINK_BLOCKED;
     if (!strcmp(progress, "single-copy-reset")) callback_case = COPY_RESET;
-    if (single_test()) assert(pipe(g_sig_pipe) == 0);
+    if (single_test() || burst_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
     if (!strcmp(progress, "incomplete")) callback_case = INCOMPLETE;
     if (!strcmp(progress, "release-error")) callback_case = RELEASE_ERROR;
@@ -120,6 +133,13 @@ static int dispatch_batch(return_batch_t batch, int failed)
     for (unsigned n = 0; n < batch.count; n++) {
         void *handle;
         memcpy(&handle, (uint8_t *)batch.frames[n] + 0x20, sizeof handle);
+        if (burst_test()) {
+            int k = 0;
+            while (k < BURST_FRAMES && handle != &burst_pixels[k]) k++;
+            assert(k < BURST_FRAMES && burst_pixels[k] && batch.frames[n] == copies[k].bytes);
+            indices[n] = k % 8;
+            continue;
+        }
         if (handle == &last.pixels) {
             assert(last.pixels);
             indices[n] = -1;
@@ -182,6 +202,30 @@ static struct timespec release_deadline(void);
 static void begin_pixel_read(void);
 static void end_pixel_read(struct timespec limit);
 
+static int display_burst(int i, void *original)
+{
+    int k = output_index - 1;
+    assert(k >= 0 && k < BURST_FRAMES && i == k % 8 && !burst_pixels[k]);
+    size_t bytes = GET_U32(original, 0x60) + GET_U32(original, 0x6c);
+    assert(bytes == 3317760);
+    if (callback_case != BURST_ALLOC || k != 8) burst_pixels[k] = malloc(bytes);
+    if (!burst_pixels[k]) {
+        fprintf(stderr, "burst allocation failed at picture %d\n", k + 1);
+        _Exit(4);
+    }
+    memcpy(burst_pixels[k], ctx->frm_va[i], bytes);
+    void *copy = display_copy(ctx, original, copies, BURST_FRAMES, 0);
+    assert(copy == copies[k].bytes);
+    void *handle = &burst_pixels[k];
+    memcpy(copies[k].bytes + 0x20, &handle, sizeof handle);
+    // This reader holds only the private display copy. Its lifetime extends through release.
+    if (!k) begin_pixel_read();
+    assert(!complete_frame(ctx, ctx->disp_inst, 4, copy, PUSH_OK));
+    if (k < BURST_FRAMES - 2)
+        assert(dispatch_batch((return_batch_t){2, {copy, copy}}, 0) == 1);
+    return 0;
+}
+
 static int display(void *dev, int8_t plane, void *desc)
 {
     if (desc == last.desc.bytes) {
@@ -217,12 +261,13 @@ static int display(void *dev, int8_t plane, void *desc)
             return 0;
         }
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
+        if (burst_test()) return display_burst(i, desc);
         if (copied_descriptors()) {
             if (ctx->st_decoded == 9)
                 assert(dispatch_batch((return_batch_t){2, {desc, copies[0].bytes}}, 0) == 0);
             int guarded = callback_case == GUARDED_ERROR || (callback_case == GUARDED_REUSE && ctx->st_decoded == 1) ||
                           (guarded_shutdown() && i == 2);
-            desc = display_copy(ctx, desc, copies, 10, guarded);
+            desc = display_copy(ctx, desc, copies, BURST_FRAMES, guarded);
             assert(desc && !memcmp(desc, ctx->frm_desc[i], FRM_DESC_SZ));
             if (guarded || (!release_test() && ctx->st_decoded == 1)) begin_pixel_read();
             if (ctx->st_decoded == 9) {
@@ -293,9 +338,10 @@ static int decode(void *dev, void *req[2])
         assert(i >= 0 && sem_post(&available[i]) == 0);
         return 0;
     }
-    // Close admission at the first decoder submission, before any display callback.
+    // Close admission at the configured limit, before any display callback for that picture.
     // The stop pipe wakes the packet reader without shutting down the return worker.
-    if (single_test()) assert(write(g_sig_pipe[1], "S", 1) == 1);
+    if (single_test() || (burst_test() && output_index == BURST_FRAMES - 1))
+        assert(write(g_sig_pipe[1], "S", 1) == 1);
     static uint64_t last_pts;
     uint64_t pts;
     memcpy(&pts, (uint8_t *)req[1] + 0x1c0, sizeof pts);
@@ -431,7 +477,7 @@ static void *read_across_reuse(void *unused)
     void **handle;
     memcpy(&handle, desc + 0x20, sizeof handle);
     const uint8_t *pixels = *handle;
-    assert(pixels == ctx->frm_va[pixel_slot]);
+    assert(pixels == (burst_test() ? burst_pixels[pixel_slot] : ctx->frm_va[pixel_slot]));
     size_t uv = GET_U32(desc, 0x60);
     size_t bytes = uv + GET_U32(desc, 0x6c);
     uint8_t *snapshot = malloc(bytes);
@@ -463,6 +509,24 @@ static void end_pixel_read(struct timespec limit)
     if (callback_case != STALE && callback_case != STALE_ONLY) {
         assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, copies[i].bytes, READER_DONE));
         notify_completion(i);
+    }
+}
+
+static void release_burst(void)
+{
+    if (output_index != BURST_FRAMES) {
+        fprintf(stderr, "incomplete burst: %d pictures\n", output_index);
+        _Exit(5);
+    }
+    // The last two decoder slots are still held. Replay a stale and a duplicate address.
+    void *last_copy = copies[BURST_FRAMES - 1].bytes;
+    return_batch_t batch = {4, {last_copy, copies[0].bytes, last_copy, copies[BURST_FRAMES - 2].bytes}};
+    if (callback_case == BURST_MISSING) batch.count--;
+    int returned = dispatch_batch(batch, callback_case == BURST_ERROR);
+    finish_reader(pixel_reader, callback_case == BURST_BLOCKED, release_deadline());
+    if (returned != 2) {
+        fprintf(stderr, "burst release unconfirmed: %d\n", returned);
+        _Exit(4);
     }
 }
 
@@ -636,6 +700,11 @@ static void check_stream(void)
         assert(ntohs(peer.sin_port) == atoi(getenv(recovery ? "N3_SECOND" : "N3_FIRST")));
         output_index = 0;
         serve_client(ctx, client, -1, t0);
+        if (burst_test()) {
+            close(g_sig_pipe[0]);
+            close(g_sig_pipe[1]);
+            release_burst();
+        }
         if (single_test()) {
             if (!ctx->st_submitted) {
                 fprintf(stderr, "no complete picture submitted\n");
@@ -681,6 +750,17 @@ static void check_stream(void)
                 if (last.pixels) release_last_frame();
                 return;
             }
+            if (burst_test()) {
+                // Overwrite every recycled decoder slot before checking the retained display memories.
+                for (int i = 0; i < 8; i++) memset(ctx->frm_va[i], 0xa5, 3317760);
+                for (int k = 0; k < BURST_FRAMES; k++) {
+                    void **handle;
+                    memcpy(&handle, copies[k].bytes + 0x20, sizeof handle);
+                    assert(handle == &burst_pixels[k] && !copies[k].pending);
+                    fprintf(stderr, "burst picture %d checksum %u\n", k + 1, nv12_sum(*handle));
+                }
+                return;
+            }
             for (int i = 0; i < 8; i++) assert(sem_post(&available[i]) == 0);
         }
     }
@@ -707,6 +787,7 @@ static void close_stream(void)
 {
     assert(!last.held);
     free(last.pixels);
+    for (int k = 0; k < BURST_FRAMES; k++) free(burst_pixels[k]);
     for (int i = 0; i < MAX_HELD_SLOTS; i++) assert(!ctx->held[i].in_use);
     for (int i = 0; i < 8; i++) {
         assert(!ctx->strm_busy[i]);
