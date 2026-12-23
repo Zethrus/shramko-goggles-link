@@ -713,18 +713,24 @@ def codec_trial_command(codec):
             '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
 
 
-def album_clip():
-    """Stage one synthetic MP4 in the checkout. Never select or mount removable storage."""
+def album_clip(*, desktop=False):
+    """Stage one verified MP4 in the checkout. Never select or mount removable storage."""
     work = ROOT / 'work'
-    target = work / 'n3-album'
+    target = work / ('n3-desktop-clip' if desktop else 'n3-album')
     if work.is_symlink() or os.path.lexists(target):
-        raise ValueError('Need a local work directory and an unused work/n3-album path.')
-    data = subprocess.run(codec_trial_command('h264'), stdout=subprocess.PIPE, check=True, timeout=30).stdout
+        raise ValueError(f'Need a local work directory and an unused work/{target.name} path.')
+    if desktop:
+        print('Recording six seconds of the selected monitor, including notifications, to a local MP4.', flush=True)
+        with share_monitor() as portal:
+            data = loopback(portal, FRAMES)
+    else:
+        data = subprocess.run(codec_trial_command('h264'), stdout=subprocess.PIPE, check=True, timeout=30).stdout
     check_h264_restart(data)
     work.mkdir(exist_ok=True)
-    relative = Path('DCIM/100MEDIA/DJI_0001.MP4')
+    relative = Path('DCIM/100MEDIA') / ('DJI_0002.MP4' if desktop else 'DJI_0001.MP4')
     with tempfile.TemporaryDirectory(dir=work) as folder:
         stage = Path(folder) / target.name
+        stage.mkdir(mode=0o700)
         clip = stage / relative
         clip.parent.mkdir(parents=True)
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-n', '-r', str(FPS),
@@ -738,7 +744,7 @@ def album_clip():
         check_decode(probe.stdout, FRAMES, 'h264', avg_frame_rate=f'{FPS}/1', codec_tag_string='avc1',
                      pix_fmt='yuv420p')
         stage.rename(target)
-    print(f'PC decoded {FRAMES} frames at 1080p{FPS}. Album playback untested.\n{target / relative}')
+    print(f'PC decoded {FRAMES} frames at 1080p{FPS}. Verify this clip in Album separately.\n{target / relative}')
 
 
 def compare_codecs():
@@ -952,6 +958,8 @@ def main(argv=None):
     mode.add_argument('--recovery-test', action='store_true', help='test a keyframe request and reconnect on localhost')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--album-clip', action='store_true', help='create a synthetic H.264 MP4 under work/n3-album on the PC')
+    mode.add_argument('--desktop-clip', action='store_true',
+                      help='record six seconds of a selected monitor to an MP4 under work/n3-desktop-clip')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
     mode.add_argument('--desktop-recovery', action='store_true', help='test recovery on one local monitor share (30 s)')
     mode.add_argument('--desktop-endurance', action='store_true', help='verify 5 minutes of uninterrupted local capture')
@@ -975,8 +983,8 @@ def main(argv=None):
         if args.compare_codecs:
             compare_codecs()
             return 0
-        if args.album_clip:
-            album_clip()
+        if args.album_clip or args.desktop_clip:
+            album_clip(desktop=args.desktop_clip)
             return 0
         if args.recovery_test:
             check_recovery(*recovery_stream(None, frames))

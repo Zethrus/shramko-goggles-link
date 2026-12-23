@@ -632,6 +632,31 @@ confirmed playback on one N3 with USB disconnected. For a repeat test use
 an empty spare card. The filename can collide with a real recording and
 the firmware can run file recovery during scanning.
 
+### Record a simulator clip for Album
+
+Load a flight and hide notifications or anything private on the game
+monitor. Keep the N3 disconnected. Run this command, select that monitor
+in the screen picker and fly as soon as sharing starts.
+
+```bash
+python linux/n3_linux.py --desktop-clip
+```
+
+**Everything visible on the selected monitor is saved to disk.** The
+command takes 360 frames through the [local sender](#desktop-and-simulator-tests),
+closes the share, checks H.264 recovery at later keyframes and packages
+the video without re-encoding. The silent MP4 plays for six seconds at
+60 fps. The recording can include repeated frames.
+
+After FFprobe verifies the clip, the command leaves it in
+`work/n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4`. It stops before sharing
+if `work/n3-desktop-clip` already exists. Move that folder aside to record
+another clip, or delete just that generated folder to discard the recording.
+Review the clip before copying it anywhere. The command never writes to a
+card or starts a receiver on the goggles. For a [playback test](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4),
+use a spare card, avoid replacing any existing recording, unmount the card
+and unplug USB before opening Album.
+
 ### Offline codec comparison and recovery
 
 ```bash

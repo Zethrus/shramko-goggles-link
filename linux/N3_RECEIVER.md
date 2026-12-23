@@ -7,7 +7,8 @@ and match all 56 versioned Android imports. The codec wrapper declares
 `lib_vc_decoder.so` as a dependency. The [0600 decoder and display review](#0600-decoder-and-display-interfaces)
 supports the current layout. A delayed display callback after buffer reuse
 can release a newer picture in simulation. [Stock Album playback](#can-album-index-a-pc-generated-mp4)
-worked on the owner's N3. The bundled receiver's callback ordering, runtime
+worked for both the test pattern and a Liftoff recording on the owner's N3.
+The bundled receiver's callback ordering, runtime
 loading, live playback and display recovery remain unverified.
 
 This offline review covers the [OpenN3Display v0.4.2 receiver](../goggles-mods/dist-n3-video0/README.md)
@@ -307,8 +308,20 @@ We unmounted the exFAT volume and the owner
 [disconnected USB](#why-did-album-stay-grey-after-unmounting-on-linux)
 before opening Album.
 
-This confirms stock playback of this MP4. The visual check did not measure
-the displayed frame rate or count dropped frames. It did not exercise
+For a second test we [recorded Liftoff](README.md#record-a-simulator-clip-for-album)
+on Omarchy through the monitor picker and the local sender. The PC decoded
+360 distinct frames from the six-second MP4 at 1920×1080 and 60 fps.
+The largest H.264 access unit was 219,508 bytes. Decoding could restart
+at the keyframes two and four seconds into the flight.
+
+We verified the same spare using its size and the first clip's SHA-256,
+checked for conflicting names and added only `DCIM/100MEDIA/DJI_0002.MP4`.
+The 9,065,339-byte copy matched the PC recording by SHA-256. After unmount
+and USB disconnection, the owner reported smooth playback of the flight
+in Album and responsive menu controls after exiting.
+
+These visual checks did not measure the displayed frame rate or count
+dropped frames. Neither test exercised
 the bundled receiver, live USB transport or recovery after a stream.
 
 ### Can stock live view receive video from the PC without Album?

@@ -916,7 +916,11 @@ def decoded_hashes(video, codec):
     return [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
 
 
-def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeypatch):
+@pytest.mark.parametrize('mode,relative', [
+    ('--album-clip', 'n3-album/DCIM/100MEDIA/DJI_0001.MP4'),
+    ('--desktop-clip', 'n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4'),
+])
+def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeypatch, mode, relative):
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe') or not shutil.which('timeout'):
         pytest.skip('requires FFmpeg, FFprobe and timeout')
     if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
@@ -925,15 +929,29 @@ def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeyp
     monkeypatch.setattr(n3, 'FRAMES', 12)
     cmd = x264_command(n3.FRAMES)
     cmd[-3:-3] = ['-g', '6']
+    events = []
+    portal = n3.capture.PortalCapture(60, 'unused')
+    monkeypatch.setattr(n3.capture, 'PortalCapture', lambda *a, **kw: portal)
+    monkeypatch.setattr(portal, 'start', lambda: events.append('start') or (1920, 1080))
+    monkeypatch.setattr(portal, 'stop', lambda: events.append('stop'))
+
+    def capture(source, frames):
+        assert source is portal and frames == 12
+        events.append('capture')
+        return bytearray(subprocess.check_output(cmd, timeout=20))
+
+    monkeypatch.setattr(n3, 'loopback', capture)
     monkeypatch.setattr(n3, 'codec_trial_command', lambda codec: cmd)
-    assert n3.main(['--album-clip']) == 0
-    clip = tmp_path / 'work/n3-album/DCIM/100MEDIA/DJI_0001.MP4'
+    assert n3.main([mode]) == 0
+    clip = tmp_path / 'work' / relative
+    assert (tmp_path / 'work' / relative.split('/')[0]).stat().st_mode & 0o077 == 0
     data = clip.read_bytes()
     assert data.index(b'moov') < data.index(b'mdat')
     frames = decoded_hashes(data, 'mov')
     assert len(set(frames)) == 12
     assert frames == decoded_hashes(subprocess.check_output(cmd, timeout=20), 'h264')
-    assert n3.main(['--album-clip']) == 1
+    assert n3.main([mode]) == 1
+    assert events == (['start', 'capture', 'stop'] if mode == '--desktop-clip' else [])
     assert clip.read_bytes() == data
 
 

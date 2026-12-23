@@ -32,7 +32,8 @@ def test_no_implicit_capture_or_remote_destination(options):
     ['--desktop-recovery', '--selftest'], ['--desktop-recovery', '--network-test'],
     ['--desktop-recovery', '--desktop'], ['--desktop-recovery', '--benchmark'],
     ['--desktop-endurance', '--benchmark'], ['--desktop-endurance', '--desktop-recovery'],
-    ['--desktop-endurance', '--ping-test'],
+    ['--desktop-endurance', '--ping-test'], ['--desktop-clip', '--desktop'], ['--desktop-clip', '--benchmark'],
+    ['--desktop-clip', '--album-clip'],
 ])
 def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
     with pytest.raises(SystemExit, match='2'):
@@ -109,8 +110,9 @@ def test_portal_input():
     assert '2560x1600' in cmd and 'pad=1920:1080' in cmd[cmd.index('-vf') + 1]
 
 
-@pytest.mark.parametrize('mode', ['--desktop', '--desktop-recovery', '--desktop-endurance'])
-def test_cancel_stops_helper(monkeypatch, mode):
+@pytest.mark.parametrize('mode', ['--desktop', '--desktop-recovery', '--desktop-endurance', '--desktop-clip'])
+def test_cancel_stops_helper(monkeypatch, mode, tmp_path):
+    monkeypatch.setattr(n3, 'ROOT', tmp_path)
     portal = n3.capture.PortalCapture(60, 'unused')
     stopped = []
 
@@ -122,6 +124,7 @@ def test_cancel_stops_helper(monkeypatch, mode):
     monkeypatch.setattr(portal, 'stop', lambda: stopped.append(True))
     assert n3.main([mode]) == 1
     assert stopped == [True]
+    assert not (tmp_path / 'work').exists()
 
 
 def test_desktop_reports_input_size_and_stops_before_decode(monkeypatch, capsys):
