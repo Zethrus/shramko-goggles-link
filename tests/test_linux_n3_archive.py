@@ -344,12 +344,20 @@ def _check_compositor(extract):
 
 def _check_usb_and_album(extract):
     """Check the stock USB configuration, Album availability and Gallery exit on 0600."""
+    from linux import n3_linux as n3
+
     rules = extract('init.e3t.usb.rc', 'etc/init').read_text(encoding='utf-8')
     setup = extract('setup_usb.sh', 'bin').read_text(encoding='utf-8')
     profile = 'rndis,mass_storage,bulk,acm'
     assert f'setprop sys.usb.config {profile}\n' in setup
     assert 'empty_storage' not in rules + setup
-    assert b'rndis,empty_storage,bulk\0' in extract('dji_sys', 'bin').read_bytes()
+    network = json.loads((RECORDS / 'n3-usb-network-evidence.json').read_text(encoding='utf-8'))['offline_archive']
+    table = json.loads(extract('device_table.json', 'etc').read_bytes())
+    assert table['host_info']['rndis0_ip'] == network['configured_rndis0_ipv4'] == n3.video.RX_HOST
+    dji_sys = extract('dji_sys', 'bin').read_bytes()
+    assert hashlib.sha256(dji_sys).hexdigest() == network['binary']['sha256']
+    assert network['runtime_override_property'].encode() + b'\0' in dji_sys
+    assert b'rndis,empty_storage,bulk\0' in dji_sys
 
     # The profile name alone does not tell us which functions get linked.
     blocks = dict(block.split('\n', 1) for block in rules.split('\non ')[1:])

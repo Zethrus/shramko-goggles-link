@@ -75,6 +75,7 @@ def inspect_adapter(usb=Path('/sys/bus/usb/devices'), nodes=Path('/dev/bus/usb')
     speed = (dev / 'speed').read_text().strip()
     count = (dev / 'bNumInterfaces').read_text().strip()
     print(f'DJI Goggles N3 (zv300)  USB {duml.VID:04x}:{pid}  port {dev.name}  {speed} Mbit/s  {count} interfaces')
+    print('USB and ping can work while charging. Check the DJI screen to confirm normal startup.')
     try:
         configurations = int((dev / 'bNumConfigurations').read_text())
         active = int((dev / 'bConfigurationValue').read_text())

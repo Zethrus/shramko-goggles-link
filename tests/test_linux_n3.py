@@ -320,6 +320,7 @@ def test_hardware_reads_only_the_n3_adapter(n3_usb, monkeypatch, capsys, address
     assert n3.hardware(n3_usb.parent, n3_usb.parent / 'nodes') == code
     out = capsys.readouterr().out
     assert 'PRIVATE' not in out and 'carrier up' in out and 'rndis_host' in out
+    assert 'Check the DJI screen to confirm normal startup' in out
     assert 'USB configuration information unavailable' in out
     assert ('Unmount any mounted N3 storage' in out) == storage
     assert ('mount status unknown' in out) == storage

@@ -1750,6 +1750,14 @@ and `dji_fb_frame_node`. None of the returned files implemented the 0600
 driver. This search covered indexed default branches. It cannot rule out
 other branches or unindexed source archives.
 
+A separate search of GitHub code and commit history included the full
+kernel release, `stop_next_frame_completion`, `dji_lcdc.h` and combinations
+of `dji_display_stop`, `dji_disp_consumer`, `dji_display_wait_vsync` and
+`user_ctx`. The [0900 subsystem notes](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/root-and-security/dji-kernel-subsystems.md#L135-L150)
+and diagnostic code found in these searches did not establish when the
+0600 hardware finishes reading an individual frame, including after a
+failed submission.
+
 | Candidate | Why it cannot confirm 0600 buffer release |
 |---|---|
 | [Ambarella Linux](https://github.com/sin5678/DJI_Ambarella_Linux/blob/e27b678e50fcd5836c072365815288ae03e4d6e1/Makefile#L1-L4) and [Manifold](https://github.com/summershrimp/manifold_kernel/blob/82e4e650dc53a8e7544e70c276de1fd706b47a2d/Makefile#L1-L4) | Their Makefiles identify Linux 3.10.71 and 3.10.40 respectively. |
@@ -1832,6 +1840,46 @@ For a future controlled test, record separately whether the screen and buttons
 recover while powered, whether a full power-off and normal startup restores
 them with USB disconnected, and whether any settings or files remain changed.
 A stock boot alone cannot verify recovery after interrupted playback.
+
+### What does a reboot establish about USB networking?
+
+On 0900, users reported [loss of temporary access](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7531728774)
+and [a return to normal operation](https://github.com/AndriiShramko/shramko-goggles-link/issues/112#issuecomment-7493849532)
+after read-only checks. Neither report compared the N3's IP settings
+before and after reboot. [Issue 309](https://github.com/AndriiShramko/shramko-goggles-link/issues/309)
+describes a separate problem on the PC where DHCP needed manual restoration.
+
+The [0600 cache test](../tests/test_linux_n3_archive.py) matches
+`host_info.rndis0_ip` in the shipped device table to the Linux ping target
+and checks the hash of the [previously analyzed network code](../docs/research/n3/N3_USB_NETWORK.md#offline-address-evidence).
+The goggles can override that address at runtime with `dji.sys.ip`.
+Replies at the configured address establish reachability. They cannot
+show whether a changed setting would revert on reboot.
+
+The owner reported leaving the 0600 N3 switched off and connected by USB
+for the first measurement. We did not read the internal boot mode. For
+each powered run the owner started the N3 without USB, checked the DJI
+screen and menu controls, then connected the same cable to the same port.
+Linux saw the device and its adapter disappear between runs and assigned
+a new USB device number on each connection.
+
+| Owner observation on 01.00.0600 | Replies from `192.168.60.2` | Mean round trip |
+|---|---:|---:|
+| USB connected before using the power button | 3/3 | 0.287 ms |
+| Normal startup and responsive controls | 3/3 | 0.302 ms |
+| Full shutdown, normal startup and responsive controls | 3/3 | 0.257 ms |
+
+All three connections exposed eight interfaces in one configuration,
+a mounted exFAT card and an RNDIS adapter with carrier and no host IPv4
+address at inspection. Both powered runs started during automatic address
+acquisition. Neither USB detection nor a ping confirms normal startup.
+
+Each time we unmounted the verified card, ran [the ping test](README.md#check-whether-the-n3-replies)
+with `192.168.60.1/24` temporarily on the PC and verified rollback.
+NetworkManager profile IDs and active connections differed between the
+two powered connections, but matched each run's own starting snapshot
+after rollback. Default routes stayed unchanged and the card remained
+unmounted. We did not change headset settings or send video.
 
 ### Stock playback on the owner's N3
 

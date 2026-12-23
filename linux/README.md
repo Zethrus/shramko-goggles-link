@@ -232,6 +232,11 @@ runs even on timeout. Look for both a reply and confirmation that the original c
 and routes were restored. A reply verifies IP connectivity only. No reply is inconclusive
 because the device may ignore ICMP. The host-only `--network-test` remains available.
 
+On [one N3 running 0600](N3_RECEIVER.md#what-does-a-reboot-establish-about-usb-networking),
+all three pings succeeded with USB connected before the owner powered it on.
+For a normal boot test, start the goggles with USB disconnected and check
+the DJI screen and menu controls before connecting the cable.
+
 ### Five minutes with the N3 adapter and local video
 
 After automatic addressing fails, connect only the powered-on N3 and leave it at its
