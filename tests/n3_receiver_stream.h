@@ -13,7 +13,7 @@ static sem_t available[8];
 static int recovery, attempts, output_index;
 static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
-static int automatic, client, watchdog;
+static int automatic, client, watchdog, sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
@@ -173,6 +173,14 @@ static int display(void *dev, int8_t plane, void *desc)
     assert(dev == ctx->disp_inst && i >= 0 && plane == 4);
     assert(GET_U32(desc, 0x50) == 2048 * 1080 && GET_U32(desc, 0x60) == GET_U32(desc, 0x50));
     assert(GET_U32(desc, 0x6c) == 2048 * 540);
+    if (sample_pattern) {
+        // Sample the two halves of the submitted NV12 picture before returning its buffer.
+        const uint8_t *y = ctx->frm_va[i];
+        y += 540 * ctx->stride;
+        uint8_t pair[] = {y[480], y[1440]};
+        assert(write(STDOUT_FILENO, pair, sizeof pair) == sizeof pair);
+        return return_display_frame(dev, plane, desc);
+    }
     if (callback_case != PINNED) {
         if (single_test()) {
             assert(i == 0 && ctx->st_decoded == 1);
@@ -523,6 +531,8 @@ static void check_stream(void)
 
     unsigned long clean = 0;
     automatic = getenv("N3_AUTO_RECOVERY") != NULL;
+    sample_pattern = getenv("N3_TEST_PATTERN") != NULL;
+    assert(!sample_pattern || (!automatic && !watchdog));
     const char *interval = getenv("N3_REFUSAL_INTERVAL");
     if (interval) {
         refusal_interval = strtoul(interval, NULL, 10);
@@ -574,6 +584,10 @@ static void check_stream(void)
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
+            if (sample_pattern) {
+                assert(clean == 2);
+                return;
+            }
             if (single_test()) {
                 if (last.pixels) release_last_frame();
                 return;

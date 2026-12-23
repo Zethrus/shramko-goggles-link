@@ -2241,7 +2241,8 @@ supervisor with the video socket still open.
 | Restart succeeds but no status reply arrives | Recovery remains unconfirmed and the next session is refused. |
 | Service exits during network rollback | A final service check prevents a retry even if both video observations pass. |
 | Screen blank, buttons frozen or observation timed out | The shared lock stays held even with a running service. |
-| Last picture frozen with responsive controls | Repeating the first video sample leaves recovery unconfirmed and prevents a retry, including after supervisor loss with x264 or NVENC. |
+| Last picture frozen with responsive controls | Two decoded pictures with the same dark and light halves block a retry with x264 and NVENC. |
+| Picture changes to solid white | The left half changes, but the right half stays white. The guard refuses a retry. |
 
 The guard checks network rollback even when service recovery fails. After
 rollback, it requests two observations of a simulated moving pattern outside
@@ -2251,12 +2252,22 @@ screen and responsive buttons. A missing sample, an unrelated change or a
 reply containing only screen and button status keeps the lock held. The
 guard checks the service again before allowing another session.
 
-The two observations share a 200 ms deadline in the PC simulation. The
-test supplies the pattern separately from the encoded video. This checks
-the recovery decision when [Gallery exits on timeout](#does-leaving-gallery-confirm-that-live-view-recovered)
-or the menu still responds over a frozen image. It cannot measure the
-physical screen or distinguish a static scene from a stalled feed without
-a known moving reference.
+In the video tests a fresh [loopback receiver](../tests/n3_receiver_stream.h)
+plays a two-frame 1080p H.264 test clip after the original receiver exits.
+The harness prepares the encoder and decoder before acknowledging rollback.
+Only then does the guard request each frame. At display submission the
+receiver reads the brightness at (480, 540) and (1440, 540) from the decoded
+NV12 image using the padded row stride. The second reply waits for both
+buffers to return and the test receiver to exit cleanly. The two requests
+share a 200 ms deadline. The single-picture and plane-release tests use
+this same check once the original receiver confirms release.
+
+Tests without video still supply scripted observations to exercise missing
+and late replies. Screen visibility and button response are simulated in
+all cases. The test clip models recovery after
+[Gallery exits on timeout](#does-leaving-gallery-confirm-that-live-view-recovered).
+It cannot measure the physical screen, prove that the original feed resumed
+or distinguish a static scene from a stalled feed without a known reference.
 
 Each video case checks that a competing session is refused, the old
 listener closes and a retry succeeds only after confirmed recovery.

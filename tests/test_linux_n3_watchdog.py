@@ -535,6 +535,47 @@ FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-ov
 # Screen visible, controls responsive, two luma samples outside the menu.
 FIRST_PICTURE = (True, True, b'\x10\xeb')
 NEXT_PICTURE = (True, True, b'\xeb\x10')
+BAD_PATTERNS = {'frozen picture': FIRST_PICTURE[2], 'wrong pattern': b'\xeb\xeb'}
+
+
+def check_recovery_video(receiver, encoder, fault, lease, control, receive):
+    """Feed a fresh loopback decoder only after rollback and on the guard's request."""
+    cmd = n3.command(frames=2) if encoder == 'nvenc' else x264_command(2)
+    source = 'color=black:size=1920x1080:rate=60,drawbox=x=960:w=960:h=ih:c=white:t=fill'
+    if fault == 'wrong pattern':
+        source += ",drawbox=w=960:h=ih:c=white:t=fill:enable='eq(n,1)'"
+    elif fault != 'frozen picture':
+        source += ",hflip=enable='eq(n,1)'"
+    cmd[cmd.index('-i') + 1] = source + ',format=nv12'
+    units = n3.video.split_aus(bytearray(subprocess.check_output(cmd, timeout=20)), flush=True)
+    assert len(units) == 2
+    with socket.socket() as listener, socket.socket() as client:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        client.bind(('127.0.0.1', 0))
+        client.settimeout(2)
+        env = {'N3_FIRST': str(client.getsockname()[1]), 'N3_TEST_PATTERN': '1'}
+        with subprocess.Popen([receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as probe:
+            try:
+                client.connect(listener.getsockname())
+                assert n3.feedback(client) == b'N3H\x01'
+                control.send('restored')
+                for index, unit in enumerate(units):
+                    assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
+                    client.sendall(n3.video.frame_au(unit))
+                    if index == 0:
+                        assert select.select([probe.stdout], [], [], 2)[0]
+                        sample = os.read(probe.stdout.fileno(), 2)
+                        assert sample == FIRST_PICTURE[2]
+                    else:
+                        client.shutdown(socket.SHUT_WR)
+                        sample, _ = probe.communicate(timeout=2)
+                        assert probe.returncode == 0
+                        assert sample == BAD_PATTERNS.get(fault, NEXT_PICTURE[2])
+                    control.send((True, True, sample))
+            finally:
+                if probe.poll() is None:
+                    probe.kill()
 
 
 def session_tree(root):
@@ -577,12 +618,13 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         return 'running' if running.value else 'stopped'
 
     pictures = iter((FIRST_PICTURE, NEXT_PICTURE))
+    external_ui = receiver is not None or fault == 'ui check'
 
     def observe_ui():
-        if fault == 'ui check':
+        if external_ui:
             control.send('awaiting screen, buttons and video')
             return control.recv()
-        return FIRST_PICTURE if fault == 'frozen picture' else next(pictures)
+        return next(pictures)
 
     display.status = status
     display.observe_ui = observe_ui
@@ -681,8 +723,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         finally:
             os.close(scratch)
 
-    check_rollback = renewal is not None or fault in FILE_CONFLICTS or fault in (
-        'log-only', 'ui check', 'frozen picture', 'restart failed', 'status lost')
+    check_rollback = renewal is not None or external_ui or fault == 'log-only'
     staged = root is not None and (single or fault in ('startup', 'log-only') or fault in FILE_CONFLICTS)
     timeout = 1 if fault == 'log-only' else 3 if single else None
     try:
@@ -1003,7 +1044,7 @@ def test_guard_during_startup(fault):
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost',
-                                   'frozen picture') + FILE_CONFLICTS)
+                                   *BAD_PATTERNS) + FILE_CONFLICTS)
 def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
@@ -1062,10 +1103,6 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             log.parent.rmdir()
             control.send('restored')
             assert receive() == 'file conflict during playback'
-        elif fault == 'frozen picture':
-            assert receive() == 'awaiting rollback' and running.value
-            control.send('restored')
-            assert receive() == 'display recovery unconfirmed' and running.value
         elif fault in ('restart failed', 'status lost'):
             assert receive() == receive() == ('restart', owner)
             assert receive() == 'awaiting rollback' and not lease.acquire(False)
@@ -1073,15 +1110,20 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert receive() == 'display recovery unconfirmed'
             assert bool(running.value) == (fault == 'status lost')
         else:
-            status, exits = receive()
-            assert status == -signal.SIGKILL and running.value
-            assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
-            assert watchdog in exits
+            assert receive() == 'awaiting rollback' and running.value
+            check_recovery_video(stream_receiver, encoder, fault, lease, control, receive)
+            if fault in BAD_PATTERNS:
+                assert receive() == 'display recovery unconfirmed' and running.value
+            else:
+                status, exits = receive()
+                assert status == -signal.SIGKILL and running.value
+                assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
+                assert watchdog in exits
         with pytest.raises(ConnectionRefusedError):
             socket.create_connection(address, timeout=1).close()
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault in ('restart failed', 'status lost', 'frozen picture') or fault in FILE_CONFLICTS:
+        if fault in ('restart failed', 'status lost', *BAD_PATTERNS) or fault in FILE_CONFLICTS:
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
@@ -1165,7 +1207,10 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             if fault != 'single-leftover':
                 log.unlink()
                 log.parent.rmdir()
-        control.send('restored')
+        if confirmed:
+            check_recovery_video(stream_receiver, encoder, fault, lease, control, receive)
+        else:
+            control.send('restored')
         if fault == 'single-leftover':
             assert receive() == 'file cleanup conflict: shramko-n3'
             assert log.read_bytes() == contents
@@ -1716,7 +1761,7 @@ def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
                     sender.join(3)
                 sender.close()
         # Only a successful namespace exit confirms the original snapshot and no checkpoint.
-        events.send('restored')
+        check_recovery_video(stream_receiver, 'nvenc', fault, lease, events, receive)
         if fault == 'frozen picture':
             assert receive() == 'display recovery unconfirmed' and running.value
         else:

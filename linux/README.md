@@ -495,8 +495,10 @@ The surviving parent must restore the simulated display, the capture and encoder
 processes must exit and the isolated network must return to its original state.
 The final three [kill the supervisor](N3_RECEIVER.md#recovery-after-supervisor-death)
 and require an independent process to hold the session lock through network rollback.
-The third simulates a frozen picture after restart. The next session must
-stay blocked even with a running service and responsive buttons.
+After rollback a fresh local receiver decodes two generated H.264 pictures
+and reports the brightness on each side. The first two runs swap the dark
+and light halves. The third keeps both halves fixed. The next session must
+stay blocked in that case even with a running service and responsive buttons.
 
 Use `-k watchdog_session_sender_crash` for the four sender crashes or
 `-k watchdog_session_supervisor_loss` for the three supervisor crashes.
