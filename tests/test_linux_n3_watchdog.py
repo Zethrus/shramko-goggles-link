@@ -1952,6 +1952,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
     ('frozen receiver', 'frames stalled'), ('lost host', 'link lost'),
     ('held display', 'frames stalled'), ('reconnect', 'stop'),
     ('no reconnect', 'frames stalled'), ('steady', 'stop'),
+    ('one-slot', 'stop'), ('one-slot-held', 'callback timeout'),
     ('delayed', 'stop'), ('missing', 'callback timeout'), ('blocked', 'frames stalled'),
     ('stale', 'stop'), ('stale-only', 'callback timeout'), ('guarded-reuse', 'stop'),
 ])
@@ -1960,7 +1961,8 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
     display = Display()
     returned = threading.Semaphore(0)
     idle = 4 if fault in ('reconnect', 'no reconnect') else 0.8
-    ownership = fault in ('delayed', 'missing', 'blocked', 'stale', 'stale-only', 'guarded-reuse')
+    one_slot = fault in ('one-slot', 'one-slot-held')
+    ownership = one_slot or fault in ('delayed', 'missing', 'blocked', 'stale', 'stale-only', 'guarded-reuse')
 
     def expect_frames(count):
         for _ in range(count):
@@ -1991,7 +1993,12 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
             listener.close()
             first.connect(address)
             assert n3.feedback(first) == b'N3H\x01'
-            if ownership:
+            if one_slot:
+                first.sendall(b''.join(packets))
+                if fault == 'one-slot':
+                    expect_frames(2)
+                    pc.write(b'S')
+            elif ownership:
                 first.sendall(b''.join(packets))
                 expect_frames(4 if fault in ('missing', 'guarded-reuse') else 5)
                 # A second IDR starts another five pictures, crossing the eight-buffer boundary.
@@ -2045,6 +2052,16 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
                         pc.write(b'S')
             assert task.result(timeout=5) == expected
         assert not returned.acquire(blocking=False)
+        if one_slot:
+            log = capfd.readouterr().err
+            assert 'dec=5 push=1 pop=0 reclaim=0 skip=3' in log
+            raw = reference_nv12(b''.join(packet[4:] for packet in packets))
+            size = 1920 * 1080 * 3 // 2
+            assert len(raw) == 5 * size and raw[:size] != raw[-size:]
+            checksums = [f'one-slot picture 1 checksum {zlib.adler32(raw[:size])}']
+            if fault == 'one-slot':
+                checksums.append(f'one-slot picture 5 checksum {zlib.adler32(raw[-size:])}')
+            assert [line for line in log.splitlines() if line.startswith('one-slot picture')] == checksums
         if fault in ('held display', 'reconnect'):
             assert 'dec=10 push=9 pop=6' in capfd.readouterr().err
         if fault in ('stale', 'stale-only', 'guarded-reuse'):

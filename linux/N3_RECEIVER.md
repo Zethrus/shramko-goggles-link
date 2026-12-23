@@ -1116,16 +1116,22 @@ still looks like a completion for the newer picture.
 ### What if a return list omits an older picture?
 
 The [ownership test](../tests/n3_receiver_ownership.c) gives both handlers
-identical descriptor addresses and submission order. It enumerates all
-5,461 ordered lists of zero through six entries drawn from three current
-addresses and one stale copy of slot 0. An entry can repeat. The stale
+identical descriptor addresses and submission order. For each queue limit
+it fills the display slots, then enumerates every ordered list of zero
+through six entries drawn from the current addresses and one stale copy
+of slot 0. An entry can repeat. The stale
 copy has identical descriptor bytes to the current slot 0 at a different
 address. This isolates the callback policy from address reuse.
 
-Of the 2,905 lists missing at least one current address, the
+| Outstanding pictures | Lists tested | Lists missing a current address | Lists where the bundled callback queued an omitted slot |
+|---:|---:|---:|---:|
+| 1 | 127 | 7 | 0 |
+| 2 | 1,093 | 247 | 120 |
+| 3 | 5,461 | 2,905 | 1,932 |
+
+The
 [bundled callback](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L403-L422)
-queued an omitted slot for decoder reuse in 1,932. It assumes the display
-dropped older pictures when it returns a newer one. The test inspects
+assumes the display dropped older pictures when it returns a newer one. The test inspects
 that queue without passing it to the decoder. The PC model held every
 omitted slot until its own delayed callback arrived.
 
@@ -1133,17 +1139,46 @@ These counts describe synthetic cases. They give no frequency estimate
 for the N3. A real driver could guarantee that older frames are retired
 in order. We have no such guarantee for 0600.
 
+### Can we limit the display to one outstanding picture?
+
+**One slot prevents the receiver from reclaiming an older picture on a
+newer callback. It still permits a stall and a stale return after address
+reuse.** Only the PC tests change the queue limit. The launcher still
+uses three slots for supported firmware and refuses 0600.
+
+In the [threaded loopback](../tests/test_linux_n3_watchdog.py), we withheld
+the first callback while FFmpeg decoded four more pictures. The bundled
+receiver kept picture five waiting and skipped pictures two through four.
+When we returned picture one, the worker submitted picture five without
+another input packet. Both checksums matched independent NV12 decodes.
+With no return, only picture one reached the simulated display. The
+watchdog reported a callback timeout and restarted the simulated service.
+Both outcomes passed with x264 and NVENC. We also replayed the first five
+pictures from each of the three keyframes in the saved Liftoff clip.
+All six local replays passed.
+
+The ownership test also models a display that holds each picture until
+it accepts a replacement. With one slot the first picture stayed held
+until timeout. With two or three slots all six pictures advanced, but
+the last still needed a separate release at stop. We do not know whether
+0600 requires a replacement or when its last hardware read finishes.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py::test_receiver_frame_ownership
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'watchdog_h264 and one-slot'
+```
+
 ### Duplicate callbacks after buffer reuse
 
-The PC control reproduced that failure with a single buffer and the
-exact-match handler. A second model keeps the eight decoder buffers and
+At all three queue limits, both handlers accepted a stale callback after
+the decoder reused the same descriptor address. A second model keeps the eight decoder buffers and
 gives each display submission its own copy of the 816-byte descriptor.
 Only the descriptor is copied. The simulated display returns that copy's
 address and the worker returns the original buffer to the decoder. Both
 descriptors still point to the [same pixels](#can-a-late-reader-see-the-next-picture).
 
 The [ownership test](../tests/n3_receiver_ownership.c) ran 18,000 submissions
-in groups of three, completing each group in reverse order. It replayed the
+at each limit, completing each group in reverse order. It replayed the
 first and previous callbacks for each reused buffer and tried the decoder
 address itself. None released the current picture. The 816-byte descriptors
 use 14,688,000 bytes. Including the pending events and alignment, the PC

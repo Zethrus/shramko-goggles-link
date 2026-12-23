@@ -19,7 +19,7 @@ static int automatic, client, watchdog;
 static int frame_owner = -1;
 static int lifetime_fd = -1;
 static const char *sample_pattern;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
+static enum { PINNED, ONE_SLOT, ONE_SLOT_HELD, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
               BURST, BURST_MISSING, BURST_ERROR, BURST_KILLED, BURST_LOCAL_RETURN, BURST_BLOCKED,
               SINGLE, SINGLE_MISSING, SINGLE_FROZEN, SINGLE_BLOCKED, SINGLE_LOCAL_RETURN, SINGLE_BAD_HANDLE,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
@@ -37,6 +37,11 @@ static int burst_used;
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
 static uint32_t first_sums[5];
+
+static int one_slot_test(void)
+{
+    return callback_case == ONE_SLOT || callback_case == ONE_SLOT_HELD;
+}
 
 static int burst_test(void)
 {
@@ -121,6 +126,9 @@ static void prepare_stream(void)
         progress = "close-unverified";
     }
     if (!strcmp(progress, "delayed")) callback_case = DELAYED;
+    if (!strcmp(progress, "one-slot")) callback_case = ONE_SLOT;
+    if (!strcmp(progress, "one-slot-held")) callback_case = ONE_SLOT_HELD;
+    if (one_slot_test()) ctx->max_queued = 1;
     if (!strcmp(progress, "missing")) callback_case = MISSING;
     if (!strcmp(progress, "blocked")) callback_case = BLOCKED;
     if (!strcmp(progress, "stale")) callback_case = STALE;
@@ -311,7 +319,8 @@ static int return_display_frame(void *dev, int8_t plane, void *desc)
     int rc = on_disp_pop(dev, plane, desc, ctx);
     assert(!rc && __atomic_load_n(&ctx->st_popped, __ATOMIC_RELAXED) > before);
     // Notify immediately, without stdio buffering. Reclaimed buffers do not count.
-    assert(write(STDOUT_FILENO, ".", 1) == 1);
+    if (one_slot_test()) notify_completion(find_frm_idx(ctx, desc));
+    else assert(write(STDOUT_FILENO, ".", 1) == 1);
     return rc;
 }
 
@@ -404,6 +413,12 @@ static int display(void *dev, int8_t plane, void *desc)
             return 0;
         }
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
+        if (one_slot_test()) {
+            assert(i == 0 || (i == 4 && callback_case == ONE_SLOT));
+            fprintf(stderr, "one-slot picture %d checksum %u\n", i + 1, nv12_sum(ctx->frm_va[i]));
+            if (!i) return 0;  // Hold the first picture through four further decodes.
+            return return_display_frame(dev, plane, desc);
+        }
         if (burst_test()) return display_burst(i, desc);
         if (copied_descriptors()) {
             if (ctx->st_decoded == 9)
@@ -539,6 +554,11 @@ static int decode(void *dev, void *req[2])
     PUT_U32(desc, 0x60, GET_U32(desc, 0x50));
     PUT_U32(desc, 0x6c, strides[1] * (picture->height / 2));
     cb_frame_full(ctx, desc);
+    if (one_slot_test() && i == 4) {
+        assert(ctx->mbox.idx == 4 && ctx->st_pushed == 1 && !ctx->st_popped && ctx->st_skipped == 3);
+        log_stats(ctx, "one-slot waiting");
+        if (callback_case == ONE_SLOT) return_display_frame(ctx->disp_inst, 4, ctx->frm_desc[0]);
+    }
     if (release_test() && i == 4) {
         // Delay reporting the first return until three frames are held and one is parked.
         assert(ctx->st_pushed == 4 && ctx->st_popped == 1);

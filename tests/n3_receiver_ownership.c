@@ -192,20 +192,30 @@ static void check_reordering(void)
     assert(d.state == STOPPED && d.rx.st_popped == 4 && d.free_mask == ALL_FREE);
 }
 
-static void check_duplicate_after_reuse(void)
+static void check_reused_address(int depth, int bundled)
 {
-    display_t control = {0}, d = {0};
+    display_t control = {0};
     start(&control);
+    control.rx.max_queued = depth;
+    int (*callback)(void *, int8_t, void *, void *) = bundled ? on_disp_pop : complete;
+    void *user = bundled ? (void *)&control.rx : (void *)&control;
     assert(offer(&control, 0));
     void *old = control.frames[0];
-    complete(&control, 4, old, &control);
+    callback(&control, 4, old, user);
     service(&control, 1, 0);
     assert(offer(&control, 0));
-    complete(&control, 4, old, &control);
-    assert(control.rx.ret_count == 1); // The exact-match handler alone accepts the stale return.
-    service(&control, 2, 1);
+    callback(&control, 4, old, user);
+    // A stale callback fools either handler. Never drain this premature return into a decoder.
+    assert(control.rx.ret_count == 1 && control.rx.ret_q[control.rx.ret_head] == 0);
+}
 
+static void check_duplicate_after_reuse(int depth)
+{
+    check_reused_address(depth, 0);
+    check_reused_address(depth, 1);
+    display_t d = {0};
     start(&d);
+    d.rx.max_queued = depth;
     d.copies = calloc(SUBMISSIONS, sizeof *d.copies);
     assert(d.copies);
     // A fixed mock allocation per slot gives old and new submissions the same address in a HAL log.
@@ -214,8 +224,8 @@ static void check_duplicate_after_reuse(void)
         void *handle = &buffers[i];
         memcpy((uint8_t *)d.frames[i] + 0x20, &handle, sizeof handle);
     }
-    for (int n = 0; n < SUBMISSIONS; n += 3) {
-        for (int k = n; k < n + 3; k++) {
+    for (int n = 0; n < SUBMISSIONS; n += depth) {
+        for (int k = n; k < n + depth; k++) {
             int i = k % FRAMES;
             assert(offer(&d, i));
             assert(!memcmp(d.copies[k].bytes, d.frames[i], FRM_DESC_SZ));
@@ -227,11 +237,11 @@ static void check_duplicate_after_reuse(void)
             pop(&d, i); // Even the original decoder address cannot acknowledge the copy.
             assert(!d.rx.ret_count);
         }
-        for (int k = n + 2; k >= n; k--) {
+        for (int k = n + depth - 1; k >= n; k--) {
             complete(&d, 4, d.copies[k].bytes, &d);
-            assert(d.rx.ret_count == n + 3 - k);
+            assert(d.rx.ret_count == n + depth - k);
         }
-        service(&d, n / 3 + 1, 0);
+        service(&d, n / depth + 1, 0);
         assert(d.free_mask == ALL_FREE);
     }
     // A full pool refuses a new push before it can reach the simulated display.
@@ -242,52 +252,83 @@ static void check_duplicate_after_reuse(void)
     free(d.copies);
 }
 
-static void check_return_lists(void)
+static void check_replacement_required(int depth)
+{
+    // Hypothetical display: keep the current picture until a successor reaches the display.
+    display_t d = {0};
+    start(&d);
+    d.rx.max_queued = depth;
+    assert(offer(&d, 0));
+    for (int i = 1; i <= LIMIT_TICKS; i++) {
+        assert(offer(&d, i));
+        if (d.rx.st_pushed > d.rx.st_popped + 1) pop(&d, i - 1);
+        service(&d, i, 0);
+    }
+    if (depth == 1) {
+        assert(d.state == TIMED_OUT && d.rx.st_pushed == 1 && !d.rx.st_popped);
+        assert(d.rx.st_skipped == LIMIT_TICKS - 1 && d.free_mask == ALL_FREE - 1);
+        assert(!v0_mbox_has(&d.rx.mbox));
+    } else {
+        assert(d.state == RUNNING && !d.rx.st_skipped && d.rx.st_popped == LIMIT_TICKS);
+        service(&d, LIMIT_TICKS, 1);
+        assert(d.state == DRAINING);
+        pop(&d, LIMIT_TICKS);  // Simulate a separate final release at stop.
+        service(&d, LIMIT_TICKS, 0);
+        assert(d.state == STOPPED);
+    }
+}
+
+static void check_return_lists(int depth)
 {
     display_t d = {0};
     start(&d);
+    d.rx.max_queued = depth;
     d.copies = calloc(SUBMISSIONS, sizeof *d.copies);
     assert(d.copies && offer(&d, 0));
     void *stale = d.copies[0].bytes;
     complete(&d, 4, stale, &d);
     service(&d, 0, 0);
 
-    // All ordered lists of 0..6 callbacks: three live descriptors and a stale copy of slot 0.
+    // Each callback can name any live descriptor or a stale copy of slot 0.
     rx_ctx_t fifo = {.nframes = FRAMES, .held_mtx = PTHREAD_MUTEX_INITIALIZER, .ret_mtx = PTHREAD_MUTEX_INITIALIZER,
                      .ret_cv = PTHREAD_COND_INITIALIZER};
     int lists = 0, missing = 0, inferred = 0;
-    for (int length = 0, variants = 1; length <= 6; length++, variants *= 4) {
+    unsigned live = (1u << depth) - 1;
+    for (int length = 0, variants = 1; length <= 6; length++, variants *= depth + 1) {
         for (int code = 0; code < variants; code++) {
             display_desc_t *current = &d.copies[d.rx.next_seq];
-            for (int i = 0; i < 3; i++) assert(offer(&d, i));
+            for (int i = 0; i < depth; i++) assert(offer(&d, i));
             assert(!d.rx.st_errors && !memcmp(stale, current[0].bytes, FRM_DESC_SZ));
             // Give the bundled callback identical bindings. Never feed its inferred returns to a decoder.
             memcpy(fifo.held, d.rx.held, sizeof fifo.held);
             fifo.ret_count = fifo.ret_tail = 0;
-            unsigned held = 7;
-            for (int n = 0; n < length; n++) {
-                int i = (code >> (2 * n)) & 3;
-                void *desc = i == 3 ? stale : current[i].bytes;
+            unsigned held = live;
+            for (int n = 0, digits = code; n < length; n++, digits /= depth + 1) {
+                int i = digits % (depth + 1);
+                void *desc = i == depth ? stale : current[i].bytes;
                 on_disp_pop(&d, 4, desc, &fifo);
                 complete(&d, 4, desc, &d);
-                if (i != 3) held &= ~(1u << i);
+                if (i != depth) held &= ~(1u << i);
             }
             unsigned queued = 0;
             for (int i = 0; i < fifo.ret_count; i++) queued |= 1u << fifo.ret_q[i];
-            assert((queued | held) == 7);
+            assert((queued | held) == live);
             inferred += (queued & held) != 0;
             service(&d, ++lists, 0);
             assert(d.free_mask == (ALL_FREE & ~held));
             // No inferred drops. Only the omitted slots' own delayed returns may finish this round.
             missing += held != 0;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < depth; i++)
                 if (held & (1u << i)) complete(&d, 4, current[i].bytes, &d);
             service(&d, lists, 0);
             assert(d.free_mask == ALL_FREE && d.rx.st_popped == d.rx.st_pushed);
         }
     }
     service(&d, lists, 1);
-    assert(d.state == STOPPED && lists == 5461 && missing == 2905 && inferred == 1932);
+    assert(d.state == STOPPED);
+    if (depth == 1) assert(lists == 127 && missing == 7 && !inferred && !fifo.st_reclaimed);
+    else if (depth == 2) assert(lists == 1093 && missing == 247 && inferred == 120);
+    else assert(lists == 5461 && missing == 2905 && inferred == 1932);
     free(d.copies);
 }
 
@@ -348,8 +389,11 @@ int main(void)
     check_inline();
     check_guarded_push();
     check_reordering();
-    check_duplicate_after_reuse();
-    check_return_lists();
+    for (int depth = 1; depth <= 3; depth++) {
+        check_duplicate_after_reuse(depth);
+        check_return_lists(depth);
+        check_replacement_required(depth);
+    }
     check_exhaustion();
     check_missing_and_restart();
     return 0;
