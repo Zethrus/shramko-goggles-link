@@ -420,6 +420,40 @@ def _check_display_logs(extract):
     assert any(entry['module'] == 'log_exporter' for entry in config['application'])
 
 
+def _check_omx_liveview(extract):
+    """Check the 0600 OMX port definitions and state handlers without loading them."""
+    sink = extract('libOmxLiveDispSink.so').read_bytes()
+    decoder = extract('libOmxVC8000DCodec.so').read_bytes()
+    graph = json.loads(extract('latency_first_lvpipe.json', 'etc').read_bytes())
+    live, = (n for n in graph['Nodes'] if n['name'] == 'OMX.dji.iv_renderer.yuv.liveview')
+    assert live['parameter']['portDef'] == [
+        {'portIndex': 0, 'width': 1920, 'height': 1080, 'colorFormat': 'YUV420SP'}]
+    assert [(e['fromNode'], e['fromPort'], e['toPort']) for e in graph['Edges']
+            if e['toNode'] == live['nodeId']] == [(1, 1, 0)]
+
+    # VideoInit returns (nPorts, nStartPortNumber). The count comes from the
+    # renderer itself, independent of how many ports the graph connects.
+    assert struct.unpack_from('<4I', sink, 0x11c48 - 0x1000) == (
+        0xf0ffffa8, 0xfd44ed00, 0x2a1f03f4, 0xfd000440)  # load 0x89d8, store at +8
+    assert struct.unpack_from('<2I', sink, 0x89d8) == (1, 0)
+    # Constructor literals: index, direction, initial buffer count, minimum.
+    assert struct.unpack_from('<4I', sink, 0x8a10) == (0, 0, 3, 3)
+    assert struct.unpack_from('<4I', decoder, 0x6b30) == (1, 1, 4, 3)
+    check_call(sink, 0x10b40, 0x298b0)  # input port
+    check_call(decoder, 0xe41c, 0x25930)  # output port
+
+    # Idle can initialize a Loaded component even on an error cleanup path.
+    check_call(decoder, 0x16a80, 0x25cb0)  # init
+    check_call(sink, 0x176c0, 0x29e10)  # init
+    check_call(sink, 0x1782c, 0x29a30)  # Idle -> Loaded: deinit
+    check_call(sink, 0x11104, 0x29a30)  # destructor also calls deinit
+    check_call(sink, 0x177b0, 0x29c80)  # returnLastHoldBuffer
+    assert struct.unpack_from('<I', sink, 0x177b4 - 0x1000) == (0xaa1603e0,)  # overwrite result
+    assert struct.unpack_from('<I', sink, 0x14604 - 0x1000) == (0x52800157,)  # ten attempts
+    assert struct.unpack_from('<2I', sink, 0x1462c - 0x1000) == (0x5290d400, 0x72a00020)  # 100000 us
+    check_call(sink, 0x14634, 0x29d60)  # usleep
+
+
 def _check_compositor(extract):
     config = json.loads(extract('zv90x_gui_disp.json', 'etc/gui').read_bytes())
     assert (config['gui_width'], config['gui_height']) == (1920, 1080)
@@ -623,6 +657,7 @@ def test_n3_archive():
             _check_display_actions(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
+            _check_omx_liveview(extract)
             _check_compositor(extract)
             _check_usb_and_album(extract)
             _check_display_boot(extract)

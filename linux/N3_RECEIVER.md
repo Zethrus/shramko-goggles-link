@@ -223,6 +223,57 @@ REA records for the player, component, wrapper and decoder are
 `ev_760af2fa5407054b522f61efdb8967a1ee12fc489bcb5fe85a17ec38f7f818cf`
 and `ev_5de95f62f84b3444f3d3936ef2f568fa67cac7eba98ce4b2e845be222b769817`.
 
+### Can OpenDJI's PC display fallback use the 0600 renderer?
+
+**The reviewed client requires two renderer inputs. The 0600 live-view
+renderer reports one.** OpenDJI [tries liveview](https://github.com/LAP87/OpenDJI/blob/6e478bba895f58742d75649fe4bc1340d71eab39/mods/mods/pc-display/pc_omx.c#L341-L365)
+if it cannot obtain its preferred renderer. Its [port discovery](https://github.com/LAP87/OpenDJI/blob/6e478bba895f58742d75649fe4bc1340d71eab39/mods/mods/pc-display/pc_omx.c#L176-L188)
+rejects fewer than two inputs before it connects the decoder. Disabling the
+secondary picture in the metadata leaves that requirement in place.
+
+The [0600 archive check](#verified-0600-assistant-cache) reads three independent
+pieces of evidence without loading the libraries.
+
+| Source | What the archived code or configuration shows |
+|---|---|
+| `libOmxLiveDispSink.so` | The constructor creates input 0 at `0x10b40`. The video port query returns count 1 and first index 0 from `0x89d8` at `0x11c48`. The core looks up each port by index and rejects missing entries. |
+| `latency_first_lvpipe.json` | The YUV splitter feeds input 0 at 1920×1080 YUV420SP. It supplies the only edge into the live-view renderer. |
+| `libOmxVC8000DCodec.so` | The decoder constructs output 1 at `0xe41c`. Its initial buffer count is four and the renderer's is three. Both minima are three. The negotiated count, stride and frame metadata for a direct connection remain unknown. |
+
+The [0600 and 0900 function indexes](../tests/test_linux_n3_hal.py) agree
+on the core tunnel compatibility check, port flush and transition checks for
+Idle and Loaded. The live renderer constructor, parameter queries, command
+handler and last-frame handling differ. These signatures cannot tell us the
+0900 port count or which renderer produced a reported picture.
+
+**A failed probe can still start the display.** OpenDJI's [failure path](https://github.com/LAP87/OpenDJI/blob/6e478bba895f58742d75649fe4bc1340d71eab39/mods/mods/pc-display/pc_omx.c#L424-L437)
+calls [close](https://github.com/LAP87/OpenDJI/blob/6e478bba895f58742d75649fe4bc1340d71eab39/mods/mods/pc-display/pc_omx.c#L494-L511),
+which requests Idle on both handles. On 0600 the transition from Loaded to
+Idle calls decoder initialization at `0x16a80` and renderer initialization at
+`0x176c0` before the base handler checks buffer population. The latter can
+open the display and request a plane. Do not use this as a hardware probe.
+
+**A completed Idle transition cannot confirm release.** From Executing or
+Pause the renderer tries to [return its last picture](#what-happens-to-the-last-frame-in-djis-0600-software).
+Ten failed attempts sleep 100 ms each, consuming the entire one-second
+renderer wait in the reviewed client before processing overhead. The handler
+discards the result at `0x177b4`. Returning from Idle to Loaded and destroying
+the renderer both call `deinit`. Neither proves the stock picture came back.
+
+The next offline check should compare the decoder's output with the
+splitter output the stock sink consumes, including frame metadata and
+ownership on a failed return. A one-input client would still need that
+evidence. The launcher continues to refuse 0600.
+
+REA records for the renderer constructor, command handler, destructor,
+decoder, core state transitions and port lookup are
+`ev_77cf438c1f7a9566ed12cd4a3582f559c27c4b0f7ec5ecd7ededc5071c98f624`,
+`ev_75a870c6e9059d8aa690a75d44cdceb4573bfeb39b1a074a29bfd2a1c07a8b30`,
+`ev_f8665442aaad2688ac64923835b0065b3489c4b85f30e6b417387c7472d60a86`,
+`ev_911638a58b7c25b34e5b1d1ecb5df54e81c6897fd3bedffac6bb82be2512488e`,
+`ev_5027cb800f504f02ce8fbd7bce915060f0528605bd8f6b4821c9d39c4fe055f4`
+and `ev_5a41500a580bb0aae83e115baee795bf12dd15cc99511ae15a05ae4bbb0701ba`.
+
 ### Can an enabled 0600 mode start the RTP pipeline?
 
 **No stock activation path was found.** The archived

@@ -1166,19 +1166,26 @@ def test_n3_hal_function_indexes():
         assert {('openDisplayEngine', open_size), ('closeDisplayEngine', close_size),
                 ('~DisplayEngine', destructor_size)} <= methods
     sink = 'libOmxLiveDispSink.so'
-    for method, before, after in [('init', 2884, 2912), ('parseConfig', 4288, 5468),
+    for method, before, after in [('DisplaySink', 1072, 1704), ('commandHandler', 624, 724),
+                                  ('init', 2884, 2912), ('parseConfig', 4288, 5468),
                                   ('processBuffer', 1648, 44), ('deinit', 1036, 1048),
                                   ('displayVsyncCtrl', None, 3244), ('returnDisplayBuffer', None, 208)]:
         for index, size in ((old, before), (new, after)):
             found = [s for n, s, _ in index[sink].elements() if n == method and s > 16]
             assert found == ([] if size is None else [size]), method
 
-    # Compare actual methods, excluding import stubs. The two sinks share several names.
+    # Common OMX state checks do not imply matching renderer or decoder behavior.
     lifecycle = {'returnLastHoldBuffer', 'frameReturnCallback', 'processBuffer', 'deinit'}
-    for library, extra, same in [('libOmxDispSink.so', 'stopVideo', True),
-                                 ('libOmxLiveDispSink.so', '_returnLastHoldBuffer', False)]:
-        for method in lifecycle | {extra}:
-            a, b = [{(s, h) for n, s, h in index[library] if n == method and s > 16} for index in (old, new)]
+    for library, methods, same in [
+        ('libOmxCore.so', ('canTransitionToIdle', 'canTransitionToLoaded', 'tunnelCompatibleCheck', 'flushPort'), True),
+        ('libOmxDispSink.so', lifecycle | {'stopVideo'}, True),
+        (sink, lifecycle | {'_returnLastHoldBuffer', 'DisplaySink', 'commandHandler', 'getParameter', 'setParameter'},
+         False),
+        ('libOmxVC8000DCodec.so', ('VC8000DVideoDec', 'commandHandler', 'stop'), False),
+    ]:
+        for method in methods:
+            a, b = [[(s, h) for n, s, h in index[library].elements() if n == method and s > 16]
+                    for index in (old, new)]
             assert len(a) == len(b) == 1 and (a == b) == same, (library, method)
 
     def sizes(index):
