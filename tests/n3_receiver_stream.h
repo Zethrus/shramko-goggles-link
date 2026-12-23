@@ -19,7 +19,7 @@ static int automatic, client, watchdog;
 static int frame_owner = -1;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
-              BURST, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
+              BURST, BURST_MISSING, BURST_ERROR, BURST_KILLED, BURST_LOCAL_RETURN, BURST_BLOCKED,
               SINGLE, SINGLE_MISSING, SINGLE_FROZEN, SINGLE_BLOCKED, SINGLE_LOCAL_RETURN, SINGLE_BAD_HANDLE,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
@@ -30,6 +30,7 @@ static enum close_result close_fault = FINAL_CLOSE;
 enum { BURST_FRAMES = 10, BURST_BYTES = 2048 * (1080 + 540), BURST_SLOTS = BURST_FRAMES + POOL_SLOTS };
 static display_desc_t copies[BURST_FRAMES];
 static void *burst_pixels[BURST_FRAMES];
+static uint8_t *shared_burst;
 static int burst_used;
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
@@ -66,6 +67,15 @@ static int copy_link_loss(void)
     return callback_case == COPY_LINK || callback_case == COPY_LINK_BLOCKED || callback_case == COPY_RESET;
 }
 
+static int free_burst_pixels(void)
+{
+    if (!shared_burst) return free_buffers(burst_pixels, BURST_FRAMES);
+    assert(munmap(shared_burst, BURST_FRAMES * BURST_BYTES) == 0);
+    shared_burst = NULL;
+    memset(burst_pixels, 0, sizeof burst_pixels);
+    return BURST_FRAMES;
+}
+
 static void reserve_burst(int fail_slot)
 {
     assert(!step && !submitted && !allocated);
@@ -75,9 +85,10 @@ static void reserve_burst(int fail_slot)
         void **slot = i < 0 ? &burst_pixels[k] : &blocks[i];
         size_t bytes = i < 0 ? BURST_BYTES : pool_block_size(i);
         assert(!*slot);
-        if (k + 1 != fail_slot) *slot = malloc(bytes);
+        if (k + 1 != fail_slot)
+            *slot = i < 0 && shared_burst ? shared_burst + k * BURST_BYTES : malloc(bytes);
         if (!*slot) {
-            int freed = free_buffers(blocks, POOL_SLOTS) + free_buffers(burst_pixels, BURST_FRAMES);
+            int freed = free_buffers(blocks, POOL_SLOTS) + free_burst_pixels();
             fprintf(stderr, "burst reservation failed at slot %d, freed %d\n", k + 1, freed);
             exit(4);
         }
@@ -132,6 +143,8 @@ static void prepare_stream(void)
     }
     if (!strcmp(progress, "burst-missing")) callback_case = BURST_MISSING;
     if (!strcmp(progress, "burst-error")) callback_case = BURST_ERROR;
+    if (!strcmp(progress, "burst-killed")) callback_case = BURST_KILLED;
+    if (!strcmp(progress, "burst-local-return")) callback_case = BURST_LOCAL_RETURN;
     if (!strcmp(progress, "burst-blocked")) callback_case = BURST_BLOCKED;
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
@@ -156,16 +169,19 @@ static void prepare_stream(void)
         int fd;
         struct stat info;
         int seals = parse_int_range(frame, 3, INT_MAX, &fd) ? -1 : fcntl(fd, F_GET_SEALS);
-        if (!single_test() || callback_case >= COPY || seals < 0 || !(seals & F_SEAL_GROW) ||
-            !(seals & F_SEAL_SHRINK) || fstat(fd, &info) || info.st_size != (off_t)pool_block_size(8)) {
+        size_t size = burst_test() ? BURST_FRAMES * BURST_BYTES : pool_block_size(8);
+        if ((!burst_test() && !single_test()) || callback_case >= COPY || seals < 0 || !(seals & F_SEAL_GROW) ||
+            !(seals & F_SEAL_SHRINK) || fstat(fd, &info) || info.st_size != (off_t)size) {
             fprintf(stderr, "invalid shared frame\n");
             _Exit(4);
         }
-        shared_frame = mmap(NULL, pool_block_size(8), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        if (close(fd) || shared_frame == MAP_FAILED) {
+        void *pixels = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (close(fd) || pixels == MAP_FAILED) {
             fprintf(stderr, "shared frame mapping failed\n");
             _Exit(4);
         }
+        if (burst_test()) shared_burst = pixels;
+        else shared_frame = pixels;
         const char *owner = getenv("N3_TEST_OWNER_FD");
         if (!owner || parse_int_range(owner, 3, INT_MAX, &frame_owner)) {
             fprintf(stderr, "missing frame owner\n");
@@ -287,6 +303,26 @@ static struct timespec release_deadline(void);
 static void begin_pixel_read(void);
 static void end_pixel_read(struct timespec limit);
 
+static void owner_request(const void *message, size_t size)
+{
+    char ack;
+    if (send(frame_owner, message, size, MSG_NOSIGNAL) != (ssize_t)size ||
+        recv(frame_owner, &ack, 1, MSG_TRUNC) != 1 || ack != 'Y') {
+        fprintf(stderr, "frame owner unconfirmed\n");
+        _Exit(4);
+    }
+}
+
+static void owner_submit(int slot, const void *desc)
+{
+    // Only the owner can bind a handle in its own address space.
+    uint8_t packet[1 + FRM_DESC_SZ] = {slot};
+    memcpy(packet + 1, desc, FRM_DESC_SZ);
+    memset(packet + 1 + 0x20, 0, sizeof(void *));
+    if (callback_case == SINGLE_BAD_HANDLE) packet[1 + 0x20] = 1;
+    owner_request(packet, sizeof packet);
+}
+
 static int display_burst(int i, void *original)
 {
     int k = output_index - 1;
@@ -298,22 +334,22 @@ static int display_burst(int i, void *original)
     assert(copy == copies[k].bytes);
     void *handle = &burst_pixels[k];
     memcpy(copies[k].bytes + 0x20, &handle, sizeof handle);
+    if (shared_burst) {
+        owner_submit(k, copy);
+        // Hold all eight display copies until the decoder has reused slot zero.
+        if (k == 8) {
+            if (callback_case == BURST_KILLED) raise(SIGKILL);
+            const uint8_t first[] = {'R', 7, 6, 5, 4, 3, 2}, second[] = {'R', 1, 0, 7};
+            owner_request(first, sizeof first);
+            owner_request(second, sizeof second);
+        }
+    }
     // This reader holds only the private display copy. Its lifetime extends through release.
     if (!k) begin_pixel_read();
     assert(!complete_frame(ctx, ctx->disp_inst, 4, copy, PUSH_OK));
     if (k < BURST_FRAMES - 2)
         assert(dispatch_batch((return_batch_t){2, {copy, copy}}, 0) == 1);
     return 0;
-}
-
-static void owner_request(const void *message, size_t size)
-{
-    char ack;
-    if (send(frame_owner, message, size, MSG_NOSIGNAL) != (ssize_t)size ||
-        recv(frame_owner, &ack, 1, MSG_TRUNC) != 1 || ack != 'Y') {
-        fprintf(stderr, "frame owner unconfirmed\n");
-        _Exit(4);
-    }
 }
 
 static int display(void *dev, int8_t plane, void *desc)
@@ -346,14 +382,7 @@ static int display(void *dev, int8_t plane, void *desc)
         if (single_test()) {
             assert(i == 0 && ctx->st_decoded == 1);
             first_sums[0] = nv12_sum(ctx->frm_va[i]);
-            if (frame_owner >= 0) {
-                // Only the owner can bind a handle in its own address space.
-                display_desc_t copy;
-                memcpy(copy.bytes, desc, FRM_DESC_SZ);
-                memset(copy.bytes + 0x20, 0, sizeof(void *));
-                if (callback_case == SINGLE_BAD_HANDLE) copy.bytes[0x20] = 1;
-                owner_request(copy.bytes, FRM_DESC_SZ);
-            }
+            if (frame_owner >= 0) owner_submit(0, desc);
             assert(write(STDOUT_FILENO, "0", 1) == 1);
             if (callback_case == SINGLE_FROZEN) raise(SIGSTOP);
             return 0;
@@ -628,6 +657,10 @@ static void release_burst(void)
     return_batch_t batch = {4, {last_copy, copies[0].bytes, last_copy, copies[BURST_FRAMES - 2].bytes}};
     if (callback_case == BURST_MISSING) batch.count--;
     int returned = dispatch_batch(batch, callback_case == BURST_ERROR);
+    if (shared_burst && returned >= 0) {
+        const uint8_t slots[] = {'R', 9, 0, 9, 8};
+        owner_request(slots, 1 + batch.count - (callback_case == BURST_LOCAL_RETURN));
+    }
     finish_reader(pixel_reader, callback_case == BURST_BLOCKED, release_deadline());
     if (returned != 2) {
         fprintf(stderr, "burst release unconfirmed: %d\n", returned);
@@ -835,7 +868,7 @@ static void check_stream(void)
             else pixel_reader = start_reader(pending_pixels);
             int missing = callback_case == SINGLE_MISSING || callback_case == COPY_NO_SOURCE;
             // A local callback alone must never release the owner's descriptor.
-            if (frame_owner >= 0 && !missing && callback_case != SINGLE_LOCAL_RETURN) owner_request("R", 1);
+            if (frame_owner >= 0 && !missing && callback_case != SINGLE_LOCAL_RETURN) owner_request("R\0", 2);
             return_batch_t batch = {missing ? 0 : 2, {original, original}};
             if (!dispatch_batch(batch, 0)) {
                 assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
@@ -906,7 +939,7 @@ static void close_stream(void)
 {
     if (single_test() || burst_test()) assert(!display_opened && !plane_acquired);
     if (burst_test()) {
-        int freed = free_buffers(burst_pixels, BURST_FRAMES);
+        int freed = free_burst_pixels();
         assert(freed == BURST_FRAMES && burst_used == (fail_at ? 0 : BURST_FRAMES));
     }
     if (fail_at) {

@@ -17,6 +17,7 @@ from contextlib import ExitStack
 
 SERVICE_TIMEOUT = 0.2
 FRAME_BYTES = 3346432  # One padded output slot in n3_receiver_pipeline.c.
+BURST_BYTES = 2048 * 1620  # Only the two NV12 planes are copied for each display slot.
 
 
 def _background(operation):
@@ -298,48 +299,71 @@ class _FileWatch:
 class OwnedFrame:
     """One PC-only display submission. No receiver address is valid in this process."""
 
-    def __init__(self, fd):
-        self.fd = fd
-        self.owner, self.receiver = socket.socketpair(type=socket.SOCK_SEQPACKET)
-        self.user_ctx = None
-        self.returned = False
+    def __init__(self, fd, offset, size, packet):
+        self.handle = (ctypes.c_long * 2)(fd, offset)
+        self.size = size
+        self.desc = ctypes.create_string_buffer(packet, len(packet))
+        struct.pack_into('<Q', self.desc, 0x20, ctypes.addressof(self.handle))
+        self.user_ctx = ctypes.addressof(self.desc)
+        self.snapshot = self.desc.raw
+        self.digest = hashlib.sha256(os.pread(fd, size, offset)).digest()
 
-    def submit(self, packet):
+    def read(self):
+        assert ctypes.addressof(self.desc) == self.user_ctx and self.desc.raw == self.snapshot
+        assert struct.unpack_from('<Q', self.desc, 0x20) == (ctypes.addressof(self.handle),)
+        fd, offset = self.handle
+        data = os.pread(fd, self.size, offset)
+        assert len(data) == self.size and hashlib.sha256(data).digest() == self.digest
+        return data
+
+
+class FrameOwner:
+    """Keep every submitted address and pixel range alive through rollback, even after a return."""
+
+    def __init__(self, fd, burst):
+        self.fd = fd
+        self.count, self.size = (10, BURST_BYTES) if burst else (1, FRAME_BYTES)
+        self.owner, self.receiver = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.frames = []
+        self.returns = []
         # Require the exact 1080p NV12 layout with padding, reserved fields and handle cleared.
         expected = bytearray(816)
         for offset, value in [(0x28, 2), (0x38, 1920), (0x3c, 1080), (0x40, 2048),
                               (0x4c, 1080), (0x50, 2048 * 1080), (0x5c, 2048), (0x60, 2048 * 1080),
                               (0x68, 540), (0x6c, 2048 * 540), (0xb0, 2)]:
             struct.pack_into('<I', expected, offset, value)
-        if self.user_ctx is not None or packet != expected:
-            return False
-        self.handle = ctypes.c_int(self.fd)
-        self.desc = ctypes.create_string_buffer(packet, len(packet))
-        struct.pack_into('<Q', self.desc, 0x20, ctypes.addressof(self.handle))
-        self.user_ctx = ctypes.addressof(self.desc)
-        self.snapshot = self.desc.raw
-        self.digest = hashlib.sha256(os.pread(self.fd, FRAME_BYTES, 0)).digest()
-        return True
+        self.layout = bytes(expected)
 
-    def read(self):
-        assert ctypes.addressof(self.desc) == self.user_ctx and self.desc.raw == self.snapshot
-        assert struct.unpack_from('<Q', self.desc, 0x20) == (ctypes.addressof(self.handle),)
-        data = os.pread(self.handle.value, FRAME_BYTES, 0)
-        assert hashlib.sha256(data).digest() == self.digest
-        return data
+    @property
+    def returned(self):
+        return len(self.returns) == self.count
+
+    def submit(self, slot, packet):
+        if slot != len(self.frames) or slot >= self.count or packet != self.layout:
+            return False
+        self.frames.append(OwnedFrame(self.fd, slot * self.size, self.size, packet))
+        return True
 
     def pop(self, address):
-        if not address or address != self.user_ctx or self.returned:
-            return False
-        self.returned = True
-        return True
+        for slot, frame in enumerate(self.frames):
+            if address == frame.user_ctx and slot not in self.returns:
+                self.returns.append(slot)
+                return True
+        return False
 
     def respond(self):
         try:
-            packet = self.owner.recv(817)  # Detect oversized records too.
+            packet = self.owner.recv(len(self.layout) + 2)  # Slot plus room to detect oversized records.
             if not packet:
                 return False
-            ok = self.pop(self.user_ctx) if packet == b'R' else self.submit(packet)
+            if packet.startswith(b'R'):
+                slots = packet[1:]
+                ok = 1 <= len(slots) <= 6 and max(slots) < len(self.frames)
+                if ok:
+                    for slot in slots:
+                        self.pop(self.frames[slot].user_ctx)
+            else:
+                ok = self.submit(packet[0], packet[1:])
             self.owner.sendall(b'Y' if ok else b'N')
             return ok and not self.returned
         except OSError:

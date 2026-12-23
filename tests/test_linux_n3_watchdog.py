@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from linux import n3_linux as n3
-from n3_display_watchdog import FRAME_BYTES, OwnedFrame, _FileWatch, guard_session, process_monitor, supervise
+from n3_display_watchdog import FRAME_BYTES, FrameOwner, _FileWatch, guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
 from test_linux_n3_video import (
     build_receiver_test, reference_nv12, run_idr_trial, stream_receiver as stream_receiver, x264_command,
@@ -540,6 +540,7 @@ BOUNDED_RESULTS = {
     'burst-close-unverified': (4, 10), 'single-copy-close-unverified': (4, 1),
     **{f'single-{fault}': (4, 1) for fault in CLOSE_FAILURES},
     'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
+    'burst-killed': (-signal.SIGKILL, 8), 'burst-local-return': (0, 10),
     'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
     'single-killed': (-signal.SIGKILL, 0), 'single-local-return': (0, 1), 'single-bad-handle': (4, 0),
@@ -551,7 +552,8 @@ BOUNDED_RESULTS = {
 COPY_LINK_LOSS = ('single-copy-link', 'single-copy-link-blocked', 'single-copy-reset')
 BOUNDED_CASES = (*BOUNDED_RESULTS, 'single-frozen', 'single-partial', 'burst-stall')
 SHARED_FRAME_CASES = ('single', 'single-killed', 'single-frozen', 'single-missing', 'single-local-return',
-                      'single-close-unverified', 'single-bad-handle', 'single-eof')
+                      'single-close-unverified', 'single-bad-handle', 'single-eof',
+                      *(case for case in BOUNDED_CASES if case.startswith('burst')))
 # Linux fcntl.h values. The project's portable CPython 3.11 build omits these names.
 F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_GROW, F_SEAL_WRITE = 1033, 2, 4, 8
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
@@ -799,18 +801,22 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if frame_fd is not None:
             # After reaping, a write seal also checks that no writable shared mapping survived.
             fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_WRITE)
-            frame = display.frame
-            submitted = frame.user_ctx is not None
-            if submitted:
-                # A byte-identical descriptor at another address cannot complete a held picture.
-                other = ctypes.create_string_buffer(frame.snapshot)
-                assert not frame.pop(ctypes.addressof(other))
-                if frame.returned:
-                    assert not frame.pop(frame.user_ctx)
-            data = frame.read() if submitted else os.pread(frame_fd, FRAME_BYTES, 0)
-            assert len(data) == FRAME_BYTES
-            visible = b''.join(data[row * 2048:row * 2048 + 1920] for row in range(1620))
-            control.send(('retained frame', os.getpid(), submitted, frame.returned, hashlib.sha256(visible).digest()))
+            owner = display.frame
+            digests = []
+            for slot, frame in enumerate(owner.frames or [None]):
+                # Truncated input and rejected descriptors still leave a decoder slot to check.
+                if frame is None:
+                    data = os.pread(frame_fd, FRAME_BYTES, 0)
+                    assert len(data) == FRAME_BYTES
+                else:
+                    data = frame.read()
+                    other = ctypes.create_string_buffer(frame.snapshot)
+                    assert not owner.pop(ctypes.addressof(other))
+                    if slot in owner.returns:
+                        assert not owner.pop(frame.user_ctx)
+                visible = b''.join(data[row * 2048:row * 2048 + 1920] for row in range(1620))
+                digests.append(hashlib.sha256(visible).digest())
+            control.send(('retained frames', os.getpid(), len(owner.frames), owner.returns, digests))
         control.send('awaiting rollback')
         if not control.poll(20) or control.recv() != 'restored':
             raise RuntimeError('network recovery unconfirmed')
@@ -845,9 +851,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if fault in SHARED_FRAME_CASES:
             import fcntl
             frame_fd = os.memfd_create('n3-test-frame', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
-            os.posix_fallocate(frame_fd, 0, FRAME_BYTES)
+            display.frame = FrameOwner(frame_fd, fault.startswith('burst'))
+            os.posix_fallocate(frame_fd, 0, display.frame.count * display.frame.size)
             fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK)
-            display.frame = OwnedFrame(frame_fd)
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
             if root is None:
                 root = session_tree(Path(folder))
@@ -860,8 +866,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if frame_fd is not None:
             # Only the test runner can end an uncertain simulation.
             assert control.poll(10) and control.recv() == 'end simulation'
-            if display.frame.user_ctx is not None:
-                display.frame.read()
+            for frame in display.frame.frames:
+                frame.read()
     finally:
         if display.frame is not None:
             display.frame.owner.close()
@@ -1376,21 +1382,18 @@ def test_guard_burst_restart_failure(stream_receiver, encoder, service_fault, tm
         assert contents.endswith(f'paused after startup step {step}\n'.encode())
 
 
-def check_burst_log(contents, packets, fault, confirmed):
+def check_burst_log(contents, pictures, fault):
     assert contents.startswith(b'burst reserved 68337664 bytes\nion: open+start ok\n')
-    if confirmed:
-        raw = reference_nv12(b''.join(packet[4:] for packet in packets[:10]))
-        size = 1920 * 1080 * 3 // 2
-        assert len(raw) == 10 * size
-        sums = [zlib.adler32(raw[i:i + size]) for i in range(0, len(raw), size)]
+    if BOUNDED_RESULTS.get(fault) == (0, 10):
+        sums = [zlib.adler32(picture) for picture in pictures]
         assert len(set(sums)) == 10
         assert f'late NV12 shared {sums[0]} retained {sums[0]}\n'.encode() in contents
         assert [line for line in contents.splitlines() if line.startswith(b'burst picture')] == [
             f'burst picture {i} checksum {checksum}'.encode() for i, checksum in enumerate(sums, 1)]
     else:
         assert b'burst picture' not in contents
-        if fault == 'burst-stall':
-            return  # The supervisor deadline interrupted the open socket.
+        if fault in ('burst-stall', 'burst-killed'):
+            return  # Playback was interrupted before the release batch.
         assert {
             'burst-short': b'incomplete burst: 4 pictures',
             'burst-missing': b'burst release unconfirmed: 1',
@@ -1398,6 +1401,22 @@ def check_burst_log(contents, packets, fault, confirmed):
             'burst-blocked': b'pop reader still active',
             'burst-close-unverified': b'driver close unconfirmed',
         }[fault] in contents
+
+
+def test_frame_owner_rejects_reuse_and_invalid_batches():
+    with tempfile.TemporaryFile() as pixels:
+        owner = FrameOwner(pixels.fileno(), burst=True)
+        with owner.owner, owner.receiver:
+            pixels.truncate(owner.size * owner.count)
+            assert owner.submit(0, owner.layout)
+            assert not owner.submit(2, owner.layout)
+            for packet in (b'R', b'R\x00\x01', b'R' + bytes(7), b'\x01' + owner.layout + b'x'):
+                owner.receiver.sendall(packet)
+                assert not owner.respond() and owner.receiver.recv(1) == b'N'
+                assert not owner.returns and len(owner.frames) == 1
+            assert owner.pop(owner.frames[0].user_ctx)
+            assert not owner.submit(0, owner.layout)
+            assert owner.submit(1, owner.layout) and not owner.returned
 
 
 @pytest.mark.parametrize('encoder', ['x264'])
@@ -1416,6 +1435,9 @@ def test_reject_invalid_shared_frame_before_startup(stream_receiver, encoder):
             env.pop('N3_TEST_OWNER_FD', None)
             result = subprocess.run([stream_receiver], env=env, pass_fds=(fd,), capture_output=True, timeout=5)
             assert result.returncode == 4 and result.stderr.strip() == error
+            env['N3_WATCHDOG_PROGRESS'] = 'burst'
+            result = subprocess.run([stream_receiver], env=env, pass_fds=(fd,), capture_output=True, timeout=5)
+            assert result.returncode == 4 and result.stderr.strip() == b'invalid shared frame'
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
@@ -1432,10 +1454,24 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
         video = packets[0] if fault in BOUNDED_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    if fault in SHARED_FRAME_CASES:
+    if burst:
+        submitted = 9 if fault == 'burst-killed' else min(count, 10)
+        raw = reference_nv12(b''.join(packet[4:] for packet in packets[:submitted]))
+        size = 1920 * 1620
+        assert len(raw) == size * submitted
+        pictures = [memoryview(raw)[i:i + size] for i in range(0, len(raw), size)]
+        returns = list(reversed(range(8))) if submitted == 10 else []
+        if submitted == 10 and fault != 'burst-error':
+            returns.append(9)
+            if fault not in ('burst-missing', 'burst-local-return'):
+                returns.append(8)
+    elif fault in SHARED_FRAME_CASES:
         # check_buffers fills output slot zero with 0x08 before decoding.
         expected = b'\x08' * (1920 * 1620) if fault == 'single-eof' else reference_nv12(packets[0][4:])
         assert len(expected) == 1920 * 1620
+        pictures = [expected]
+        submitted = int(fault not in ('single-eof', 'single-bad-handle'))
+        returns = [0] if fault in ('single', 'single-close-unverified') else []
     confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop', 'burst', 'burst-extra') or (
         fault not in COPY_LINK_LOSS and fault != 'single-local-return' and BOUNDED_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
@@ -1490,9 +1526,9 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 else:
                     assert receive() == ('receiver exit', 0 if confirmed or fault == 'lost confirmation' else 4)
             if fault in SHARED_FRAME_CASES:
-                returned = fault in ('single', 'single-close-unverified')
-                submitted = fault not in ('single-eof', 'single-bad-handle')
-                assert receive() == ('retained frame', owner, submitted, returned, hashlib.sha256(expected).digest())
+                digests = [hashlib.sha256(picture).digest() for picture in pictures]
+                assert len(set(digests)) == len(pictures)
+                assert receive() == ('retained frames', owner, submitted, returns, digests)
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
@@ -1509,7 +1545,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 assert f'release unconfirmed: {error}\n'.encode() in contents
                 assert b'retained NV12 checksum after close' not in contents
             if burst:
-                check_burst_log(contents, packets, fault, confirmed)
+                check_burst_log(contents, pictures, fault)
             elif fault == 'guarded-error':
                 assert b'release unconfirmed: push failed during read' in contents[startup.st_size:]
             elif fault == 'single-bad-handle':

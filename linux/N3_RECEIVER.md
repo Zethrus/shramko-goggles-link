@@ -2694,8 +2694,8 @@ write-sealed allocations fail before pipeline startup, as does a missing
 owner socket for a shared frame.
 
 At the first simulated push, the receiver clears its process-local handle
-from a copy of the 816-byte descriptor and sends the copy over a private
-Unix socket. The [owner](../tests/n3_display_watchdog.py) checks every byte
+from a copy of the 816-byte descriptor and sends the slot number and copy
+over a private Unix socket. The [owner](../tests/n3_display_watchdog.py) checks every byte
 against the fixed 1080p NV12 layout, binds its own mock handle at `+0x20`
 and records the new descriptor address as `user_ctx`. It hashes the full
 allocation before acknowledging the push. The crash tests stop the receiver
@@ -2809,8 +2809,24 @@ batch. That batch returns picture ten before nine and includes a duplicate
 and a stale address. After the reader finishes and all decoder slots
 return, the test overwrites all eight decoder buffers. The ten retained
 pictures and the delayed read still match an independent FFmpeg decode.
-After the return worker exits, the simulator checks that it freed all
-ten copies and all sixteen input and output buffers.
+After the return worker exits, the receiver releases its mapping and
+all sixteen input and output buffers.
+
+**The independent owner retains all ten display copies.** In the watchdog
+tests, a fixed-size memfd holds ten non-overlapping ranges of 3,317,760
+bytes each. The owner binds each range to its own descriptor. A slot can
+be submitted only once, even after its return. The owner keeps pictures
+one through eight outstanding until it accepts picture nine. It then
+receives returns in reverse order, with a duplicate of picture eight.
+The final batch requests ten, one, ten and nine. Only ten and nine are
+new. A batch with an unknown slot or more than six entries fails before
+any return counts.
+
+After the playback processes exit, the owner seals the memory against
+writes and checks every submitted descriptor and pixel range. The visible
+pixels match an independent FFmpeg decode even on early termination.
+On uncertain shutdown it repeats the checks after rollback. This test
+never reuses a display range and assumes the owner survives.
 
 | [Watchdog test](../tests/test_linux_n3_watchdog.py) | Result |
 |---|---|
@@ -2820,6 +2836,8 @@ ten copies and all sixteen input and output buffers.
 | Reservation fails at any slot from 1 through 26 | All earlier reservations freed, zero submissions or completions and exit code 4. |
 | Startup fails after all 26 reservations | Zero pictures sent to the display, all 26 buffers freed and exit code 3. |
 | Picture nine's callback is missing or the release batch fails | Nine or eight completions respectively and exit code 4. |
+| Receiver killed after the owner accepts picture nine | Eight local completions and zero owner returns. All nine submitted pictures survived. |
+| Receiver reports ten completions and exits successfully while the owner lacks picture nine's return | The stale return for picture one cannot release picture nine. Retry refused. |
 | The reader remains blocked after release | All ten completions arrived. The reader missed the 80 ms test deadline and the receiver exited with code 4. |
 
 Every failure prevented a retry. The watchdog stops the simulated stock
@@ -2834,16 +2852,19 @@ forced real `malloc` failures at each slot. Each time, the receiver freed
 exactly the preceding allocations and exited with code 4. All 92 injected
 failures passed AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer.
 
-All 14 synthetic x264 and NVENC playback cases passed with a private
+All 20 synthetic x264 and NVENC burst cases passed with a private
 NetworkManager instance and virtual adapters. Set `N3_TEST_WATCHDOG_SESSION=1`
-to include that rollback check. A separate local run replayed six cases
-from each of the three keyframes in the
+to include that rollback check. A separate local run replayed all ten
+cases from each of the three keyframes in the
 [Liftoff recording](#can-album-index-a-pc-generated-mp4).
-All 18 runs matched the expected submission order, return order and exit
-status. A separate trace of `malloc` and `free` on the six successful
-replays confirmed that all 26 original buffers were released and no
-second input or output pool was allocated at startup. Only the synthetic
-tests exercised the silent sender.
+All 30 runs matched the expected picture hashes, return order, exit
+status and retry decision. The ten cases starting at the first keyframe
+also passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+
+In the earlier receiver-only model, a trace of `malloc` and `free` on six
+successful replays confirmed that all 26 allocations were released and
+no second decoder pool was allocated. The shared model uses a single
+mapping for the ten display copies.
 
 ```bash
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_burst or (guard_requires_receiver_release and burst)'
