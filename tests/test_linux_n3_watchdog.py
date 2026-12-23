@@ -654,6 +654,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     startup_failure = pause_startup or fault.startswith(('burst-alloc-', 'burst-init-'))
     bounded = fault in BOUNDED_CASES or startup_failure
     frame_fd = None
+    lifetime = ()
 
     def arm(watchdog):
         child = display.child
@@ -753,12 +754,14 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                         env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
                         env.pop('N3_TEST_FRAME_FD', None)
                         env.pop('N3_TEST_OWNER_FD', None)
+                        env.pop('N3_TEST_LIFETIME_FD', None)
                         fds = ()
                         if frame_fd is not None:
                             env['N3_TEST_FRAME_FD'] = str(frame_fd)
                             owner_fd = display.frame.receiver.fileno()
                             env['N3_TEST_OWNER_FD'] = str(owner_fd)
-                            fds = (frame_fd, owner_fd)
+                            env['N3_TEST_LIFETIME_FD'] = str(lifetime[0].fileno())
+                            fds = (frame_fd, owner_fd, lifetime[0].fileno())
                         if release:
                             env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
                         if bounded:
@@ -866,6 +869,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             import fcntl
             frame_fd = os.memfd_create('n3-test-frame', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
             display.frame = FrameOwner(frame_fd, fault.startswith('burst'))
+            # Only the owner and its forked supervisor keep the peer open.
+            lifetime = socket.socketpair()
             os.posix_fallocate(frame_fd, 0, display.frame.count * display.frame.size)
             fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK)
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
@@ -883,6 +888,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             for frame in display.frame.frames:
                 frame.read()
     finally:
+        for endpoint in lifetime:
+            endpoint.close()
         if display.frame is not None:
             display.frame.owner.close()
             display.frame.receiver.close()
@@ -1281,6 +1288,30 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
+DUAL_LOSS = {'both idle': 0, 'both header': 2, 'both payload': 9}
+
+
+def _lose_both(fds, owner, supervisor, child, watchdog, fault):
+    # Stop the owner before killing the supervisor so neither can intervene.
+    signal.pidfd_send_signal(fds[owner], signal.SIGSTOP)
+    assert os.waitid(os.P_PIDFD, fds[owner], os.WSTOPPED).si_status == signal.SIGSTOP
+    if fault == 'both payload':
+        signal.pidfd_send_signal(fds[watchdog], signal.SIGSTOP)
+    signal.pidfd_send_signal(fds[supervisor], signal.SIGKILL)
+    assert select.select([fds[supervisor]], [], [], 1)[0]
+    if fault == 'both payload':
+        signal.pidfd_send_signal(fds[watchdog], signal.SIGKILL)
+    assert not select.select([fds[child]], [], [], 0)[0]
+    signal.pidfd_send_signal(fds[owner], signal.SIGKILL)
+    assert select.select([fds[child]], [], [], 2)[0], 'receiver still waiting for video'
+    assert select.select([fds[owner]], [], [], 1)[0]
+    assert select.select([fds[watchdog]], [], [], 1)[0]
+    assert os.waitstatus_to_exitcode(os.waitpid(supervisor, 0)[1]) == -signal.SIGKILL
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 4
+    status = os.waitstatus_to_exitcode(os.waitpid(watchdog, 0)[1])
+    assert status in ((-signal.SIGKILL,) if fault == 'both payload' else (0, 1))
+
+
 def _lose_frame_owner(lease, running, receiver, root, video, fault):
     # Only this isolated observer may adopt the orphaned supervisor. It never restores the display.
     assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0  # PR_SET_CHILD_SUBREAPER
@@ -1307,6 +1338,12 @@ def _lose_frame_owner(lease, running, receiver, root, video, fault):
                 cleanup.callback(os.close, fds[pid])
             assert not select.select(list(fds.values()), [], [], 0)[0]
             assert not running.value and not lease.acquire(False)
+            if fault in DUAL_LOSS:
+                _lose_both(fds, owner, supervisor, child, watchdog, fault)
+                assert not running.value and not lease.acquire(False)
+                with pytest.raises(ConnectionRefusedError):
+                    socket.create_connection(address, timeout=1).close()
+                return
             if fault == 'frozen':
                 signal.pidfd_send_signal(fds[watchdog], signal.SIGSTOP)
             signal.pidfd_send_signal(fds[owner], signal.SIGKILL)
@@ -1328,10 +1365,10 @@ def _lose_frame_owner(lease, running, receiver, root, video, fault):
 
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
-@pytest.mark.parametrize('fault', ['responsive', 'frozen', 'restart failed'])
+@pytest.mark.parametrize('fault', ['responsive', 'frozen', 'restart failed', *DUAL_LOSS])
 def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
     packets = video_packets(encoder, 9)
-    video = b''.join(packets[:8]) + packets[8][:9]
+    video = b''.join(packets[:8]) + packets[8][:DUAL_LOSS.get(fault, 9)]
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     root = session_tree(tmp_path)
@@ -1353,6 +1390,9 @@ def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
     log = root / n3.video.DEVICE_LOG.lstrip('/')
     contents = log.read_bytes()
     assert b'vdec: started' in contents and b'mock plane 4 released' not in contents
+    if fault in DUAL_LOSS:
+        assert contents.endswith(b'supervision lost, release unconfirmed\n')
+        assert b'client silent' not in contents
     # Test the surviving lock and leftover session directory independently.
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
         assert retry() == 'display busy'
@@ -1512,6 +1552,45 @@ def test_frame_owner_rejects_reuse_and_invalid_batches():
             assert owner.pop(owner.frames[0].user_ctx)
             assert not owner.submit(0, owner.layout)
             assert owner.submit(1, owner.layout) and not owner.returned
+
+
+@pytest.mark.parametrize('encoder', ['x264'])
+def test_shared_receiver_before_connection(stream_receiver, encoder):
+    import fcntl
+    with ExitStack() as cleanup:
+        listener = cleanup.enter_context(socket.socket())
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        fd = os.memfd_create('n3-startup', os.MFD_ALLOW_SEALING | os.MFD_CLOEXEC)
+        cleanup.callback(os.close, fd)
+        os.ftruncate(fd, FRAME_BYTES)
+        fcntl.fcntl(fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK)
+        owner, receiver = [cleanup.enter_context(sock) for sock in socket.socketpair(type=socket.SOCK_SEQPACKET)]
+        env = dict(os.environ, N3_WATCHDOG_PROGRESS='single', N3_TEST_FRAME_FD=str(fd),
+                   N3_TEST_OWNER_FD=str(receiver.fileno()))
+        fds = (fd, receiver.fileno())
+        unconnected = cleanup.enter_context(socket.socket(socket.AF_UNIX))
+        for invalid in ('', str(receiver.fileno()), str(owner.fileno()), str(listener.fileno()), str(unconnected.fileno())):
+            env['N3_TEST_LIFETIME_FD'] = invalid
+            inherited = (*fds, owner.fileno(), listener.fileno(), unconnected.fileno())
+            result = subprocess.run([stream_receiver], env=env, pass_fds=inherited, capture_output=True, timeout=5)
+            assert result.returncode == 4 and result.stderr.strip() == b'invalid supervision socket'
+
+        monitor, first = [cleanup.enter_context(sock) for sock in socket.socketpair()]
+        second = cleanup.enter_context(first.dup())
+        env['N3_TEST_LIFETIME_FD'] = str(monitor.fileno())
+        with subprocess.Popen([stream_receiver], stdin=listener, stderr=subprocess.PIPE, env=env,
+                              pass_fds=(*fds, monitor.fileno())) as child:
+            try:
+                first.close()
+                with pytest.raises(subprocess.TimeoutExpired):
+                    child.wait(timeout=0.2)
+                second.close()
+                _, log = child.communicate(timeout=2)
+                assert child.returncode == 4 and log.endswith(b'supervision lost before connection\n')
+            finally:
+                if child.poll() is None:
+                    child.kill()
 
 
 @pytest.mark.parametrize('encoder', ['x264'])

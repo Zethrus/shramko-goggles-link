@@ -3319,6 +3319,46 @@ remaining processes cannot confirm a final hardware read. These checks
 require a surviving supervisor and cannot block a new launcher that has
 neither the original lock nor the session directory.
 
+### Can the receiver stop if both the owner and supervisor die?
+
+**The PC receiver stops on its own while waiting for a connection or
+reading video.** In the [shared frame tests](../tests/test_linux_n3_watchdog.py)
+the owner and supervisor each hold a copy of one end of a private Unix
+socket. The receiver inherits only the opposite end. Closing the last
+copy wakes the receiver even when the sender leaves the TCP connection
+open and sends no more data.
+
+The [loopback receiver](../tests/n3_receiver_stream.h) checks the socket
+before startup and watches it while waiting for the first connection.
+During playback it uses the existing wait for a replacement client.
+The receiver log can therefore say `client replaced` before the final
+`supervision lost, release unconfirmed` message. No new client takes over.
+
+The test suspends the owner, kills the supervisor and then kills the
+owner. This order prevents either process from stopping the receiver.
+After eight pictures, the sender pauses at one of three points.
+
+| Last bytes sent | Result |
+|---|---|
+| End of picture eight | The receiver exited without waiting for the next length header. |
+| Two bytes of the next header | The incomplete header did not block shutdown. |
+| Whole header and five payload bytes | The receiver exited even with the watchdog killed too. |
+
+All six x264 and NVENC cases exited with code 4 within two seconds of
+owner loss. The listener closed and isolated NetworkManager rolled back.
+The original lock and the leftover session directory each blocked a
+retry independently. Nine Liftoff replays from three keyframes also
+passed with AddressSanitizer and UndefinedBehaviorSanitizer enabled.
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'shared_receiver_before_connection or (guard_frame_owner_loss and both)'
+```
+
+**The simulated display service stayed stopped.** Neither supervisor
+survived to restore it or confirm frame release. The receiver must be
+able to run and reach its socket checks. These tests cannot establish
+recovery from a blocked driver call or safe hardware shutdown on 0600.
+
 ### Can explicit plane release and close confirm shutdown?
 
 **The 0600 HAL exports both calls, but their return codes cannot certify

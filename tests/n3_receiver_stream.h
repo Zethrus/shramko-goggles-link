@@ -17,6 +17,7 @@ static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
 static int automatic, client, watchdog;
 static int frame_owner = -1;
+static int lifetime_fd = -1;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
               BURST, BURST_MISSING, BURST_ERROR, BURST_KILLED, BURST_LOCAL_RETURN, BURST_BLOCKED,
@@ -185,6 +186,17 @@ static void prepare_stream(void)
         const char *owner = getenv("N3_TEST_OWNER_FD");
         if (!owner || parse_int_range(owner, 3, INT_MAX, &frame_owner)) {
             fprintf(stderr, "missing frame owner\n");
+            _Exit(4);
+        }
+        const char *lifetime = getenv("N3_TEST_LIFETIME_FD");
+        struct sockaddr peer;
+        socklen_t peer_len = sizeof peer;
+        int type;
+        socklen_t len = sizeof type;
+        if (!lifetime || parse_int_range(lifetime, 3, INT_MAX, &lifetime_fd) || lifetime_fd == frame_owner ||
+            getpeername(lifetime_fd, &peer, &peer_len) || peer.sa_family != AF_UNIX ||
+            getsockopt(lifetime_fd, SOL_SOCKET, SO_TYPE, &type, &len) || type != SOCK_STREAM) {
+            fprintf(stderr, "invalid supervision socket\n");
             _Exit(4);
         }
     }
@@ -836,11 +848,24 @@ static void check_stream(void)
     for (recovery = 0; recovery <= 1; recovery++) {
         struct sockaddr_in peer;
         socklen_t size = sizeof peer;
+        // Bounded playback uses the spare handover poll slot to wake on loss of both supervisors.
+        if (lifetime_fd >= 0) {
+            // An aborted pending connection must not strand accept after the poll.
+            assert(fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK) == 0);
+            if (wait_fd_or_stop(STDIN_FILENO, lifetime_fd, -1) != W_READY) {
+                fprintf(stderr, "supervision lost before connection\n");
+                _Exit(4);
+            }
+        }
         client = accept(STDIN_FILENO, (struct sockaddr *)&peer, &size);
         assert(client >= 0 && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
         assert(ntohs(peer.sin_port) == atoi(getenv(recovery ? "N3_SECOND" : "N3_FIRST")));
         output_index = 0;
-        serve_client(ctx, client, -1, t0);
+        if (serve_client(ctx, client, lifetime_fd, t0)) {
+            fprintf(stderr, "supervision lost, release unconfirmed\n");
+            _Exit(4);
+        }
+        if (lifetime_fd >= 0) close(lifetime_fd);
         if (burst_test()) {
             close(g_sig_pipe[0]);
             close(g_sig_pipe[1]);
