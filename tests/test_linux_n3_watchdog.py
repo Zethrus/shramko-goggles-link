@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
@@ -19,7 +20,9 @@ import pytest
 from linux import n3_linux as n3
 from n3_display_watchdog import _FileWatch, guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
-from test_linux_n3_video import build_receiver_test, run_idr_trial, stream_receiver as stream_receiver, x264_command
+from test_linux_n3_video import (
+    build_receiver_test, reference_nv12, run_idr_trial, stream_receiver as stream_receiver, x264_command,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Linux pipe and signal simulation')
 
@@ -1413,7 +1416,15 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         if fault in ('held display', 'reconnect'):
             assert 'dec=10 push=9 pop=6' in capfd.readouterr().err
         if fault in ('stale', 'stale-only'):
-            assert capfd.readouterr().err.count('ignored duplicate for picture 1 during picture 9') == 1
+            # Picture nine is picture four of the replayed five-packet sequence.
+            raw = reference_nv12(b''.join(packet[4:] for packet in packets))
+            y = 1920 * 1080
+            size = y * 3 // 2
+            assert len(raw) == 5 * size
+            shared = zlib.adler32(raw[:y] + raw[3 * size + y:4 * size])
+            retained = zlib.adler32(raw[:size])
+            assert shared != retained
+            assert capfd.readouterr().err.count(f'late NV12 shared {shared} retained {retained}\n') == 1
         if fault in ('missing', 'blocked'):
             log = capfd.readouterr().err
             assert 'decoder waiting for frame 0' in log

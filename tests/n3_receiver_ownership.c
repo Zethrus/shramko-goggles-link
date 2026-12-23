@@ -20,7 +20,7 @@ static int complete(void *inst, int8_t plane, void *desc, void *user)
 {
     display_t *d = user;
     if (d && d->state != TIMED_OUT && d->state != STOPPED)
-        complete_frame(&d->rx, inst, plane, desc);
+        complete_frame(&d->rx, inst, plane, desc, d->copies != NULL);
     return 0;
 }
 
@@ -29,7 +29,13 @@ static int submit(void *inst, int8_t plane, void *desc)
     display_t *d = inst;
     int i = find_frm_idx(&d->rx, desc);
     assert(i >= 0 && plane == 4 && d->state == RUNNING);
-    if (d->copies && !display_copy(&d->rx, desc, d->copies, SUBMISSIONS)) return -1;
+    if (d->copies) {
+        // The pinned queue has published the decoder address but no copy is bound yet.
+        int queued = d->rx.ret_count;
+        complete(d, plane, desc, d);
+        assert(d->rx.ret_count == queued);
+        if (!display_copy(&d->rx, desc, d->copies, SUBMISSIONS)) return -1;
+    }
     d->deadline[i] = d->now + LIMIT_TICKS;
     return 0;
 }

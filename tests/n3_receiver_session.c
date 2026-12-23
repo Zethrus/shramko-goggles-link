@@ -145,6 +145,28 @@ static int accept_frame(void *inst, int8_t plane, void *desc)
     return 0;
 }
 
+static int pop_then_fail(void *inst, int8_t plane, void *desc)
+{
+    on_disp_pop(inst, plane, desc, inst);
+    return -1;
+}
+
+static void check_inline_pop_then_error(void)
+{
+    rx_ctx_t ctx = {
+        .held_mtx = PTHREAD_MUTEX_INITIALIZER, .present_mtx = PTHREAD_MUTEX_INITIALIZER,
+        .ret_mtx = PTHREAD_MUTEX_INITIALIZER, .ret_cv = PTHREAD_COND_INITIALIZER,
+        .nframes = 2, .max_queued = 3, .sym.disp_push = pop_then_fail, .disp_inst = &ctx, .plane = 4,
+    };
+    uint32_t frame[FRM_DESC_SZ / sizeof(uint32_t)] = {0};
+    ctx.frm_desc[1] = frame;
+    v0_mbox_init(&ctx.mbox);
+    present_frame(&ctx, 1);
+    // Pinned behavior if a callback precedes a push error. Never drain these into a decoder.
+    assert(ctx.st_popped == 1 && ctx.st_errors == 1 && !ctx.st_pushed);
+    assert(ctx.ret_count == 2 && ctx.ret_q[0] == 1 && ctx.ret_q[1] == 1);
+}
+
 // Characterize the pinned receiver's FIFO assumption. The 0600 callback has no submission ID.
 static void check_delayed_pop(int after_reuse)
 {
@@ -186,6 +208,7 @@ int main(int argc, char **argv)
     check_loader();
     check_deadlines();
     check_slow_display();
+    check_inline_pop_then_error();
     check_delayed_pop(0);
     check_delayed_pop(1);
     return 0;

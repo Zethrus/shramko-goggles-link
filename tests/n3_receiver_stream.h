@@ -35,6 +35,11 @@ static int release_test(void)
     return callback_case >= RELEASE;
 }
 
+static int copied_descriptors(void)
+{
+    return release_test() || callback_case == STALE || callback_case == STALE_ONLY;
+}
+
 static int copy_link_loss(void)
 {
     return callback_case == COPY_LINK || callback_case == COPY_LINK_BLOCKED || callback_case == COPY_RESET;
@@ -122,7 +127,7 @@ static int dispatch_batch(return_batch_t batch, int failed)
             if (batch.frames[n] == last.desc.bytes) last.held = 0;
             continue;
         }
-        if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n])) continue;
+        if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n], copied_descriptors())) continue;
         accepted++;
         // Delay the first progress report until the scripted shutdown point.
         if (indices[n] != 0 || (!release_test() && !copy_link_loss())) notify_completion(indices[n]);
@@ -161,6 +166,8 @@ static int return_display_frame(void *dev, int8_t plane, void *desc)
     return rc;
 }
 
+static void check_reuse(void);
+
 static int display(void *dev, int8_t plane, void *desc)
 {
     if (desc == last.desc.bytes) {
@@ -196,21 +203,22 @@ static int display(void *dev, int8_t plane, void *desc)
             return 0;
         }
         assert(write(STDOUT_FILENO, &"01234567"[i], 1) == 1);
-        if (release_test() || callback_case == STALE || callback_case == STALE_ONLY) {
+        if (copied_descriptors()) {
+            if (ctx->st_decoded == 9)
+                assert(dispatch_batch((return_batch_t){2, {desc, copies[0].bytes}}, 0) == 0);
             desc = display_copy(ctx, desc, copies, 10);
             assert(desc && !memcmp(desc, ctx->frm_desc[i], FRM_DESC_SZ));
             if (release_test() && i != 0) return 0;
+            if (!release_test() && i == 0) check_reuse();
             if (ctx->st_decoded == 9) {
-                assert(i == 0 && dispatch_batch((return_batch_t){1, {copies[0].bytes}}, 0) == 0);
-                assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
-                fprintf(stderr, "ignored duplicate for picture 1 during picture 9\n");
+                assert(i == 0 && sem_trywait(&available[i]) == -1 && errno == EAGAIN);
                 if (callback_case == STALE_ONLY) return 0;
             }
             assert(dispatch_batch((return_batch_t){1, {desc}}, 0) == 1);
             return 0;
         }
         if (ctx->st_decoded == 1 && callback_case != BLOCKED) return 0;
-        assert(complete_frame(ctx, dev, plane, desc));
+        assert(complete_frame(ctx, dev, plane, desc, 0));
         notify_completion(i);
         return 0;
     }
@@ -247,7 +255,7 @@ static int decode(void *dev, void *req[2])
         // Only the return thread executes this branch.
         static int released;
         if (callback_case == DELAYED && i == 4 && !released) {
-            assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0]));
+            assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0], 0));
             notify_completion(0);
             released = 1;
         }
@@ -388,6 +396,41 @@ static void finish_reader(pthread_t reader, int blocked, struct timespec limit)
     assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
 }
 
+static void *read_across_reuse(void *unused)
+{
+    // Force a late read without racing the decoder's writes. Keep an independent copy as a control.
+    void **handle;
+    memcpy(&handle, copies[0].bytes + 0x20, sizeof handle);
+    const uint8_t *pixels = *handle;
+    assert(pixels == ctx->frm_va[0]);
+    size_t uv = GET_U32(copies[0].bytes, 0x60);
+    size_t bytes = uv + GET_U32(copies[0].bytes, 0x6c);
+    uint8_t *snapshot = malloc(bytes);
+    assert(snapshot);
+    memcpy(snapshot, pixels, bytes);
+    uint32_t y = row_sum(1, pixels, 1080);
+    assert(sem_post(&reader_ready) == 0);
+    assert(sem_wait(&resume_reader) == 0);
+    uint32_t shared = row_sum(y, pixels + uv, 540);
+    uint32_t retained = nv12_sum(snapshot);
+    free(snapshot);
+    assert(shared != retained);
+    assert(dispatch_batch((return_batch_t){1, {copies[0].bytes}}, 0) == 0);
+    fprintf(stderr, "late NV12 shared %u retained %u\n", shared, retained);
+    return NULL;
+}
+
+static void check_reuse(void)
+{
+    static pthread_t reader;
+    if (ctx->st_decoded == 1) {
+        reader = start_reader(read_across_reuse);
+    } else {
+        assert(ctx->st_decoded == 9);
+        finish_reader(reader, 0, release_deadline());
+    }
+}
+
 static void release_plane(void)
 {
     // Stop the mailbox before callbacks can wake the worker and submit another frame.
@@ -423,7 +466,7 @@ static void release_plane(void)
         assert(returned == (callback_case == DRAINED_OK ? 0 : callback_case == RELEASE || reading ? 3 :
                             callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
     }
-    assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked]));
+    assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked], 1));
 
     struct timespec limit = release_deadline();
     for (int i = 0; i < 8; i++) {

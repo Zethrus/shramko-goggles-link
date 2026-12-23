@@ -21,9 +21,11 @@ static void *display_copy(rx_ctx_t *c, void *desc, display_desc_t *pool, size_t 
     return copy;
 }
 
-static int complete_frame(rx_ctx_t *c, void *inst, int8_t plane, void *desc)
+static int complete_frame(rx_ctx_t *c, void *inst, int8_t plane, void *desc, int require_copy)
 {
     if (inst != c->disp_inst || plane != c->plane) return 0;
+    // The pinned queue briefly exposes the decoder address before display_copy binds the slot.
+    if (require_copy && find_frm_idx(c, desc) >= 0) return 0;
     int idx = -1;
     pthread_mutex_lock(&c->held_mtx);
     for (int i = 0; i < MAX_HELD_SLOTS; i++) {

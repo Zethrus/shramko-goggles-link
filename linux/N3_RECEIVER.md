@@ -968,6 +968,13 @@ returns the new A even though the display has yet to acknowledge it.
 The test reproduces this limitation of the pinned receiver. It does not
 establish that the physical driver delivers late completions.
 
+The same host test simulates a callback inside the display submission
+followed by an error from that submission. The pinned callback queues
+the frame once and the error path queues it again. The test stops before
+the worker can return either entry to the decoder. We have no evidence
+that 0600 produces this combination. A receiver that must tolerate it
+needs to reconcile the callback with the submission result before recycling.
+
 **Release and shutdown.** The stock decoder test has explicit stop, memory
 release and close calls. The display example includes plane release on a
 failed registration path. The wrapper's `vdec_stop` requests end of stream,
@@ -1022,7 +1029,8 @@ The PC control reproduced that failure with a single buffer and the
 exact-match handler. A second model keeps the eight decoder buffers and
 gives each display submission its own copy of the 816-byte descriptor.
 Only the descriptor is copied. The simulated display returns that copy's
-address and the worker returns the original buffer to the decoder.
+address and the worker returns the original buffer to the decoder. Both
+descriptors still point to the [same pixels](#can-a-late-reader-see-the-next-picture).
 
 The [ownership test](../tests/n3_receiver_ownership.c) ran 18,000 submissions
 in groups of three, completing each group in reverse order. It replayed the
@@ -1031,6 +1039,14 @@ address itself. None released the current picture. The pool used 14,688,000
 bytes for five minutes' worth of submissions at 60 fps. Submission 18,001
 was rejected before display. The model never wraps or recycles a display
 descriptor within that session.
+
+There is also a gap between reserving a slot with the decoder address
+and binding the display copy. A simulated callback carrying the decoder
+address in that gap queued an early return. The PC handler now rejects
+decoder addresses throughout a session that uses copied descriptors.
+The ownership test injects this callback on every submission, including
+the rejected one. The threaded test also delivers the old copy and the
+decoder address together before binding picture nine.
 
 In the [threaded tests](../tests/test_linux_n3_watchdog.py), picture nine
 reused picture one's buffer. With x264 and NVENC the stale callback was
@@ -1041,6 +1057,32 @@ out picture nine. Both paths restored the simulated service.
 ```bash
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'receiver_frame_ownership or stale'
 ```
+
+### Can a late reader see the next picture?
+
+**Yes in the PC simulation, even when every stale callback is ignored.**
+The [reader](../tests/n3_receiver_stream.h) follows picture one's memory
+handle, saves a private copy and reads the brightness plane (Y). It pauses
+while the normal callback returns slot 0 and the decoder writes picture
+nine there. Only then does the reader read the color plane (UV) and send
+a duplicate callback. Semaphores keep the reads and writes separate.
+
+With x264 and NVENC, an [independent FFmpeg decode](../tests/test_linux_n3_watchdog.py)
+confirmed both results by Adler-32. The shared read combined picture one's
+Y with picture nine's UV. The private copy preserved all of picture one.
+Withholding the real callback for picture nine still caused a watchdog
+timeout. The late reader could not complete it.
+
+We repeated the comparison locally with ten consecutive pictures starting
+at each keyframe of the [Liftoff clip](#can-album-index-a-pc-generated-mp4)
+(0, 120 and 240). All six runs matched the expected pixels and completion
+order, with and without picture nine's real callback. The recording stays
+outside the test suite.
+
+The test deliberately permits a read after a return. Whether the 0600
+driver does this is unknown. Retaining one 3,317,760-byte copy protects
+that picture only. Reusing a pool of such copies would still require
+evidence that each reader has finished. The bundled receiver is unchanged.
 
 ### Descriptor identity through the 0600 display library
 
