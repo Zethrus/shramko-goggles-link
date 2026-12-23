@@ -1830,6 +1830,43 @@ alternate shutdown path, HAL and timer library respectively are
 and `ev_be4cce1afd1e44ecacf9af26905253880856363d876fa46ded96188f33cc7d7b`.
 The action map uses the packed ELF relocations at table `0x7d050`.
 
+### Did the indexed shutdown code change on 0900?
+
+**No difference showed up in the two indexed test paths.** The
+[comparison](../tests/test_linux_n3_hal.py) matches each entry by binary
+and address, then compares the name, size and normalized signature. This
+keeps the two `disp_auto_test` entries at `0x2dfb0` and `0x4f030` separate.
+The release action at `0x43d30` is one of several methods named `run`.
+Addresses here omit the index's `0x100000` base.
+
+| File | Matching entries on 0600 and 0900 | Whole file SHA-256 |
+|---|---:|---|
+| `bin/test_disp` | 1,382 / 1,382 | Different |
+| `lib64/libduml_osal.so` | 375 / 375 | Same |
+| `lib64/libduml_hal.so` | 2,119 / 2,119 | Different |
+| `lib64/libduml_fb.so` | 85 / 85 | Different |
+
+Only 1,804 of the 3,961 rows exceed 16 bytes. Short entries can include
+import stubs. The [eight inventories](#decoder-memory-and-display-beyond-the-wrapper)
+also agree on the full hashes for the timer library and
+`etc/disp_auto_test.json`. The [0600 cache check](#verified-0600-assistant-cache)
+verifies both files directly. This supports using the same six examples
+for comparison. It does not tell us which sequence a running headset uses.
+
+**Neither index covers the 0600 frame-return worker.** The interval
+from `0xc18f0` up to `0xc1df0` contains the [normal callback dispatch](#descriptor-identity-through-the-0600-display-library)
+at `0xc1d94`. The indexed `display_open` ends at `0xc18e8` and
+`display_set_frame_cycle` starts at `0xc1df0`. We found no overlapping
+row in either index. The [ELF check](#check-an-archived-dji-library-offline)
+now reports the SHA-256 of those 1,280 bytes, including possible padding.
+On 0600 it is `d3983b8630767bc55372d3d9434235a044bfc15478e398ac59f222f35a2186cd`.
+
+The pinned 0900 and 1000 HAL files share one whole-file hash. Either
+file could supply the missing bytes. We had neither file for this check.
+A difference would need inspection for code movement or padding. Even
+identical bytes would leave the driver's last hardware read unverified.
+Keep the 0600 live test disabled.
+
 ### Can display diagnostics confirm a frame return?
 
 **Keep the deadline for each submitted frame.** The 0600 stock tests

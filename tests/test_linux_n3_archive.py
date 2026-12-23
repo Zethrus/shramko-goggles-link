@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from test_linux_n3_hal import DECODER, check_library, check_runtime_exports, check_stock_interfaces
+from test_linux_n3_hal import DECODER, DISPLAY_TEST_SHA256, check_library, check_runtime_exports, check_stock_interfaces
 
 RECORDS = Path(__file__).resolve().parents[1] / 'docs/research/n3'
 BLOCK = 4096
@@ -347,7 +347,9 @@ def check_call(image, va, target):
 
 def _check_display_actions(extract):
     """Inspect the six packaged examples without assuming they run on the N3."""
-    cases = json.loads(extract('disp_auto_test.json', 'etc').read_bytes())
+    config = extract('disp_auto_test.json', 'etc').read_bytes()
+    assert hashlib.sha256(config).hexdigest() == DISPLAY_TEST_SHA256
+    cases = json.loads(config)
     assert list(cases) == [f'case{i}' for i in range(1, 7)]
     release = 'duss_hal_display_release_plane'
     for name, case in cases.items():

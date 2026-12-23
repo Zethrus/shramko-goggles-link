@@ -17,6 +17,10 @@ import pytest
 
 DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
 OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
+DISPLAY_TEST_SHA256 = '7833b2ae45eb4bc92363e1e128144a3d16d6049121034b11027e2fff3dd71e4a'
+# The 0600 worker entry up to the next exported function, including possible padding.
+WORKER_START = 0xc18f0
+WORKER_SHA256 = 'd3983b8630767bc55372d3d9434235a044bfc15478e398ac59f222f35a2186cd'
 # ELF addresses and sizes for the 0600 display and memory paths.
 HAL_FUNCTIONS = {
     'duss_hal_mem_alloc': (0x671d0, 44), 'duss_hal_mem_free': (0x67200, 52),
@@ -34,6 +38,8 @@ HAL_FUNCTIONS = {
     'duss_hal_display_device_close': (0xbcf70, 136), 'duss_hal_display_close': (0x643e0, 44),
     'display_destroy': (0xc0de0, 324), 'ioctl_disp_close': (0xc9dc0, 224),
     'duss_hal_display_get_feature': (0x64410, 44), 'display_get_feature': (0xc1420, 240),
+    'duss_hal_display_port_enable': (0x64740, 52), 'display_port_enable': (0xc2600, 340),
+    'ioctl_disp_port_enable': (0xcb430, 324), 'duss_hal_display_release_plane': (0x64840, 48),
     'ioctl_disp_get_feature': (0xc9ea0, 1104),
     'duss_hal_display_get_plane_order': (0x648a0, 48), 'display_get_plane_order': (0xc3c90, 8),
     'duss_hal_display_get_property': (0x65060, 48), 'ioctl_disp_get_property': (0xceca0, 292),
@@ -101,6 +107,12 @@ def _loader():
     return lookups, set(re.findall(r'!c->sym\.(\w+)', body))
 
 
+def _text_section(report):
+    section = re.search(r'\] \.text\s+PROGBITS\s+(\w+)\s+(\w+)\s+(\w+)', report)
+    assert section
+    return tuple(int(value, 16) for value in section.groups())
+
+
 def _elf(path):
     report = subprocess.check_output(
         ['readelf', '-W', '-S', '-d', '-l', '--dyn-syms', '-V', path.resolve()],
@@ -108,9 +120,7 @@ def _elf(path):
     assert "Symbol table '.dynsym'" in report
     needed = re.findall(r'\(NEEDED\).*?\[(.*?)\]', report)
     assert len(needed) == report.count('(NEEDED)')
-    section = re.search(r'\] \.text\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)', report)
-    assert section
-    offset, size = (int(value, 16) for value in section.groups())
+    _, offset, size = _text_section(report)
     code = path.read_bytes()[offset:offset + size]
     assert len(code) == size > 0
     return report, needed, hashlib.sha256(code).hexdigest()
@@ -814,6 +824,16 @@ def check_library(path, version=None, decoder=None):
         symbols = re.findall(r'([0-9a-f]+) +(\d+) FUNC +GLOBAL +DEFAULT +\d+ +(\w+)', report)
         functions = {name: (int(addr, 16), int(size)) for addr, size, name in symbols if name in HAL_FUNCTIONS}
         assert functions == HAL_FUNCTIONS
+        # Neither index covers this range. Only compare actual bytes from a pinned ELF.
+        base, offset, size = _text_section(report)
+        end = functions['display_set_frame_cycle'][0]
+        assert base <= WORKER_START < end <= base + size and offset + size <= len(data)
+        worker = data[offset + WORKER_START - base:offset + end - base]
+        worker_hash = hashlib.sha256(worker).hexdigest()
+        if firmware == '0600':
+            assert worker_hash == WORKER_SHA256
+        print(firmware, 'HAL range', hex(WORKER_START), 'to', hex(end), 'exclusive SHA-256', worker_hash,
+              'matches 0600 bytes', worker_hash == WORKER_SHA256)
     requested = {name for _, lib, name in lookups if lib == handle}
     assert len(requested) == (14 if handle == 'hal' else 3)
     print('direct exports', sorted(requested & exports))
@@ -842,8 +862,9 @@ def test_n3_library_sources():
     for path in ('lib64/libOmxCore.so', 'lib64/libOmxRtptsDemuxer.so', 'lib64/libOmxVC8000DCodec.so',
                  'etc/latency_first_lvpipe.json', 'lib64/libOmxWlVdecSource.so'):
         assert files['0600'][path] != files['0900'][path] == files['1000'][path], path
-    for version in ('0600', '0900', '1000'):
-        assert files[version]['lib64/libduml_osal.so'][1] == OSAL_SHA256
+    for inventory in files.values():
+        assert inventory['lib64/libduml_osal.so'][1] == OSAL_SHA256
+        assert inventory['etc/disp_auto_test.json'] == (24684, DISPLAY_TEST_SHA256)
     for path in ('bin/setup_usb.sh', 'etc/init/init.e3t.usb.rc', 'bin/vold', 'etc/wlm_cfg.json'):
         assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
@@ -990,6 +1011,8 @@ def test_n3_hal_function_indexes():
     if not directory:
         pytest.skip('set N3_FUNCTION_INDEX_DIR to the two pinned OpenDJI CSV archives')
 
+    shutdown = {'test_disp': 1382, 'libduml_osal.so': 375, 'libduml_hal.so': 2119, 'libduml_fb.so': 85}
+
     def read_index(filename, digest):
         data = (Path(directory) / filename).read_bytes()
         assert hashlib.sha256(data).hexdigest() == digest, filename
@@ -1005,11 +1028,17 @@ def test_n3_hal_function_indexes():
                                              'libduml_fb.so', 'liblw_compositor.so', 'libdfb_utils.so', 'libbufferque.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so', 'libdcam_base.so')}
         large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
+        located = {library: {} for library in shutdown}
         functions = {}
         with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
             reader = csv.reader(stream)
             assert next(reader) == ['binary', 'addr', 'addr_hex', 'size', 'hash', 'name']
-            for library, address, _, size, signature, name in reader:
+            for library, address, address_hex, size, signature, name in reader:
+                if library in located:
+                    assert int(address) == int(address_hex, 16) and re.fullmatch('[0-9a-f]{16}', signature)
+                    va = int(address) - 0x100000
+                    assert va not in located[library], (library, hex(va))
+                    located[library][va] = name, int(size), signature
                 if library == 'libduml_hal.so' and name in HAL_FUNCTIONS and int(size) not in (1, 16):
                     # Exclude import records but keep the 8-byte display_get_plane_order implementation.
                     functions[name] = int(address) - 0x100000, int(size)
@@ -1021,10 +1050,27 @@ def test_n3_hal_function_indexes():
                     rows[library][name, int(size), signature] += 1
         assert functions == HAL_FUNCTIONS
         _check_candidates(rows, data)
-        return rows, large
+        return rows, large, located
 
-    old, earlier = read_index('fw-0600.csv.gz', 'd6e8bb951e0d3e0c96581a465e14295cffbc15f590c1167876e415ead60dd376')
-    new, later = read_index('zv300-0900.csv.gz', '3c2927d26e92239da7e1f935799adeb3c11375d01df6325b8444ddb83f44af61')
+    old, earlier, before_va = read_index('fw-0600.csv.gz',
+                                         'd6e8bb951e0d3e0c96581a465e14295cffbc15f590c1167876e415ead60dd376')
+    new, later, after_va = read_index('zv300-0900.csv.gz',
+                                      '3c2927d26e92239da7e1f935799adeb3c11375d01df6325b8444ddb83f44af61')
+    # Match addresses too. Two disp_auto_test entries and many run methods share names.
+    for library, count in shutdown.items():
+        assert len(before_va[library]) == count and before_va[library] == after_va[library], library
+    assert sum(size > 16 for entries in before_va.values() for _, size, _ in entries.values()) == 1804
+    app = before_va['test_disp']
+    for va, name in [(0x2d8d0, 'disp_plane_stop_pushing_frames'), (0x2de90, 'disp_disable_port_by_cmd'),
+                     (0x2df60, 'disp_close_vop_by_cmd'), (0x2dfb0, 'disp_auto_test'),
+                     (0x43d30, 'run'), (0x4f030, 'disp_auto_test')]:
+        assert app[va][0] == name, hex(va)
+    assert before_va['libduml_osal.so'][0x14ce0][:2] == ('duss_osal_timer_destroy', 504)
+    # No indexed function even partially overlaps the 0600 frame-return worker.
+    end = HAL_FUNCTIONS['display_set_frame_cycle'][0]
+    assert all(va + size <= WORKER_START or va >= end
+               for va, (_, size, _) in before_va['libduml_hal.so'].items())
+    print(sum(shutdown.values()), 'matching indexed locations. HAL frame-return worker unindexed.')
     _check_decoder_init(earlier, later)
     modules = {k for k in old if k.endswith('.ko')}
     assert len(modules) == 54 and modules == {k for k in new if k.endswith('.ko')}
