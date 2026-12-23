@@ -512,6 +512,7 @@ def _check_omx_frames(extract):
         0x9109c2a8, 0x52800029, 0xb8e90108, 0x14000014)  # add one at +0x270, branch to success
     assert struct.unpack_from('<I', sink, 0x1990c - 0x1000) == (0x2a1f03f6,)
     _check_omx_returns(core, decoder)
+    _check_omx_client(core, decoder, sink, allocator)
 
 
 def _check_omx_returns(core, decoder):
@@ -554,6 +555,56 @@ def _check_omx_returns(core, decoder):
     check_call(decoder, 0x188a0, 0x25f30)  # popAndReturnBuffer
     assert struct.unpack_from('<2I', decoder, 0x188b4 - 0x1000) == (0x52800023, 0xaa1f03e4)  # port 1, NULL
     check_call(decoder, 0x188bc, 0x25c20)  # notifyEvent
+
+
+def _check_omx_client(core, decoder, sink, allocator):
+    """Check client header identity, descriptor ownership and interrupted returns on 0600."""
+    # EmptyBufferDone and FillBufferDone receive the original header in x2.
+    for pc, slot in [(0x2b16c, 0xf9400508), (0x2b1dc, 0xf9400908)]:
+        assert struct.unpack_from('<6I', core, pc - 0x1000) == (
+            slot, 0xb40000c8, 0xf9400c00, 0xaa0103e2, 0xf9400801, 0xd63f0100)
+    check_call(decoder, 0xfb28, 0x25b70)  # frameBufferFullProcess -> returnBuffer
+    assert struct.unpack_from('<I', decoder, 0xfb58 - 0x1000) == (0xf9402e96,)  # later timestamp read
+
+    # OMXUseBuffer passes NULL in x5. allocateBuffer passes the allocation,
+    # independently of the mapped data in x4. Both use port slot +0x38.
+    assert struct.unpack_from('<4I', core, 0x25508 - 0x1000) == (
+        0xaa1f03e5, 0xf9400008, 0xf9401d08, 0xd63f0100)
+    assert struct.unpack_from('<3I', core, 0x2e108 - 0x1000) == (0xf9401d08, 0xaa1703e5, 0xd63f0100)
+    assert struct.unpack_from('<I', core, 0x2e66c - 0x1000) == (0xaa0503f5,)  # x21 = x5
+    assert struct.unpack_from('<I', core, 0x2e8c0 - 0x1000) == (0xa9025417,)  # app +32, descriptor +40
+    check_call(sink, 0x10b5c, 0x298c0)  # FrameAllocator
+    check_call(sink, 0x10b68, 0x298d0)  # setAllocator
+    check_call(allocator, 0x114b8, 0x16dc0)  # initFrameBuffer
+    check_call(allocator, 0x114dc, 0x16d50)  # duss_hal_mem_alloc
+    assert struct.unpack_from('<3I', allocator, 0x1189c - 0x1000) == (
+        0x7100051f, 0x54000780, 0x35000748)  # mode 1 keeps descriptor, mode 0 maps
+    check_call(allocator, 0x118b4, 0x16d70)  # duss_hal_mem_map
+    assert struct.unpack_from('<5I', sink, 0x1a044 - 0x1000) == (
+        0x9100a288, 0x34000049, 0xf9400108, 0xf9400116, 0xb94052c8)  # read descriptor from +40
+    # A non-tunneled free with a descriptor calls unmap and release.
+    assert struct.unpack_from('<4I', core, 0x2e398 - 0x1000) == (
+        0xf94016a1, 0xb4000181, 0x3945b268, 0x37000148)
+    assert struct.unpack_from('<2I', core, 0x2e3b0 - 0x1000) == (0xf9401508, 0xd63f0100)
+    assert struct.unpack_from('<2I', core, 0x2e3c4 - 0x1000) == (0xf9400d08, 0xd63f0100)
+
+    # Empty input, failed display push and normal completion converge. The
+    # input return clears length and flags before notifying the client.
+    assert struct.unpack_from('<I', sink, 0x1a03c - 0x1000) == (0x340006a8,)  # empty
+    assert struct.unpack_from('<I', sink, 0x1a324 - 0x1000) == (0x34000657,)  # success skips error return
+    check_call(sink, 0x1a164, 0x2a020)  # same returnBuffer as the display callback
+    check_call(sink, 0x1a388, 0x2a020)
+    assert struct.unpack_from('<3I', core, 0x2de64 - 0x1000) == (0xb900169f, 0xaa1403e1, 0xb900629f)
+
+    # Flush returns queued headers and separately checks outstanding owners.
+    assert struct.unpack_from('<I', core, 0x2d6d0 - 0x1000) == (0xb900151f,)  # zero filled length
+    check_call(core, 0x2d6e8, 0x372e0)  # returnBuffer
+    assert struct.unpack_from('<2I', core, 0x2da00 - 0x1000) == (0x39402108, 0x34ffff68)  # owner +8
+    assert struct.unpack_from('<I', core, 0x2d9ec - 0x1000) == (0x390002bc,)  # delay flag
+    assert struct.unpack_from('<2I', core, 0x2da7c - 0x1000) == (0x52820214, 0x72b00014)  # 0x80001010
+    assert struct.unpack_from('<I', core, 0x2b0e8 - 0x1000) == (0x34000220,)  # only zero reaches flag check
+    assert struct.unpack_from('<2I', core, 0x2b12c - 0x1000) == (0x394013e8, 0x35fffbc8)  # delayed
+    check_call(core, 0x2b14c, 0x37140)  # portFlush completion event
 
 
 def _check_compositor(extract):

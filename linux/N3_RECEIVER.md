@@ -359,15 +359,60 @@ The [archive checks](../tests/test_linux_n3_archive.py) pin these decisions.
 The [0600 and 0900 indexes](../tests/test_linux_n3_hal.py) match for the
 reviewed core queue and callback methods. The decoder's `processBuffer`
 and `getConfig` signatures differ. Keep reuse blocked on missing confirmation.
-The next offline check is whether client callbacks outside the tunnel can
-identify each outstanding buffer on success, error and shutdown. Display
-plane release still needs separate evidence.
+The [client callback review](#what-can-a-non-tunneled-0600-client-track)
+below covers the alternative to a tunnel.
 
 REA records for core dispatch, queue, port diagnostics and decoder are
 `ev_bbc8e666602d726c9434b46d590ea74162b0c82cbd8fe03073d0bc61377d06ac`,
 `ev_329072ec509b1362bb6ca4110d27f5af35106cf12e5ea51a80d0c62fb7ee8c2c`,
 `ev_55eb511405a02992d55b2eb1960eff6cf9334a5821eb08502ff84fd2204bcbc6`
 and `ev_964121cc6e2356162024c440c3134e7d4fba35b787e5fc682bbb1105e7d36989`.
+
+### What can a non-tunneled 0600 client track?
+
+**A client can identify the returned header. It cannot infer that a picture
+was shown or that the display plane was released.** The following paths
+were checked statically in the 0600 cache. No component was started.
+
+| Path | What the client can observe |
+|---|---|
+| Decoder output | `frameBufferFullProcess` calls `returnBuffer` at `0xfb28`. The core passes the original header to `FillBufferDone` at `0x2b1f0`. A diagnostic can still read its timestamp at `0xfb58` after the callback returns. Defer freeing headers until the component has stopped using them. |
+| Renderer input | Normal display return, empty input and failed display push all call `returnBuffer` at `0x198ac`, `0x1a164` and `0x1a388` respectively. The core clears filled length and flags at `0x2de64–0x2de6c` before passing the header to `EmptyBufferDone` at `0x2b180`. |
+| Single-port flush | The non-supplier path clears queued headers and returns them at `0x2d6e8`. It checks ownership again at `0x2da00`. An outstanding owner sets the delay flag and yields `0x80001010`. The command-complete event at `0x2b14c` requires a successful, undelayed flush with notification requested. |
+
+Track each component and header separately, with one outstanding use per
+header. A flush can produce an empty decoder return. Stop forwarding pictures
+before draining, keep missing returns outstanding and check [display release](#what-happens-to-the-last-frame-in-djis-0600-software)
+independently. The callbacks carry no separate submission number.
+
+**Two ports need separate allocations for the proposed copy test.** In
+`libOmxCore.so`, public `OMXUseBuffer` passes zero at `0x25508` for the private
+descriptor stored at header offset 40. Supplying a data pointer or client
+context fills offsets 8 or 32. The live renderer reads the descriptor at
+offset 40 for nonempty plain input and immediately reads its first plane
+size at `0x1a054`. A data pointer alone is insufficient. Copying the decoder's
+descriptor into a second header would also risk two releases. On a
+non-tunneled port, `freeBuffer` can unmap and release that descriptor at
+`0x2e3b4` and `0x2e3c8`.
+
+The renderer installs a frame allocator at `0x10b68`. The core's
+`allocateBuffer` passes the allocation separately from the mapped pointer.
+In `libOmxDuss.so`, `FrameAllocator::map` mode 0 maps memory, while mode 1
+returns the descriptor itself. **Next offline check** — determine which
+mapping each port actually requests and how a CPU copy becomes visible to
+the display. Do not treat the mapped field as writable pixels until verified.
+
+The [archive checks](../tests/test_linux_n3_archive.py) cover the paths
+above. The [function indexes](../tests/test_linux_n3_hal.py) match for
+the reviewed core registration and flush entry points across 0600 and
+0900. The decoder's own flush differs.
+
+REA records for the core, registration, decoder, renderer and frame allocator are
+`ev_15381a80515839174304a1eef521d473e91a1a772a5ccc81884dc3c8e839b909`,
+`ev_2a30cc826eef231fb2c7a8143f9b32ffd08190e53bda53195ac12d94a30e1106`,
+`ev_c226b35dcf2338eae516c296dcdd6d93af316b9b39d9305cd0605af2221d2acc`,
+`ev_1251b406ba577254ada90275bfddf57009ce8215ab47dca020c5d43b9913606e`
+and `ev_afc087e5884f2e9e79bba9c727e1319b1711045b7544d66e01a218477ee466d9`.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 
