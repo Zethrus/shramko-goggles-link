@@ -109,6 +109,10 @@ static void prepare_stream(void)
         assert(parse_int_range(progress + 11, 1, 66, &fail_at) == 0);
         callback_case = BURST;
     }
+    if (!strncmp(progress, "burst-pause-", 12)) {
+        assert(parse_int_range(progress + 12, 0, 66, &pause_after) == 0);
+        callback_case = BURST;
+    }
     if (!strcmp(progress, "burst-missing")) callback_case = BURST_MISSING;
     if (!strcmp(progress, "burst-error")) callback_case = BURST_ERROR;
     if (!strcmp(progress, "burst-blocked")) callback_case = BURST_BLOCKED;

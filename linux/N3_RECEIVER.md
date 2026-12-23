@@ -2503,6 +2503,41 @@ priming failures had a running worker. Each joined it before freeing any
 buffer. The bundled receiver exits on startup failure. The explicit cleanup
 above belongs to the simulator and cannot confirm physical display recovery.
 
+### Abrupt receiver loss during startup
+
+The [startup crash test](../tests/test_linux_n3_watchdog.py) pauses the
+PC receiver after a successful operation, before the next simulated call.
+Step 0 follows reservation of all 26 buffers. Step 6 follows blending
+and precedes callback registration. Step 66 follows the final decoder
+prime. At each pause Linux confirms the receiver has stopped before the
+test signals either process through its process descriptor.
+
+| Interruption | Cases | Who restarted the simulated service |
+|---|---:|---|
+| Receiver killed | 14 | The surviving supervisor observed receiver exit by `SIGKILL`. |
+| Supervisor killed with the receiver paused | 14 | The independent guard adopted and stopped the receiver. |
+| Receiver killed, then supervisor killed before it could respond | 14 | The independent guard handled both exits. |
+| Receiver killed and supervisor frozen | 3 | The guard enforced its three-second deadline after blending, worker creation and final priming. |
+
+In all 45 cases the test observed one service restart, waited for simulated
+rollback and refused another session. The receiver never ran normal cleanup.
+When the guard took over, both process descriptors indicated exit by the
+time the test received the restart notification. The step 6 log still
+lacked the VIDEO0 setup message. The guard uses the earlier service stop
+request to decide whether to restore the service.
+
+A separate run killed both processes at the other 53 startup points.
+Together the runs covered every boundary from step 0 through 66 for
+combined loss, with the same restart and retry behavior throughout.
+
+These tests run without a video connection. The simulated service reports
+that it is running, but there is no release confirmation or observation
+of a physical picture. The session lock therefore stays held.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_burst_startup_death
+```
+
 ### Memory budget on 0600
 
 **Capacity is unknown.** With the HUD disabled, the

@@ -622,7 +622,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
-    startup_failure = fault.startswith(('burst-alloc-', 'burst-init-'))
+    pause_startup = fault.startswith('burst-pause-')
+    startup_failure = pause_startup or fault.startswith(('burst-alloc-', 'burst-init-'))
     bounded = fault in BOUNDED_CASES or startup_failure
 
     def crash(watchdog=None):
@@ -689,7 +690,14 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         with link() as (host, pc):
             def launch(spawn):
                 if startup_failure:
-                    return spawn(receiver, env=dict(os.environ, N3_WATCHDOG_PROGRESS=fault), stderr=log_fd)
+                    child = spawn(receiver, env=dict(os.environ, N3_WATCHDOG_PROGRESS=fault), stderr=log_fd)
+                    if pause_startup:
+                        stopped = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WEXITED | os.WNOWAIT)
+                        assert stopped.si_code == os.CLD_STOPPED and stopped.si_status == signal.SIGSTOP
+                        control.send(('paused', os.getpid(), child.pid))
+                        # Hold the supervisor here until the test has selected which processes die.
+                        assert control.poll(5) and control.recv() == 'monitor'
+                    return child
                 if fault == 'log-only':
                     script = "import os,time\nfor i in range(400):\n os.write(2, b'waiting\\n'); time.sleep(.01)"
                     return spawn(sys.executable, '-I', '-c', script, stderr=log_fd)
@@ -1169,15 +1177,38 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
-def check_burst_startup_failure(stream_receiver, root, fault, code):
-    """No listener or sender. Each fresh supervisor must restore the service and block retry."""
+def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None):
+    """No listener or sender. Require a service restart, rollback and a blocked retry."""
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     log = root / n3.video.DEVICE_LOG.lstrip('/')
-    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root) as (owner, control, receive):
-        event, supervisor = receive()
-        assert event == 'restart' and supervisor != owner and running.value
-        assert receive() == ('bounded exit', 'receiver exited', code, 0), fault
+    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root) as (owner, control, receive), \
+            ExitStack() as cleanup:
+        if loss:
+            event, supervisor, receiver = receive()
+            assert event == 'paused' and len({owner, supervisor, receiver}) == 3
+            assert not running.value and not lease.acquire(False)
+            child_fd = os.pidfd_open(receiver)
+            cleanup.callback(os.close, child_fd)
+            parent_fd = os.pidfd_open(supervisor)
+            cleanup.callback(os.close, parent_fd)
+            assert not select.select([child_fd, parent_fd], [], [], 0)[0]
+            if loss != 'supervisor':
+                signal.pidfd_send_signal(child_fd, signal.SIGKILL)
+                assert select.select([child_fd], [], [], 1)[0]
+            if loss == 'receiver':
+                control.send('monitor')
+            else:
+                signal.pidfd_send_signal(parent_fd, signal.SIGSTOP if loss == 'frozen' else signal.SIGKILL)
+        event, restored_by = receive()
+        assert event == 'restart' and running.value
+        if loss and loss != 'receiver':
+            assert restored_by == owner and len(select.select([child_fd, parent_fd], [], [], 0)[0]) == 2
+        else:
+            assert restored_by != owner
+            if loss == 'receiver':
+                assert restored_by == supervisor
+            assert receive() == ('bounded exit', 'receiver exited', code, 0), fault
         assert receive() == 'awaiting rollback' and not lease.acquire(False)
         contents = log.read_bytes()
         log.unlink()
@@ -1211,6 +1242,21 @@ def test_guard_burst_pipeline_failure(stream_receiver, encoder, steps, tmp_path)
         assert contents.endswith(
             f'burst startup failed at step {step}, joined {int(step >= 59)}, '
             f'freed 26 buffers and {descriptors} descriptors\n'.encode())
+
+
+@pytest.mark.parametrize('encoder', ['x264'])
+@pytest.mark.parametrize('loss', ['receiver', 'supervisor', 'both', 'frozen'])
+def test_guard_burst_startup_death(stream_receiver, encoder, loss, tmp_path):
+    root = session_tree(tmp_path)
+    # Reservation, plane acquisition/blending/callback, both pools, decoder, worker and primes.
+    steps = (0, 5, 6, 7, 9, 31, 33, 55, 56, 57, 58, 59, 65, 66)
+    # Exercise the full three-second deadline after blending, worker creation and final priming.
+    for step in (6, 58, 66) if loss == 'frozen' else steps:
+        contents = check_burst_startup_failure(stream_receiver, root, f'burst-pause-{step}', -signal.SIGKILL, loss)
+        assert contents.startswith(b'burst reserved 68337664 bytes\n')
+        assert contents.endswith(f'paused after startup step {step}\n'.encode())
+        assert (b'VIDEO0 enabled' in contents) == (step >= 7)
+        assert (b'vdec: started' in contents) == (step == 66)
 
 
 def check_burst_log(contents, packets, fault, confirmed):

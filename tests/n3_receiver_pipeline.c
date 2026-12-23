@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-static int step, fail_at;
-static int fail(void) { return ++step == fail_at; }
+static int step, fail_at, pause_after = -1;
+static int fail(void);
 static void *test_calloc(size_t count, size_t size);
 
 #ifdef N3_TEST_HEVC
@@ -54,6 +54,20 @@ static int hevc_kind(const uint8_t *au, size_t len)
 #undef dlopen
 #undef calloc
 #undef main
+
+static void startup_boundary(void)
+{
+    if (step != pause_after) return;
+    fprintf(stderr, "paused after startup step %d\n", step);
+    raise(SIGSTOP);
+    abort();  // A paused test receiver must never continue into playback.
+}
+
+static int fail(void)
+{
+    startup_boundary();
+    return ++step == fail_at;
+}
 
 _Static_assert(sizeof(duss_vdec_open_cfg_t) == 80 && sizeof(duss_vdec_start_cfg_t) == 48,
                "expected the 64-bit decoder configuration");
@@ -206,8 +220,9 @@ static int submit(void *dev, void *req[2])
     assert(dev == ctx->vdec && !req[1]);
     // Eight initial output buffers, then one recycled by the receiver's worker.
     assert(submitted <= 8 && req[0] == ctx->frm_desc[submitted % 8]);
+    int rc = submitted < 8 ? fail() : 0;
     submitted++;
-    return submitted <= 8 ? fail() : 0;
+    return rc;
 }
 
 // Run the receiver entry point, but never open a library, listen or launch a shell.
@@ -283,6 +298,7 @@ static void run(int fault)
     prepare_stream();
 #endif
     int rc = init_pipeline(&c);
+    startup_boundary();  // No further startup call follows the last prime.
     // Priming begins only after thread creation succeeds, even if the first prime fails.
     int worker_started = submitted > 0;
     if (fail_at) {
