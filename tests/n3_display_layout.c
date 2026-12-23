@@ -8,6 +8,13 @@
 #include <dji_lcdc_e3t.h>
 #include <linux/dma-buf.h>
 #include <linux/sync_file.h>
+#define __user /* The archived DRM header still has kernel pointer annotations. */
+#include <drm/dji_drm.h>
+#undef __user
+
+_Static_assert(DRM_IOCTL_MODE_PAGE_FLIP == 0xc01864b0U, "updater DRM flip");
+_Static_assert(DRM_MODE_PAGE_FLIP_EVENT == 1 && DRM_EVENT_FLIP_COMPLETE == 2, "optional flip event");
+_Static_assert(DRM_IOCTL_DRM_DJI_GET_VSYNC == 0xc0046443U, "output ID only");
 
 /* E3T interrupt status bits describe events, not which submitted buffer has retired. */
 _Static_assert(DJI_DISP_PLANE_VIDEO == 4 && DJI_DISP_PLANE_BLD_MAX == 8, "video plane");

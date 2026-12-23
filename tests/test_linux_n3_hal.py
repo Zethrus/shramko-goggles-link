@@ -821,9 +821,10 @@ def test_n3_video_inventories():
                  'lib64/libbufferque.so', 'lib64/libdfb_utils.so', 'lib64/libewbsp_usbeng.so',
                  'lib64/libmirror_control.so', 'lib64/libWorkModeUvcOnly.so'):
         assert old[path] == new[path]
-    for path in ('etc/init/init.e3t.rc', 'bin/product_config.sh', 'etc/init/dji_glasses.rc'):
+    for path in ('etc/init/init.e3t.rc', 'bin/product_config.sh', 'etc/init/dji_glasses.rc',
+                 'bin/dji_crashdump.sh', 'bin/start_dji_system_k2.sh', 'bin/ramdisk_k2.img', 'xbin/dji_update_engine'):
         assert old[path] == new[path]
-    for path in ('bin/start_dji_system.sh', 'bin/dji_glasses'):
+    for path in ('bin/start_dji_system.sh', 'bin/dji_glasses', 'bin/Image_k2'):
         assert old[path][1] != new[path][1]
     for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
                                 ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),

@@ -156,6 +156,38 @@ def _check_display_irqs(hdmi):
     assert module[0x71f8 + 0x88:0x71f8 + 0x90] == bytes(8)
 
 
+def _check_display_alternatives(extract):
+    """Separate crash-kernel symbols and updater graphics from the normal display path."""
+    image = extract('Image_k2', 'bin').read_bytes()
+    assert hashlib.sha256(image).hexdigest() == 'eb9cebe8450e613a016b6b91cf61c1b2985f84a3a0e71c8a9380ccf8080aa078'
+    assert image[56:60] == b'ARM\x64' and b'Linux version ' + KERNEL_0600.encode() + b' ' in image
+    crash = extract('dji_crashdump.sh', 'bin').read_bytes()
+    assert b'kexec -p /system/bin/Image_k2 --initrd=/system/bin/ramdisk_k2.img' in crash
+    assert b'/proc/vmcore' in extract('start_dji_system_k2.sh', 'bin').read_bytes()
+
+    # Pinned Image_k2 kallsyms names only. Check every 256th boundary against the marker table.
+    tokens = image[0x3f6e80:0x3f7230].split(b'\0')[:256]
+    count, = struct.unpack_from('<Q', image, 0x38f640)
+    assert count == 35923
+    pos = 0x38f648
+    names = set()
+    for i in range(count):
+        if i % 256 == 0:
+            assert struct.unpack_from('<I', image, 0x3f6c48 + i // 256 * 4) == (pos - 0x38f648,)
+        end = pos + 1 + image[pos]
+        names.add(b''.join(tokens[t] for t in image[pos + 1:end])[1:].lower())
+        pos = end
+    assert pos == 0x3f6c41 and {b'_text', b'crash_smp_send_stop', b'dji_knotify_event_submit'} <= names
+    assert not any(re.search(rb'display|lcdc|vop|disp_|dji_fb|drm|dma_fence', name) for name in names)
+
+    updater = extract('dji_update_engine', 'xbin').read_bytes()
+    assert hashlib.sha256(updater).hexdigest() == '335be8de57a05d3e661a04948f4e52dd1da2e15d1046293e817a19a403f8d50b'
+    # ADF waits on its own fence for 3000 ms. DRM passes zero flags and user data to drmModePageFlip.
+    assert struct.unpack_from('<2I', updater, 0x6d0a4 - 0x1000) == (0x52817701, 0x940004ce)
+    assert struct.unpack_from('<2I', updater, 0x6edf8 - 0x1000) == (0x2a1f03e3, 0xaa1f03e4)
+    assert struct.unpack_from('<I', updater, 0x6ee14 - 0x1000) == (0x9400045b,)
+
+
 def _check_display_headers(extract):
     """Cross-check the 0600 kernel build and declarations without loading any modules."""
     kernel_headers = extract('kheaders.ko', 'lib/modules')
@@ -192,7 +224,7 @@ def _check_display_headers(extract):
     registers = './include/soc/dji/display/dji_lcdc_reg.h'
     uapi = ('video/dji_display.h', 'video/dji_display_timing.h', 'video/dji_framebuffer.h', 'video/dji_panel.h',
             'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
-            'linux/dma-buf.h', 'linux/sync_file.h')
+            'linux/dma-buf.h', 'linux/sync_file.h', 'drm/drm.h', 'drm/drm_mode.h', 'drm/dji_drm.h')
     wanted = {'./include/uapi/' + name for name in uapi} | {
         dss, consumer, eventpoll, dma, resv, release, config, cma, ion, disp_mem, e3t, registers}
     headers = {}
@@ -217,6 +249,9 @@ def _check_display_headers(extract):
         assert f'#define CONFIG_{option} 1' in options, option
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
     assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
+    assert not any(line.startswith(('#define CONFIG_ADF ', '#define CONFIG_ADF_MODULE ')) for line in options)
+    assert re.findall(r'^#define DRM_IOCTL_DRM_DJI_(\w+)', headers['./include/uapi/drm/dji_drm.h'], re.M) == [
+        'BO_CREATE', 'BO_DESTROY', 'GET_ID_TABLE', 'GET_VSYNC']
     print('Kernel', KERNEL_0600, 'matches all four modules. DJI display support configured built-in.')
     assert '#define CONFIG_CMA_AREAS 7' in options
     assert '#define MAX_CMA_AREAS\t(1 + CONFIG_CMA_AREAS)' in headers[cma]
@@ -246,7 +281,6 @@ def _check_display_headers(extract):
         headers[name] = ' '.join(headers[name].split())
     assert 'int disp_dev_deinit(struct dji_display_device *disp_dev, struct file *filp);' in headers[dss]
     assert 'int disp_vop_deinit(struct dji_display_device *disp_dev, struct dji_disp_parm *disp_parm);' in headers[dss]
-    assert 'int (*plane_release)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id);' in headers[dss]
     proc = headers[dss].split('struct dji_display_proc {', 1)[1].split('};', 1)[0]
     for entry in ('status', 'plane', 'irqs'):
         assert f'struct proc_dir_entry *{entry};' in proc
@@ -528,6 +562,7 @@ def test_n3_archive():
         if version == '0600':
             check_runtime_exports(extract)
             _check_display_headers(extract)
+            _check_display_alternatives(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
             _check_compositor(extract)

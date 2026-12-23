@@ -1790,6 +1790,48 @@ found no separate kernel or display module. The archive test verifies
 the [recorded digest](../docs/research/n3/n3-0600-decoding-player-evidence.json)
 of the encrypted `normal.img` boot container and leaves it unopened.
 
+### Does the second 0600 kernel contain the frame queue?
+
+**The matching build string also occurs in the crash kernel.** The
+[archive test](../tests/test_linux_n3_archive.py) identifies the ARM64
+image at `/system/bin/Image_k2`. The stock `dji_crashdump.sh` selects it
+with `kexec -p` and `ramdisk_k2.img`. The ramdisk starts
+`start_dji_system_k2.sh`, which reads `/proc/vmcore`. The kernel banner
+matches the modules above, but REA found no embedded kernel configuration
+in this image. Applying the display configuration from `kheaders.ko` to
+this second kernel solely by release string would be misleading.
+
+The test expands 35,923 compressed kernel symbol names and checks all
+141 name-block boundaries. It finds crash handling and DJI functions,
+with no names matching `display`, `lcdc`, `vop`, `disp_`, `dji_fb`, `drm`
+or `dma_fence`. This rules out tracing the named display hooks in this
+symbol table. It leaves the normal kernel's queue behavior unknown.
+The [0600 and 0900 inventories](../tests/test_linux_n3_hal.py) agree on
+the two scripts and ramdisk. The kernel image hashes differ.
+
+REA kernel inspection record
+`ev_4adf0a613ddcc1166d5f56530989bd1be0e0d8017c2af65c01f69a6530e2a167`.
+
+### Does the updater wait for the same frames as VIDEO0?
+
+**No link to a VIDEO0 submission was found.** The 0600 and 0900 inventories
+give the same SHA-256 for `/system/xbin/dji_update_engine`. Static analysis
+of its graphics routines found three ways to switch pictures. This does
+not establish which backend runs on the N3. No update was started.
+
+| Backend | 0600 ELF evidence | What it can establish |
+|---|---|---|
+| Android Display Framework (ADF) | `Flip` calls `adf_interface_simple_post` at `0x6d070`. It saves a nonnegative result in the submitted slot, advances to the next slot and calls `sync_wait` at `0x6d0a8` with a 3,000 ms timeout if that slot has a fence. | The wait concerns an ADF slot. Even a failed wait can log and continue. The archived configuration lacks `CONFIG_ADF`, and the HAL push path supplies no such fence. |
+| Direct Rendering Manager (DRM) | The call to `drmModePageFlip` at `0x6ee14` passes zero flags and user data. The wrapper issues `0xc01864b0`. | This call requests no flip event. The [archived headers](../tests/n3_display_layout.c) also expose a DJI vsync request that carries only an output ID. |
+| Framebuffer | `Flip` calls ioctl `0x4601` at `0x704a4` or copies pixels at `0x704c8`. | Neither path returns a VIDEO0 descriptor. |
+
+An updater fence cannot fill the [simulated driver confirmation](#can-explicit-plane-release-and-close-confirm-shutdown).
+The missing evidence is still the ordering of the normal display driver's
+last read, queue removal and return of the same `user_ctx`.
+
+REA DRM record `ev_e7da751f601fa600ad8ffe7e21f9efb8f0ee0d65eebc414d5895a258e886dfaf`.
+The ADF and framebuffer calls were checked in AArch64 disassembly.
+
 ### Can a read-done interrupt identify the last use of a buffer?
 
 **The 0600 headers distinguish video reads from refresh and writeback.**
