@@ -21,7 +21,9 @@ static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUS
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
-              CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED } callback_case;
+              CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED,
+              JOIN_IGNORED } callback_case;
+static enum close_result close_fault = FINAL_CLOSE;
 enum { BURST_FRAMES = 10, BURST_BYTES = 2048 * (1080 + 540), BURST_SLOTS = BURST_FRAMES + POOL_SLOTS };
 static display_desc_t copies[BURST_FRAMES];
 static void *burst_pixels[BURST_FRAMES];
@@ -144,6 +146,11 @@ static void prepare_stream(void)
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
     if (!strcmp(progress, "blocked-reader")) callback_case = BLOCKED_READER;
     if (!strcmp(progress, "close-only")) callback_case = CLOSE_ONLY;
+    if (!strcmp(progress, "close-error")) close_fault = CLOSE_ERROR;
+    if (!strcmp(progress, "close-shared")) close_fault = CLOSE_SHARED;
+    if (!strcmp(progress, "close-unverified")) close_fault = CLOSE_UNVERIFIED;
+    if (close_fault != FINAL_CLOSE) callback_case = RELEASE;
+    if (!strcmp(progress, "close-ignored-join")) callback_case = JOIN_IGNORED;
     if (release_test() || copy_link_loss()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
@@ -572,7 +579,7 @@ static void release_plane(void)
     assert(parked == 4);
     enqueue_return(ctx, parked);
     pthread_t reader;
-    int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER;
+    int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER || callback_case == JOIN_IGNORED;
     if (reading) reader = start_reader(pending_pop);
     return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
                                 copies[0].bytes, copies[1].bytes, copies[2].bytes}};
@@ -615,7 +622,7 @@ static void release_plane(void)
         }
         assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
     }
-    if (reading) finish_reader(reader, callback_case == BLOCKED_READER, limit);
+    if (reading && callback_case != JOIN_IGNORED) finish_reader(reader, callback_case == BLOCKED_READER, limit);
     assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
     if (returned < 0) {
         fprintf(stderr, "release unconfirmed: plane release %s after all frame returns\n",
@@ -623,6 +630,10 @@ static void release_plane(void)
         _Exit(4);
     }
     assert(ctx->st_decoded == 5 && !ctx->st_reclaimed && !ctx->st_errors);
+    confirm_plane_release();
+    check_display_close(close_fault);
+    // Even a cleared instance and a successful driver close cannot stand in for joining the pop worker.
+    if (callback_case == JOIN_IGNORED) finish_reader(reader, 1, limit);
 }
 
 static void replace_last_frame(void *original)

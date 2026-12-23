@@ -522,8 +522,14 @@ def video_packets(encoder, count=5):
     return [n3.video.frame_au(unit) for unit in units]
 
 
+CLOSE_FAILURES = {
+    'close-error': ('-1, instance retained, driver 0', 'display close failed'),
+    'close-shared': ('0, instance retained, driver 0', 'shared display still open'),
+    'close-unverified': ('0, instance cleared, driver 0', 'driver close unconfirmed'),
+    'close-ignored-join': ('0, instance cleared, driver 1', 'pop reader still active'),
+}
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'drained-close',
-                 'drained-ok', 'lost confirmation', 'guarded-stop', 'guarded-blocked')
+                 'drained-ok', 'lost confirmation', 'guarded-stop', 'guarded-blocked', *CLOSE_FAILURES)
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 BOUNDED_RESULTS = {
     'burst': (0, 10), 'burst-extra': (0, 10), 'burst-short': (5, 4),
@@ -1279,6 +1285,8 @@ def test_guard_burst_pipeline_failure(stream_receiver, encoder, steps, tmp_path)
         assert contents.startswith(b'burst reserved 68337664 bytes\n')
         assert (b'VIDEO0 enabled' in contents) == (step > 7)
         assert b'vdec: started' not in contents
+        assert contents.count(b'mock plane 4 released\n') == int(step > 5)
+        assert contents.count(b'mock close status 0, instance cleared, driver 1\n') == int(step > 4)
         # After seven setup calls each slot needs allocation, mapping and a descriptor.
         descriptors = min(16, max(0, (step - 8) // 3))
         assert contents.endswith(
@@ -1453,6 +1461,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     ('close-only', b'', 'frame 1 still held'),
     ('blocked-reader', b'DBC', 'pop reader still active'),
     ('guarded-stop', b'DBC', None), ('guarded-blocked', b'DB', 'pop reader still active'),
+    *((fault, b'DBC', error) for fault, (_, error) in CLOSE_FAILURES.items()),
 ])
 def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, failure, capfd):
     packets = video_packets(encoder)
@@ -1505,6 +1514,11 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
         assert log.count(f'late NV12 shared {checksum} retained {checksum}\n') == 1
     assert log.count('late pop read three handles') == int(fault == 'late-reader')
     assert log.count('display close returned zero') == int(fault in ('close-only', 'drained-close'))
+    success = 'mock plane 4 released\nmock close status 0, instance cleared, driver 1\n'
+    assert log.count('mock close status') == 1 + int(failure is None or fault in CLOSE_FAILURES)
+    assert log.count(success) == 1 + int(failure is None or fault == 'close-ignored-join')
+    if fault in CLOSE_FAILURES:
+        assert f'mock plane 4 released\nmock close status {CLOSE_FAILURES[fault][0]}\n' in log
     assert log.count('release unconfirmed') == int(failure is not None)
     if failure:
         assert f'release unconfirmed: {failure}' in log

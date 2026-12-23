@@ -1273,10 +1273,10 @@ cannot confirm that every frame was returned.
 | Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
 
 The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
-53 exported display functions. The 0600 and 0900 indexes agree on
+59 exported display functions. The 0600 and 0900 indexes agree on
 their addresses, sizes and normalized signatures. Both inventories give
 the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
-those 53 functions. These comparisons cannot establish kernel behavior
+those 59 functions. These comparisons cannot establish kernel behavior
 or identical display timing across releases.
 
 The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
@@ -1381,7 +1381,7 @@ monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
 The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
-exports alongside the 53 display exports. Of 587 binaries in each of the
+exports alongside the 59 display exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
 private worker behaves on 0900 or when either kernel finishes a DMA read.
@@ -2628,6 +2628,12 @@ In 59 cases the receiver had logged successful VIDEO0 setup. Step 7
 also deserves attention. Blending has succeeded when callback registration
 fails, even though the setup message is absent.
 
+The PC model tracks successful open and acquisition separately. At steps
+1–4 it issues neither a release nor a close, even when a failed open leaves
+a non-null output. A failed acquisition at step 5 needs only a close. All
+61 failures at steps 6–66 need a plane release followed by a close.
+These startup cases assume successful cleanup and submit no pictures.
+
 An independent PC trace verified that both ends of the stop pipe closed
 and the original 26 pointers were freed in every case. Only the eight
 priming failures had a running worker. Each joined it before freeing any
@@ -3004,6 +3010,37 @@ original state and the test reaped the replacement decoder.
 The recovery process must survive. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the
 N3 after physical USB loss or a visible return to the normal DJI screen.
+
+### Can explicit plane release and close confirm shutdown?
+
+**The 0600 HAL exports both calls, but their return codes cannot certify
+shutdown.** The [pinned receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1341-L1360)
+loads neither. The [PC model](../tests/n3_receiver_stream.h) exercises
+explicit release after stopping new submissions and removing the waiting
+picture. It checks all frame returns and the release result before
+attempting a final display close. A release error or a held frame stops
+the sequence before that close.
+
+In the five-picture tests below, all four submitted buffers returned
+and the simulated plane release succeeded. The watchdog still had to
+distinguish these [close outcomes](#does-display-close-wait-for-callbacks).
+
+| Simulated close | Instance after the call | Retry after rollback |
+|---|---|---|
+| Error | Retained | Refused |
+| Zero with another reference | Retained | Refused |
+| Zero without independent driver confirmation | Cleared | Refused |
+| Zero with driver confirmation but a blocked return reader | Cleared | Refused |
+| Zero with driver confirmation and no active readers | Cleared | Allowed |
+
+The driver confirmation is a test input. The 0600 close implementation
+discards the driver result. In the blocked case a real PC thread held
+three descriptor addresses beyond the mock close and missed the join
+deadline. Each failure exited with code 4 before normal pool cleanup.
+The [watchdog tests](../tests/test_linux_n3_watchdog.py) also repeated
+the four failures and a clean stop with x264 and an isolated NetworkManager
+instance. Restoring the PC network could not clear an uncertain display
+state. This leaves live shutdown on 0600 unverified.
 
 ### Retry after plane release
 

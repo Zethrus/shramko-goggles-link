@@ -90,6 +90,7 @@ _Static_assert(offsetof(duss_disp_blend_t, hoffset) == 16 && offsetof(duss_disp_
 _Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor sizes");
 
 static rx_ctx_t *ctx;
+static int display_opened, plane_acquired;
 enum { POOL_SLOTS = 16 };
 static void *blocks[POOL_SLOTS];
 static int pool_reserved, allocated, submitted;
@@ -172,14 +173,44 @@ static int dev_start(void *dev, void *config)
 static int disp_open(void *dev, void **out, uint32_t vop)
 {
     assert(!strcmp(dev, "/dev/dji_display") && vop == 0);
-    *out = dev;
-    return fail();
+    *out = dev;  // A failed open can leave a non-null output in this mock.
+    if (fail()) return -1;
+    display_opened = 1;
+    return 0;
 }
 
 static int acquire(void *dev, uint32_t mode, int8_t *plane)
 {
-    assert(dev == ctx->disp_inst && mode == 6 && *plane == 4);
-    return fail();
+    assert(display_opened && dev == ctx->disp_inst && mode == 6 && *plane == 4);
+    if (fail()) return -1;
+    plane_acquired = 1;
+    return 0;
+}
+
+static void confirm_plane_release(void)
+{
+    assert(display_opened && plane_acquired && ctx->plane == 4);
+    assert(ctx->st_pushed == ctx->st_popped);
+    plane_acquired = 0;
+    fprintf(stderr, "mock plane 4 released\n");
+}
+
+// A non-final close leaves the instance intact. The 0600 HAL hides the driver close result.
+enum close_result { FINAL_CLOSE, CLOSE_ERROR, CLOSE_SHARED, CLOSE_UNVERIFIED };
+static void check_display_close(enum close_result result)
+{
+    assert(display_opened && !plane_acquired && ctx->disp_inst);
+    int status = result == CLOSE_ERROR ? -1 : 0;
+    if (!status && result != CLOSE_SHARED) ctx->disp_inst = NULL;
+    int driver_confirmed = result == FINAL_CLOSE;
+    fprintf(stderr, "mock close status %d, instance %s, driver %d\n",
+            status, ctx->disp_inst ? "retained" : "cleared", driver_confirmed);
+    if (status || ctx->disp_inst || !driver_confirmed) {
+        fprintf(stderr, "release unconfirmed: %s\n", status ? "display close failed" :
+                ctx->disp_inst ? "shared display still open" : "driver close unconfirmed");
+        _Exit(4);
+    }
+    display_opened = 0;
 }
 
 static int blend(void *dev, int8_t plane, duss_disp_blend_t *b)
@@ -293,6 +324,7 @@ static void run(int fault)
     ctx = &c;
     fail_at = fault;
     step = pool_reserved = allocated = submitted = g_stop = 0;
+    display_opened = plane_acquired = 0;
     pool_bytes = 0;
 #ifdef N3_TEST_STREAM
     prepare_stream();
@@ -321,6 +353,12 @@ static void run(int fault)
         pthread_cond_signal(&c.ret_cv);
         pthread_mutex_unlock(&c.ret_mtx);
         assert(pthread_join(c.ret_thr, NULL) == 0);
+    }
+    if (fail_at) {
+        assert(!c.st_pushed && !c.st_submitted);
+        assert(display_opened == (step > 4) && plane_acquired == (step > 5));
+        if (plane_acquired) confirm_plane_release();
+        if (display_opened) check_display_close(FINAL_CLOSE);
     }
 #ifdef N3_TEST_STREAM
     assert(!c.ret_count);
