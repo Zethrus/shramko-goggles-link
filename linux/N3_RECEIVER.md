@@ -398,9 +398,8 @@ non-tunneled port, `freeBuffer` can unmap and release that descriptor at
 The renderer installs a frame allocator at `0x10b68`. The core's
 `allocateBuffer` passes the allocation separately from the mapped pointer.
 In `libOmxDuss.so`, `FrameAllocator::map` mode 0 maps memory, while mode 1
-returns the descriptor itself. **Next offline check** — determine which
-mapping each port actually requests and how a CPU copy becomes visible to
-the display. Do not treat the mapped field as writable pixels until verified.
+returns the descriptor itself. The [mapping review](#can-the-0600-client-copy-pixels-between-ports)
+follows the plain allocation path.
 
 The [archive checks](../tests/test_linux_n3_archive.py) cover the paths
 above. The [function indexes](../tests/test_linux_n3_hal.py) match for
@@ -413,6 +412,46 @@ REA records for the core, registration, decoder, renderer and frame allocator ar
 `ev_c226b35dcf2338eae516c296dcdd6d93af316b9b39d9305cd0605af2221d2acc`,
 `ev_1251b406ba577254ada90275bfddf57009ce8215ab47dca020c5d43b9913606e`
 and `ev_afc087e5884f2e9e79bba9c727e1319b1711045b7544d66e01a218477ee466d9`.
+
+### Can the 0600 client copy pixels between ports?
+
+**The plain defaults support a CPU copy in principle.** Both constructors
+install a `FrameAllocator` (decoder output at `0xe5d4`, renderer input at
+`0x10b68`). Its base initializes map type 0 at `0x2becc` and the ordinary
+constructor clears allocation flags at `0x110fc`. Reconfiguration can replace
+the allocator. A descriptor, imported allocation or container cannot be
+assumed to follow this path.
+
+| Stage | Evidence from the archived 0600 libraries |
+|---|---|
+| Map | The resource provider requests `/dev/rm_ion`. The ION backend requests read/write access at `0x77afc` and shared mapping at `0x77c30`. The ordinary `libion.so` path passes both to `mmap` at `0x2034`. |
+| Initial fill | The video format 21 branch in `libOmxDuss.so` initializes Y to 0 and UV to 128, then requests sync with `0x16` at `0x11980`. This happens during mapping. It provides no confirmation for later pictures. |
+| Cache handling | The flags in register w5 reach handle offset 28 at `0x7727c`. With bit 4 clear, the ordinary ION range sync reports success at `0x786c8` without a cache operation. The cached path can call `ion_custom_sync` at `0x7870c`. Neither confirms that the display finished reading. |
+| Failed map | The allocator logs the map result and can enter the initial fill without checking the returned pointer first. The ION sync path checks for an absent mapping at `0x785d4` and can exit the process at `0x78804`, even with caching off. A client check after allocation cannot cover this whole interval. |
+
+The [PC copy](../tests/n3_omx_copy.h) accepts the fixed 2,048-byte stride
+and 1,620 rows only. It copies 1,920 visible bytes per row and fills the
+remaining 128 bytes locally. The caller must establish distinct backing
+allocations. Checking virtual address overlap alone cannot detect two
+mappings of the same allocation.
+
+The [copy test](../tests/n3_omx_copy.c) verified the saved six-second
+Liftoff clip with address and undefined-behavior sanitizers. All 360
+frames matched after overwriting the source before reading the copy.
+It also rejects missing, overlapping, incomplete and oversized inputs.
+The [burst tests](../tests/n3_receiver_stream.h) exercise the same copy
+with delayed reads and simulated callbacks. No DJI code ran. Actual
+cache visibility, negotiated layout and final display release remain open.
+
+The [function indexes](../tests/test_linux_n3_hal.py) match for the
+reviewed 0600 and 0900 ION entry points. They differ for the resource
+lookup and frame initialization. REA records for core, allocator,
+resource provider, ION backend and mapping are
+`ev_5985803090d39af0b000db149819d09c2767a8ff55cd67a302de2f89cff1f185`,
+`ev_c37fbdcb2534e736cf7d1fa274d079c8aed67510fbb5db82e1ebf640688f4633`,
+`ev_081d2514f7b7ec442328356c4f16e4e35ba48134d6158817b0ba72ffcca79c2b`,
+`ev_020a531fbc4fa4ec135cc9e66cb9cd41747ff9e542d821d3c00fc9637bb3c08c`
+and `ev_267d9026f8862f9e7dcb38dbcaa00ae6ffcfee6352bf0d559566864aa96ea5d3`.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 

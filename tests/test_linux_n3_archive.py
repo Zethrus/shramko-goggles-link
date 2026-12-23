@@ -513,6 +513,8 @@ def _check_omx_frames(extract):
     assert struct.unpack_from('<I', sink, 0x1990c - 0x1000) == (0x2a1f03f6,)
     _check_omx_returns(core, decoder)
     _check_omx_client(core, decoder, sink, allocator)
+    _check_omx_mapping(core, decoder, allocator, extract('libduml_hal.so').read_bytes(),
+                       extract('libion.so').read_bytes())
 
 
 def _check_omx_returns(core, decoder):
@@ -605,6 +607,38 @@ def _check_omx_client(core, decoder, sink, allocator):
     assert struct.unpack_from('<I', core, 0x2b0e8 - 0x1000) == (0x34000220,)  # only zero reaches flag check
     assert struct.unpack_from('<2I', core, 0x2b12c - 0x1000) == (0x394013e8, 0x35fffbc8)  # delayed
     check_call(core, 0x2b14c, 0x37140)  # portFlush completion event
+
+
+def _check_omx_mapping(core, decoder, allocator, hal, ion):
+    """Follow the plain FrameAllocator defaults into the 0600 ION backend."""
+    check_call(decoder, 0xe5c8, 0x259a0)  # same FrameAllocator constructor as the live sink
+    check_call(decoder, 0xe5d4, 0x25960)  # setAllocator
+    check_call(allocator, 0x110c8, 0x16d30)  # BufferAllocator
+    assert struct.unpack_from('<I', core, 0x2becc - 0x1000) == (0xb900081f,)  # map type = 0
+    assert struct.unpack_from('<I', allocator, 0x110fc - 0x1000) == (0xb900427f,)  # flags = 0
+    assert struct.unpack_from('<I', allocator, 0x114cc - 0x1000) == (0xb94042a5,)  # flags in w5
+    assert struct.unpack_from('<I', hal, 0x76fbc - 0x1000) == (0x2a0503f6,)  # w22 = w5
+    assert struct.unpack_from('<I', hal, 0x7727c - 0x1000) == (0x29035ab3,)  # flags at handle +28
+
+    # The ordinary mapping requests read/write and shared access.
+    assert struct.unpack_from('<I', hal, 0x77afc - 0x1000) == (0x52800062,)  # protection = 3
+    assert struct.unpack_from('<I', hal, 0x77c30 - 0x1000) == (0x52800024,)  # MAP_SHARED
+    check_call(hal, 0x77c44, 0xe2b10)  # ion_map
+    assert struct.unpack_from('<2I', ion, 0x2028 - 0x1000) == (0x2a1703e2, 0xb9400fe3)
+    check_call(ion, 0x2034, 0x2c10)  # mmap
+
+    # Format 21 initialization fills both planes before requesting sync.
+    check_call(allocator, 0x11960, 0x16dd0)
+    check_call(allocator, 0x11974, 0x16dd0)
+    assert struct.unpack_from('<I', allocator, 0x1197c - 0x1000) == (0x528002c1,)  # 0x16
+    check_call(allocator, 0x11980, 0x16e00)
+    check_call(hal, 0x77efc, 0x785b0)  # ordinary ION sync -> range sync
+    # Missing mapping reaches exit even before the uncached fast path.
+    assert struct.unpack_from('<2I', hal, 0x785d0 - 0x1000) == (0xf9401428, 0xb4000ee8)
+    check_call(hal, 0x78804, 0xe2580)  # exit
+    assert struct.unpack_from('<2I', hal, 0x7867c - 0x1000) == (0x3940728b, 0x3720028b)  # bit 4
+    assert struct.unpack_from('<2I', hal, 0x786c8 - 0x1000) == (0x2a1f03e0, 0x17ffffe3)  # success
+    check_call(hal, 0x7870c, 0xe29d0)  # ion_custom_sync on cached path
 
 
 def _check_compositor(extract):

@@ -7,6 +7,7 @@
 #include <libavutil/adler32.h>
 #include <libswscale/swscale.h>
 #include "n3_receiver_completion.h"
+#include "n3_omx_copy.h"
 
 static AVCodecContext *decoder;
 static AVFrame *picture;
@@ -29,7 +30,7 @@ static enum { PINNED, ONE_SLOT, ONE_SLOT_HELD, DELAYED, MISSING, BLOCKED, STALE,
               CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED,
               JOIN_IGNORED } callback_case;
 static enum close_result close_fault = FINAL_CLOSE;
-enum { BURST_FRAMES = 10, BURST_BYTES = 2048 * (1080 + 540), BURST_SLOTS = BURST_FRAMES + POOL_SLOTS };
+enum { BURST_FRAMES = 10, BURST_BYTES = NV12_BYTES, BURST_SLOTS = BURST_FRAMES + POOL_SLOTS };
 static display_desc_t copies[BURST_FRAMES];
 static void *burst_pixels[BURST_FRAMES];
 static uint8_t *shared_burst;
@@ -353,7 +354,9 @@ static int display_burst(int i, void *original)
     int k = output_index - 1;
     assert(k == burst_used && k < BURST_FRAMES && i == k % 8 && burst_pixels[k]);
     assert(GET_U32(original, 0x60) == 2048 * 1080 && GET_U32(original, 0x6c) == 2048 * 540);
-    memcpy(burst_pixels[k], ctx->frm_va[i], BURST_BYTES);
+    assert(ctx->stride == NV12_STRIDE && GET_U32(original, 0x50) == GET_U32(original, 0x60));
+    assert(copy_nv12(burst_pixels[k], BURST_BYTES, ctx->frm_va[i],
+                     GET_U32(original, 0x50) + GET_U32(original, 0x6c)));
     burst_used++;
     void *copy = display_copy(ctx, original, copies, BURST_FRAMES, 0);
     assert(copy == copies[k].bytes);

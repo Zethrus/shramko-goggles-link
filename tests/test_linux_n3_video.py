@@ -435,6 +435,13 @@ def test_receiver_frame_ownership(tmp_path):
     subprocess.run([exe], check=True, timeout=5)
 
 
+def test_omx_copy_survives_decoder_reuse(tmp_path):
+    exe = build_receiver_test(tmp_path, 'n3_omx_copy')
+    frame = bytes(range(256)) * (1920 * 1620 // 256)
+    assert subprocess.check_output([exe], input=frame + frame[::-1], timeout=5) == b'2\n'
+    assert subprocess.run([exe], input=frame[:-1], timeout=5).returncode == 2
+
+
 def test_bundled_receiver_session(tmp_path):
     exe = build_receiver_test(tmp_path, 'n3_receiver_session')
     subprocess.run([exe], check=True, timeout=5)
