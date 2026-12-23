@@ -63,7 +63,7 @@ It does not read the installed firmware version.
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 answered 12 of 12 pings in each of [two five-minute Liftoff tests](#check-n3-connectivity-during-a-simulator-flight). The revised helper verified restoration after DHCP retries. | Video receiver availability and display recovery after a stream |
-| [Stock N3 Album](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4) | With USB disconnected, the N3 played the entire six-second 1080p60 H.264 test MP4 from microSD. Menu controls worked afterward. | Displayed frame rate, live input and stream recovery |
+| [Stock N3 Album](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4) | With USB disconnected, the N3 played three six-second 1080p60 H.264 clips from microSD. The pattern, Liftoff flight and [reconnect clip](N3_RECEIVER.md#replaying-a-recovered-h264-stream-in-album) all played through. Early exit, immediate replay and menu controls worked on the third clip. | Displayed frame rate, live input and stream recovery |
 | [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether this receiver can decode and display live video on `0600` |
 | [0600 Assistant cache](N3_RECEIVER.md#verified-0600-assistant-cache) | The reconstructed system image matched the recorded hash. Its libraries export all 17 DJI functions and match all 56 versioned Android imports. | Runtime loading, buffer and callback compatibility, visible video and recovery |
 
@@ -646,15 +646,19 @@ python linux/n3_linux.py --recovery-clip
 This uses the same synthetic pattern and NVENC settings. A localhost
 receiver requests a keyframe after 90 pictures, then disconnects after
 180. The sender restarts the pattern each time. The tool checks both
-sessions, joins the received H.264 without re-encoding and verifies the
-six-second MP4 at `work/n3-recovery-clip/DCIM/100MEDIA/DJI_0003.MP4`.
+sessions and decodes each group independently, from its keyframe up to
+the next keyframe or the end. It packages the H.264 without re-encoding and
+verifies the six-second MP4 at `work/n3-recovery-clip/DCIM/100MEDIA/DJI_0003.MP4`.
 It refuses to replace the existing folder. To undo local staging, remove
 only the generated clip and its empty directories.
 
-The [recovery clip check](N3_RECEIVER.md#replaying-a-recovered-h264-stream-in-album)
-uses the normal Album player. Look for motion restarting near 1.5 and
-3 seconds, then continuing to the end. The MP4 omits connection delays.
-It cannot test the live USB transport or display teardown.
+On the [tested 0600 N3](N3_RECEIVER.md#replaying-a-recovered-h264-stream-in-album),
+Album played both pattern restarts. Early exit and immediate replay worked.
+To repeat, use a backed-up spare card, avoid conflicting names and verify
+the copy before unmounting and unplugging USB. Decline any format or repair
+prompt. Look for motion restarting near 1.5 and 3 seconds, then continuing
+to the end. The MP4 omits connection delays. It cannot test live USB
+transport or display teardown.
 
 ### Record a simulator clip for Album
 
@@ -668,7 +672,7 @@ python linux/n3_linux.py --desktop-clip
 
 **Everything visible on the selected monitor is saved to disk.** The
 command takes 360 frames through the [local sender](#desktop-and-simulator-tests),
-closes the share, checks H.264 recovery at later keyframes and packages
+closes the share, checks H.264 decoding from every keyframe and packages
 the video without re-encoding. The silent MP4 plays for six seconds at
 60 fps. The recording can include repeated frames.
 
@@ -696,7 +700,7 @@ frame count and absence of B-frames. The reported bitrate uses the six seconds o
 
 The [bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c) selects H.264 and
 accepts up to 1 MiB per frame. H.265 (HEVC) is a PC comparison only. The first H.264 trial also
-starts a fresh decoder at each later independent keyframe. With a keyframe every 120 frames,
+starts a fresh decoder at every keyframe. With a keyframe every 120 frames,
 losing a reference frame just after a keyframe can mean waiting nearly two seconds at 60 fps.
 The current sender relies on periodic keyframes.
 

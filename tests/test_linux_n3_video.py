@@ -50,16 +50,16 @@ def test_codec_trials_share_input_and_profile_without_opening_a_socket(monkeypat
         n3.main(['--compare-codecs', '--desktop'])
 
 
-def test_decoder_restart_discards_everything_before_next_idr(monkeypatch):
+def test_decoder_checks_each_idr_without_borrowing_other_groups(monkeypatch):
     key = n3.video.AUD + b'\xf0\x00\x00\x01\x65\x80'
     delta = key.replace(b'\x65', b'\x41')
     calls = []
-    monkeypatch.setattr(n3, 'FRAMES', 4)
+    monkeypatch.setattr(n3, 'FRAMES', 6)
     monkeypatch.setattr(n3, 'decode', lambda data, count: calls.append((data, count)))
-    n3.check_h264_restart(key + delta + key + delta)
-    assert calls == [(key + delta, 2)]
+    n3.check_h264_restart(key + delta * 2 + key + delta + key)
+    assert calls == [(key + delta * 2, 3), (key + delta, 2), (key, 1)]
     with pytest.raises(ValueError, match='keyframe'):
-        n3.check_h264_restart(key + delta * 3)
+        n3.check_h264_restart(key + delta * 5)
 
 
 @pytest.fixture
@@ -1003,21 +1003,62 @@ def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeyp
     assert clip.read_bytes() == data
 
 
-def test_recovery_clip_preserves_both_local_sessions(tmp_path, monkeypatch):
+def check_album_restarts(clip, expected):
+    # Read the actual MP4 samples. The usual Annex-B filter can supply missing
+    # parameter sets from the container and conceal a broken in-band restart.
+    probe = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+        'stream=nal_length_size:packet=flags,pos,size,pts,duration', '-of', 'json', clip], timeout=10))
+    data = clip.read_bytes()
+    width = int(probe['streams'][0]['nal_length_size'])
+    assert width in (1, 2, 4)
+    step = probe['packets'][0]['duration']
+    units, keys = [], []
+    for index, packet in enumerate(probe['packets']):
+        assert step > 0 and packet['duration'] == step and packet['pts'] == index * step
+        pos = int(packet['pos'])
+        end = pos + int(packet['size'])
+        assert 0 <= pos < end <= len(data)
+        unit, types = bytearray(), []
+        while pos < end:
+            size = int.from_bytes(data[pos:pos + width], 'big')
+            pos += width
+            assert 0 < size <= end - pos
+            types.append(data[pos] & 31)
+            unit.extend(flv.START)
+            unit.extend(data[pos:pos + size])
+            pos += size
+        assert (5 in types) == ('K' in packet['flags'])
+        if 5 in types:
+            # Each IDR must carry its own SPS and PPS before the first slice.
+            assert 7 in types and 8 in types and types.index(7) < types.index(8) < types.index(5), index
+            keys.append(index)
+        units.append(unit)
+    assert len(units) == len(expected) and len(keys) >= 3 and keys[0] == 0
+    # Stop at the next keyframe so FFmpeg cannot borrow its parameter sets.
+    for start, end in zip(keys, keys[1:] + [len(units)], strict=True):
+        assert decoded_hashes(b''.join(units[start:end]), 'h264') == expected[start:end], start
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+def test_recovery_clip_preserves_both_local_sessions(tmp_path, monkeypatch, encoder):
     if not all(shutil.which(cmd) for cmd in ('ffmpeg', 'ffprobe', 'timeout')):
         pytest.skip('requires FFmpeg, FFprobe and timeout')
-    if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
-        pytest.skip('requires libx264')
+    if encoder == 'x264':
+        if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+            pytest.skip('requires libx264')
+        monkeypatch.setattr(n3, 'FRAMES', 60)
+        monkeypatch.setattr(n3.video, 'nvenc_output', lambda: [
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+            '-x264-params', 'aud=1:keyint=120:scenecut=0'])
+    elif os.getenv('N3_TEST_NVENC') != '1':
+        pytest.skip('set N3_TEST_NVENC=1 to exercise the NVIDIA encoder')
     monkeypatch.setattr(n3, 'ROOT', tmp_path)
-    monkeypatch.setattr(n3, 'FRAMES', 60)
-    monkeypatch.setattr(n3.video, 'nvenc_output', lambda: [
-        '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
-        '-x264-params', 'aud=1:keyint=120:scenecut=0'])
     expected = []
     recover = n3.recovery_stream
 
     def capture(portal, count, **kwargs):
-        assert portal is None and kwargs['interruptions'] == (15, 30)
+        assert portal is None and kwargs['interruptions'] == ((15, 30) if encoder == 'x264' else (90, 180))
         result = recover(portal, count, **kwargs)
         for data, _ in result[1]:
             expected.extend(decoded_hashes(data, 'h264'))
@@ -1026,8 +1067,9 @@ def test_recovery_clip_preserves_both_local_sessions(tmp_path, monkeypatch):
     monkeypatch.setattr(n3, 'recovery_stream', capture)
     assert n3.main(['--recovery-clip']) == 0
     clip = tmp_path / 'work/n3-recovery-clip/DCIM/100MEDIA/DJI_0003.MP4'
-    assert len(expected) == 60 and decoded_hashes(clip.read_bytes(), 'mov') == expected
-    assert n3.main(['--recovery-clip']) == 1 and len(expected) == 60
+    assert len(expected) == n3.FRAMES and decoded_hashes(clip.read_bytes(), 'mov') == expected
+    check_album_restarts(clip, expected)
+    assert n3.main(['--recovery-clip']) == 1 and len(expected) == n3.FRAMES
 
 
 def test_recovery_clip_refuses_missing_session(tmp_path, monkeypatch):

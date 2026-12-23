@@ -9,8 +9,9 @@ supports the current layout. A delayed display callback after buffer reuse
 can release a newer picture in simulation. [Stock Album playback](#can-album-index-a-pc-generated-mp4)
 worked for both the test pattern and a Liftoff recording on the owner's N3.
 The [three-buffer PC test](#can-three-display-buffers-sustain-a-local-replay)
-also passed. A [reconnect clip](#replaying-a-recovered-h264-stream-in-album)
-is ready for a separate stock playback test.
+also passed. On 0600 the owner saw both pattern restarts in the
+[reconnect clip](#replaying-a-recovered-h264-stream-in-album) and could
+exit early and replay it in Album.
 The bundled receiver's callback ordering, runtime
 loading, live playback and display recovery remain unverified.
 
@@ -500,13 +501,41 @@ This run produced 9,368,232 bytes with SHA-256
 `6c35b6be19092c881f1dd9fdafab5cfbb6f387ebc6a6375fc24e8fed65584ff3`.
 Regenerating the clip can change the timing and bytes.
 
-**Hardware check pending.** Use a backed-up spare card only. Verify its
-identity and check related filenames before adding the clip without
-overwriting anything. Compare the copy, unmount and unplug USB before
-opening Album. Decline any repair or format request. Check motion across
-both restarts, exit and test the menu. A successful replay would verify
-playback of this recovered bitstream in a file. It would leave live
-reconnection, frame release and restoration of the DJI display unverified.
+**PC verification.** The stored keyframes at 0, 1.5, 3 and 5 seconds each
+include the H.264 sequence and picture parameter sets. The last keyframe
+was scheduled and did not restart the pattern. We decoded each section
+separately with a fresh FFmpeg decoder, withholding the MP4 header and
+stopping before the next keyframe. All four sections (90, 90, 120 and 60
+pictures) matched the corresponding frame hashes from continuous playback.
+We also checked the saved pattern and Liftoff clips this way. Each of the
+three files had 360 matching pictures at regular 1/60-second intervals.
+In a temporary copy we removed the inline parameter sets at 1.5 seconds.
+Continuous playback still matched every frame, but the restart check rejected
+the copy at picture index 90.
+
+The [regression test](../tests/test_linux_n3_video.py) uses 60 pictures with
+x264 and optionally repeats the full 360 with NVENC. On the RTX 3060 the
+repeat produced a byte-identical MP4 even though the reconnect took 443 ms
+instead of 395 ms. Both tests use temporary folders and generated video.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k recovery_clip
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k 'recovery_clip and nvenc'
+```
+
+**N3 hardware result, 2026-12-23.** We verified the same spare card using
+its size and the hashes of both earlier clips. After checking for related
+filenames, we added only `DCIM/100MEDIA/DJI_0003.MP4` without overwriting
+files. The readback matched the SHA-256 above. We unmounted the volume
+and the owner disconnected USB before playback.
+
+The owner saw the pattern restart twice, play through and leave the
+controls responsive. On another run the owner exited during playback,
+reopened the clip immediately and reported successful replay and controls.
+This tests the stock player with a continuous file timeline. The pauses
+between connections were absent from the file. Live USB recovery, the
+last hardware read of a frame and restoration after stopping the
+experimental receiver remain unverified.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 

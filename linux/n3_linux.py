@@ -701,9 +701,10 @@ def check_h264_restart(data):
     keys = [i for i, unit in enumerate(units) if video.analyze_au(unit)[1]]
     if len(keys) < 2 or keys[0] != 0:
         raise ValueError('Missing initial or subsequent H.264 keyframe')
-    for index in keys[1:]:
-        decode(b''.join(units[index:]), FRAMES - index)
-    print(f'H.264 restart OK at zero-based frames {keys[1:]}. Largest frame {max(map(len, units))} bytes.')
+    # Isolate each group so the decoder cannot read headers from a later keyframe.
+    for start, end in zip(keys, keys[1:] + [FRAMES], strict=True):
+        decode(b''.join(units[start:end]), end - start)
+    print(f'H.264 restart OK at zero-based frames {keys}. Largest frame {max(map(len, units))} bytes.')
 
 
 def codec_trial_command(codec):
