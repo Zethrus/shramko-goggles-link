@@ -511,6 +511,49 @@ def _check_omx_frames(extract):
     assert struct.unpack_from('<4I', sink, 0x198b0 - 0x1000) == (
         0x9109c2a8, 0x52800029, 0xb8e90108, 0x14000014)  # add one at +0x270, branch to success
     assert struct.unpack_from('<I', sink, 0x1990c - 0x1000) == (0x2a1f03f6,)
+    _check_omx_returns(core, decoder)
+
+
+def _check_omx_returns(core, decoder):
+    """Separate tunnel acceptance, port ownership and decoder submission on 0600."""
+    # The tunnel bypasses the two client callbacks. FillThisBuffer queues a
+    # message and returns success before the worker's result is available.
+    assert struct.unpack_from('<I', core, 0x2dd68 - 0x1000) == (0x370000e8,)  # TBNZ to 0x2dd84
+    check_call(core, 0x2dd7c, 0x37200)  # notifyFillBufferDone
+    check_call(core, 0x2de74, 0x371f0)  # notifyEmptyBufferDone
+    check_call(core, 0x258ec, 0x36ff0)  # fillThisBuffer
+    check_call(core, 0x28af0, 0x25c10)  # message push
+    assert struct.unpack_from('<I', core, 0x28b04 - 0x1000) == (0x2a1f03f4,)  # success
+    check_call(core, 0x28d48, 0x29290)  # worker pop
+    assert struct.unpack_from('<3I', core, 0x28e48 - 0x1000) == (
+        0xf9403d08, 0xd63f0100, 0xaa1703e0)  # bufferHandler, overwrite x0
+    check_call(core, 0x29bb8, 0x37160)  # pushBuffer
+    assert struct.unpack_from('<3I', core, 0x29c50 - 0x1000) == (
+        0xf9404908, 0xd63f0100, 0x2a1f03f3)  # processBuffer, discard status
+
+    # The owner byte reported by dumpPortInfo is already set on the full path.
+    assert struct.unpack_from('<I', core, 0x2dbac - 0x1000) == (0x3940239c,)  # load byte at +8
+    assert struct.unpack_from('<2I', core, 0x3007c - 0x1000) == (0x52800028, 0x39002128)  # store 1 at +8
+    assert struct.unpack_from('<2I', core, 0x300e4 - 0x1000) == (0xeb970f1f, 0x54000d82)  # B.HS
+    check_call(core, 0x3032c, 0x37100)  # dumpPortInfo
+
+    check_call(decoder, 0x177b4, 0x25f50)  # getBuffer
+    assert struct.unpack_from('<I', decoder, 0x177bc - 0x1000) == (0xaa0003f8,)  # header in x24
+    check_call(decoder, 0x18270, 0x25f70)  # output duss_hal_vdec_decstrm
+    assert struct.unpack_from('<I', decoder, 0x18274 - 0x1000) == (0x340002e0,)  # CBZ w0, 0x182d0
+    assert struct.unpack_from('<2I', decoder, 0x182e0 - 0x1000) == (0xb8e90368, 0xb8e90328)  # counters
+    check_call(decoder, 0x182e8, 0x258f0)  # getLogLevel
+    assert struct.unpack_from('<2I', decoder, 0x182ec - 0x1000) == (0x7100041f, 0x5400034c)  # >1 skips log
+    assert struct.unpack_from('<I', decoder, 0x18340 - 0x1000) == (0xaa1803e6,)  # header in x6
+    check_call(decoder, 0x18354, 0x25910)  # optional log
+    check_call(decoder, 0x18360, 0x25f80)  # popBuffer
+
+    # Failure compares the old count to 10. <=10 bypasses the pop and event.
+    assert struct.unpack_from('<6I', decoder, 0x182b8 - 0x1000) == (
+        0xb9430a68, 0x11000509, 0x7100291f, 0xb9030a69, 0x5400054d, 0x14000173)
+    check_call(decoder, 0x188a0, 0x25f30)  # popAndReturnBuffer
+    assert struct.unpack_from('<2I', decoder, 0x188b4 - 0x1000) == (0x52800023, 0xaa1f03e4)  # port 1, NULL
+    check_call(decoder, 0x188bc, 0x25c20)  # notifyEvent
 
 
 def _check_compositor(extract):

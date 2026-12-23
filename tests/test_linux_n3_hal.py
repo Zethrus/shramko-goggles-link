@@ -1181,6 +1181,8 @@ def test_n3_hal_function_indexes():
     for library, methods, same in [
         ('libOmxCore.so', ('canTransitionToIdle', 'canTransitionToLoaded', 'tunnelCompatibleCheck', 'flushPort'), True),
         ('libOmxCore.so', ('getStride', 'getFrameSize', 'getBufferHeader', 'returnBuffer', 'fillWlMetaData'), True),
+        ('libOmxCore.so', ('fillThisBuffer', 'run', 'bufferHandler', 'pushBuffer', 'dumpPortInfo'), True),
+        ('libOmxCore.so', ('notifyEmptyBufferDone', 'notifyFillBufferDone', 'getConfig'), True),
         ('libOmxSplitter.so', ('processBuffer',), True),
         ('libOmxDuss.so', ('initFrameBuffer',), False),
         ('libOmxWlVdecSource.so', ('frameBufferFullDeal',), False),
@@ -1189,6 +1191,7 @@ def test_n3_hal_function_indexes():
          False),
         ('libOmxVC8000DCodec.so', ('VC8000DVideoDec', 'commandHandler', 'stop'), False),
         ('libOmxVC8000DCodec.so', ('frameBufferFullProcess', 'handleOutPortSettingChange'), False),
+        ('libOmxVC8000DCodec.so', ('processBuffer', 'getConfig'), False),
     ]:
         for method in methods:
             a, b = [[(s, h) for n, s, h in index[library].elements() if n == method and s > 16]

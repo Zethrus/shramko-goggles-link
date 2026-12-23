@@ -333,6 +333,42 @@ The sink records are
 `ev_d23e23e8dfa4422337dd4d0b45e5649ad0c784f573d5c658a886e2a95ed8de3e`
 and `ev_77cf438c1f7a9566ed12cd4a3582f559c27c4b0f7ec5ecd7ededc5071c98f624`.
 
+### Can the 0600 decoder confirm a returned frame is safe to reuse?
+
+**No reliable per-use confirmation was found on the direct OpenMAX tunnel.**
+The closest evidence is an optional decoder log that identifies the buffer
+header after a successful submission. Headers are reused. The log cannot
+distinguish successive uses of the same header or establish when the
+display has finished reading its pixels.
+
+| Observation in the 0600 archive | What it establishes |
+|---|---|
+| `libOmxCore.so` returns success from `FillThisBuffer` | It queued a message at `0x28af0`. The worker discards the handler result at `0x28e50`. The tunnel branch at `0x2dd68` bypasses the client's buffer-done callbacks. |
+| `dumpPortInfo` reports the port owns a header | `pushBuffer` sets the owner byte at `0x30080` before the capacity check at `0x300e4`. Even the full-queue error path calls the diagnostic. It reads ownership and queue depth separately. |
+| `libOmxVC8000DCodec.so` logs a frame submission at `0x18354` | The output call to `duss_hal_vdec_decstrm` at `0x18270` returned zero. The decoder increments its held and submitted counts, logs the header only at log levels below 2, then removes the queue head. |
+
+On a nonzero result the decoder increments a shared error counter. If its
+previous value was at most 10, the branch at `0x182c8` leaves the header
+queued without an immediate event. Above 10 it calls `popAndReturnBuffer`
+and reports an error for port 1 with a null event pointer at `0x188bc`.
+Frame completion also updates the counter. Silence gives neither a reliable
+retry deadline nor permission to reuse a frame. These are static branches.
+Their frequency and the availability of the log on a running N3 are unknown.
+
+The [archive checks](../tests/test_linux_n3_archive.py) pin these decisions.
+The [0600 and 0900 indexes](../tests/test_linux_n3_hal.py) match for the
+reviewed core queue and callback methods. The decoder's `processBuffer`
+and `getConfig` signatures differ. Keep reuse blocked on missing confirmation.
+The next offline check is whether client callbacks outside the tunnel can
+identify each outstanding buffer on success, error and shutdown. Display
+plane release still needs separate evidence.
+
+REA records for core dispatch, queue, port diagnostics and decoder are
+`ev_bbc8e666602d726c9434b46d590ea74162b0c82cbd8fe03073d0bc61377d06ac`,
+`ev_329072ec509b1362bb6ca4110d27f5af35106cf12e5ea51a80d0c62fb7ee8c2c`,
+`ev_55eb511405a02992d55b2eb1960eff6cf9334a5821eb08502ff84fd2204bcbc6`
+and `ev_964121cc6e2356162024c440c3134e7d4fba35b787e5fc682bbb1105e7d36989`.
+
 ### Can an enabled 0600 mode start the RTP pipeline?
 
 **No stock activation path was found.** The archived
