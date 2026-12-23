@@ -26,6 +26,7 @@ sys.path[:0] = [str(ROOT / 'orchestrator'), str(ROOT / 'eyepiece-pc')]
 import capture_pipewire as capture  # noqa: E402
 import device_profiles  # noqa: E402
 import duml  # noqa: E402
+from annexb import nal_types  # noqa: E402
 from flvdemux import FlvDemuxer  # noqa: E402
 import n3_firmware as firmware  # noqa: E402
 import n3_video0 as video  # noqa: E402
@@ -212,10 +213,9 @@ class DesktopFeed:
         self.inputs = []
         self.source_wait = 0.0
 
-    def wait(self, sock, proc):
+    def wait(self, sock, proc, deadline):
         """Pump raw pictures until feedback, encoded bytes or an encoder timeout."""
         source = self.portal.stdout
-        deadline = time.monotonic() + 3
         while True:
             reads, writes = [sock, proc.stdout], []
             if not proc.stdin.closed:
@@ -288,26 +288,26 @@ def recovery_encoder(frames, portal=None):
                     print(detail, file=sys.stderr)
 
 
-def reconnect_timeout(deadline):
+def link_timeout(deadline, stage='Receiver reconnect'):
     if deadline is None:
         return 2
     left = deadline - time.monotonic()
     if left <= 0:
-        raise ValueError('Receiver reconnect deadline expired')
+        raise ValueError(f'{stage} deadline expired')
     return min(2, left)
 
 
-def feedback(sock, deadline=None):
+def feedback(sock, deadline=None, *, stage='Receiver reconnect'):
     message = bytearray()
     while len(message) < 4:
         if deadline is not None:
-            sock.settimeout(reconnect_timeout(deadline))
+            sock.settimeout(link_timeout(deadline, stage))
         part = sock.recv(4 - len(message))
         if not part:
             raise ConnectionError('receiver disconnected')
         message.extend(part)
     if deadline is not None:
-        reconnect_timeout(deadline)
+        link_timeout(deadline, stage)
     return message
 
 
@@ -348,6 +348,19 @@ def run_offline_session(portal, frames, connect, *, network, receiver):
             portal.stop()
 
 
+def recovery_packet(au, *, first):
+    """A fresh decoder must be able to start at any IDR without prior headers."""
+    packet = video.frame_au(au)
+    types = nal_types(au)
+    slices = {t for t in types if 1 <= t <= 5}
+    if not slices or (first and 5 not in slices):
+        raise ValueError('Expected an initial H.264 IDR and a slice in every picture')
+    if 5 in slices and (slices != {5} or 7 not in types or 8 not in types
+                        or not types.index(7) < types.index(8) < types.index(5)):
+        raise ValueError('Expected H.264 SPS and PPS followed by IDR slices')
+    return packet
+
+
 def send_recovering(connect, frames, portal=None, profile=None, *, endurance=False, check_session=None):
     """Send a bounded stream. Only the local test supplies a connection."""
     feed = DesktopFeed(portal) if portal else None
@@ -359,21 +372,31 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
         nonlocal sent
         demux = FlvDemuxer()
         first = True
+        picture_by = time.monotonic() + 3
         pending = None
         base = sent
         if feed:
             feed.start(frames - sent)
         while sent < frames:
-            ready = feed.wait(sock, proc) if feed else select.select([sock, proc.stdout], [], [], 3)[0]
+            if feed:
+                ready = feed.wait(sock, proc, picture_by)
+            else:
+                ready = select.select([sock, proc.stdout], [], [], max(0, picture_by - time.monotonic()))[0]
             if not ready:
                 return 'encoder stalled'
             if sock in ready:
-                message = feedback(sock)
+                message = feedback(sock, picture_by, stage='Keyframe request')
+                sock.settimeout(2)
                 if message[:3] != b'N3I' or message[3] not in (1, 2, 3, 4):
                     raise ValueError('Invalid N3 keyframe request')
+                # Queued requests all precede the pending IDR. Don't restart its encoder again.
+                if first and not endurance:
+                    continue
                 return f'keyframe request {message[3]}'
             chunk = os.read(proc.stdout.fileno(), 65536)
             read_at = time.monotonic()
+            if read_at >= picture_by:
+                return 'encoder stalled'
             if not chunk:
                 # Discard any incomplete tag with this encoder instance.
                 try:
@@ -384,13 +407,12 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
                     return f'encoder exited with code {proc.returncode}'
                 return 'encoder ended early'
             for au, _ in demux.feed(chunk):
-                if first and not video.analyze_au(au)[1]:
-                    raise ValueError('Encoder did not start with an IDR')
-                packet = video.frame_au(au)
+                packet = recovery_packet(au, first=first)
                 if check_session is not None:
                     check_session()
                 sending = time.monotonic()
                 sock.sendall(packet)
+                picture_by = time.monotonic() + 3
                 if profile is not None:
                     # No B-frames or rate conversion. Input order matches output within this encoder run.
                     if feed is None or sent - base >= len(feed.inputs):
@@ -414,16 +436,14 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
         for attempt in range(4):
             try:
                 if sock is None:
-                    sock = connect(reconnect_timeout(reconnect_by))
+                    sock = connect(link_timeout(reconnect_by))
                     if sock.getpeername()[0] != '127.0.0.1':
                         raise ValueError('Recovery tests require localhost')
-                    sock.settimeout(2)
                     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    if feedback(sock, reconnect_by) != b'N3H\x01':
+                    if feedback(sock, reconnect_by or time.monotonic() + 2) != b'N3H\x01':
                         raise ValueError('Unsupported N3 receiver greeting')
-                    if reconnect_by is not None:
-                        reconnect_by = None
-                        sock.settimeout(2)
+                    reconnect_by = None
+                    sock.settimeout(2)
                 with recovery_encoder(frames - sent, portal) as proc:
                     try:
                         reason = forward(sock, proc)
@@ -444,7 +464,7 @@ def send_recovering(connect, frames, portal=None, profile=None, *, endurance=Fal
                 raise ValueError(f'Recovery limit reached after {sent} frames ({reason})')
             print(f'Restarting at frame {sent + 1} after {reason}', flush=True)
             if sock is None:
-                time.sleep(min(0.1, reconnect_timeout(reconnect_by)))
+                time.sleep(min(0.1, link_timeout(reconnect_by)))
     finally:
         if sock is not None:
             sock.close()

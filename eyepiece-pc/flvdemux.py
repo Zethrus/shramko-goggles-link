@@ -31,31 +31,35 @@ class FlvDemuxer:
     def _parse_config(self, data):
         """AVCDecoderConfigurationRecord -> NAL length size and the SPS/PPS list."""
         if len(data) < 7:
-            return
-        self.nal_len = (data[4] & 3) + 1
+            raise ValueError('Truncated AVC configuration')
         params, i = [], 5
         for mask in (0x1F, 0xFF):                    # SPS count (5 bits), then PPS count
             if i >= len(data):
-                break
+                raise ValueError('Missing AVC parameter count')
             n = data[i] & mask
             i += 1
             for _ in range(n):
                 if i + 2 > len(data):
-                    break
+                    raise ValueError('Missing AVC parameter length')
                 ln = struct.unpack_from('>H', data, i)[0]
                 i += 2
+                if not 0 < ln <= len(data) - i:
+                    raise ValueError('Invalid AVC parameter length')
                 params.append(bytes(data[i:i + ln]))
                 i += ln
-        if params:
-            self.params = params
+        self.nal_len = (data[4] & 3) + 1
+        self.params = params
 
     def _access_unit(self, data, key):
         nals, i, n = [], 0, self.nal_len
-        while i + n <= len(data):
+        # feed_timed already has the complete tag. A short NAL here cannot arrive later.
+        while i < len(data):
+            if i + n > len(data):
+                raise ValueError('Truncated AVC NAL length')
             ln = int.from_bytes(data[i:i + n], 'big')
             i += n
             if ln <= 0 or i + ln > len(data):
-                break
+                raise ValueError('Invalid AVC NAL length')
             nals.append(bytes(data[i:i + ln]))
             i += ln
         if not nals:

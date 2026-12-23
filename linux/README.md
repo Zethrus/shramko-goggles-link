@@ -74,6 +74,16 @@ and `0900` have picture reports accepted by that experimental path. Separately, 
 [Linux N3 tool](n3_linux.py) sends video only to a local test receiver on **every** firmware.
 Changing firmware alone would not enable Linux streaming.
 
+**Keep 0600 if the reason to upgrade is this Linux port.** The
+[0900 gameplay report](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7942085600)
+used Windows. The [0600 report](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412006100)
+used a different HEVC receiver. Neither establishes stock display recovery
+after an interrupted session with this Linux sender. Even a one-picture
+test would require changing which process controls the display.
+[DJI's 0900 release notes](https://dl.djicdn.com/downloads/DJI_Goggles_N3/20260326/DJI_Goggles_N3_Release_Notes_EN.pdf)
+warn that flight settings may reset. A 0600 refresh or a cached package
+does not establish that Assistant 2 will offer 0600 after an upgrade.
+
 ### Which receiver would be needed?
 
 [DJI's N3 FAQ](https://www.dji.com/goggles-n3/faq) rules out direct HDMI input and
@@ -415,14 +425,19 @@ FFmpeg to Python. Each FLV video tag carries its size, so the sender can forward
 a complete picture immediately. The [FLV reader](../eyepiece-pc/flvdemux.py)
 reconstructs Annex-B H.264 with a delimiter and keyframe headers. The local
 receiver still gets a four-byte little-endian length and one H.264 picture
-(1 MiB maximum). An encoder restart discards any incomplete tag and starts
-with a fresh reader. The standalone `--selftest` and `--desktop` paths still
+(1 MiB maximum). The recovery sender checks that every IDR carries SPS
+then PPS before its first slice, including after reconnect. A complete
+FLV tag with an incomplete NAL stops the test. An encoder restart discards
+any unfinished tag and starts with a fresh reader. The standalone `--selftest` and `--desktop` paths still
 use raw H.264 from FFmpeg.
 
 The sender allows three restarts total across connection failures, keyframe requests
 and encoder failures. After detecting a disconnect midstream, it gives all remaining
 attempts [three seconds together](N3_RECEIVER.md#receiver-deadlines-on-localhost)
-to reconnect and receive the greeting. It restarts a stalled encoder after three seconds without output.
+to reconnect and receive the greeting. Requests received while the first
+IDR is pending share that keyframe. The three-second encoder deadline
+advances only after a complete picture is sent. Additional requests and
+partial encoder output cannot extend it.
 An invalid greeting or request stops the test. Ctrl+C ends the test and closes the
 encoder and local sockets. This mode uses only 127.0.0.1 and generated frames.
 It leaves the desktop capture, network settings and firmware checks unchanged.
@@ -455,6 +470,22 @@ Separate cases cover a route conflict, failed startup, stream loss, Ctrl+C,
 failed display restoration, failed network rollback and an unplugged adapter.
 Unplugging leaves both restorations unconfirmed. The simulation changes no real
 network settings and cannot confirm a picture on firmware `01.00.0600`.
+
+#### Rehearse recovery with a saved Liftoff flight
+
+If the [six-second recording](#record-a-simulator-clip-for-album) is still
+in its original local folder, run these checks from the checkout.
+
+```bash
+N3_TEST_LIFTOFF=1 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.py -k 'automatic_recovery and liftoff or recovery_packaging'
+```
+
+The first check decodes the recording into the same NV12 pipe used for
+desktop capture. It sends 300 pictures through NVENC and the C receiver on
+localhost, leaving one second of source material for encoder restarts.
+The second [compares all 360 pictures](N3_RECEIVER.md#does-the-recovery-sender-preserve-the-encoded-flight)
+after repackaging the original stream. Neither test opens a screen picker,
+changes network settings or writes to the recording.
 
 #### Check capture startup and cleanup together
 

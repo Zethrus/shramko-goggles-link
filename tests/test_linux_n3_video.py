@@ -112,13 +112,41 @@ def test_recovery_failures_close_socket_and_reap_encoder(feedback_pair, monkeypa
     assert all(child.returncode is not None and child.stdout.closed for child in children)
 
 
-def test_recovery_sends_before_next_tag_or_eof(feedback_pair, monkeypatch):
+@pytest.mark.parametrize('bad', [
+    (flv.IDR,), (flv.SPS, flv.IDR), (flv.PPS, flv.IDR),
+    (flv.PPS, flv.SPS, flv.IDR), (flv.SPS, flv.IDR, flv.PPS),
+    (flv.SPS, flv.PPS, flv.IDR, flv.PSLICE), (flv.SPS, flv.PPS),
+])
+@pytest.mark.parametrize('first', [True, False], ids=['initial', 'scheduled'])
+def test_recovery_withholds_incomplete_keyframes(feedback_pair, monkeypatch, bad, first):
+    sender, peer = feedback_pair
+    peer.sendall(b'N3H\x01')
+    good = (flv.SPS, flv.PPS, flv.IDR, flv.IDR)
+    data = flv.flv_header()
+    if not first:
+        data += flv.avc_picture(True, *good)
+    data += flv.avc_picture(True, *bad)
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: [
+        sys.executable, '-c', f'import sys; sys.stdout.buffer.write({data!r})'])
+    with pytest.raises(ValueError, match='H.264'):
+        n3.send_recovering(lambda timeout: sender, 1 if first else 2)
+    peer.settimeout(2)
+    with peer.makefile('rb') as stream:
+        if not first:
+            assert n3.read_frame(stream) == flv.AUD + b''.join(flv.START + nal for nal in good)
+        assert n3.read_frame(stream) is None
+
+
+@pytest.mark.parametrize('requests', [b'N3I\x03', b'N3I\x03N3I\x04N3I\x02N3I\x03'])
+def test_recovery_sends_before_next_tag_or_eof(feedback_pair, monkeypatch, requests):
     sender, peer = feedback_pair
     data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
     expected = flv.AUD + flv.START + flv.SPS + flv.START + flv.PPS + flv.START + flv.IDR
+    starts = []
 
     def encoder(portal, frames, *, recovery):
         assert recovery
+        starts.append(frames)
         script = f'import sys, time; sys.stdout.buffer.write({data!r}); sys.stdout.flush()'
         if frames == 2:
             script += '; time.sleep(10)'  # No next tag or EOF until the receiver asks for a restart.
@@ -130,9 +158,10 @@ def test_recovery_sends_before_next_tag_or_eof(feedback_pair, monkeypatch):
     with ThreadPoolExecutor(1) as pool, peer.makefile('rb') as stream:
         sent = pool.submit(n3.send_recovering, lambda timeout: sender, 2)
         assert n3.read_frame(stream) == expected
-        peer.sendall(b'N3I\x03')
-        assert n3.read_frame(stream) == expected
+        peer.sendall(requests)
         assert sent.result(timeout=3) == 2
+        assert n3.read_frame(stream) == expected
+        assert starts == [2, 1]
 
 
 @pytest.mark.parametrize('cut', [True, False])
@@ -187,6 +216,47 @@ def test_late_receiver_greeting_cannot_extend_deadline(monkeypatch, parts):
     with pytest.raises(ValueError, match='reconnect deadline'):
         n3.feedback(sock, deadline=3.0)
     assert timeouts == [2.0]
+
+
+@pytest.mark.parametrize('last, arrival, error', [(b'N3I\x08', 2, 'Invalid N3'), (b'N3I\x01', 3, 'deadline expired')])
+def test_pending_idr_checks_every_request_on_one_deadline(feedback_pair, monkeypatch, last, arrival, error):
+    sender, peer = feedback_pair
+    peer.sendall(b'N3H\x01N3I\x02' + last)
+    now = 0
+    waits = []
+
+    def ready(read, write, errors, timeout):
+        nonlocal now
+        waits.append(timeout)
+        now = 1 if len(waits) == 1 else arrival
+        return [sender], [], []
+
+    monkeypatch.setattr(n3, 'time', SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(n3, 'select', SimpleNamespace(select=ready))
+    monkeypatch.setattr(n3, 'command', lambda *a, **kw: [sys.executable, '-c', 'import time; time.sleep(10)'])
+    with pytest.raises(ValueError, match=error):
+        n3.send_recovering(lambda timeout: sender, 1)
+    assert waits == [3, 2] and sender.fileno() == -1
+
+
+def test_partial_flv_cannot_extend_picture_deadline(feedback_pair, monkeypatch):
+    sender, peer = feedback_pair
+    peer.sendall(b'N3H\x01')
+    chunks = iter([flv.flv_header(), flv.avc_config(), flv.avc_picture(True, flv.IDR)])
+    waits = []
+    rd, wr = os.pipe()
+    with os.fdopen(rd, 'rb') as source, os.fdopen(wr, 'wb', buffering=0) as writer:
+        def ready(read, write, errors, timeout):
+            waits.append(timeout)
+            writer.write(next(chunks))
+            return [source], [], []
+
+        monkeypatch.setattr(n3, 'time', SimpleNamespace(monotonic=lambda: len(waits)))
+        monkeypatch.setattr(n3, 'select', SimpleNamespace(select=ready))
+        monkeypatch.setattr(n3, 'recovery_encoder', lambda *_: nullcontext(SimpleNamespace(stdout=source)))
+        with pytest.raises(ValueError, match='Endurance interrupted after 0 frames .*encoder stalled'):
+            n3.send_recovering(lambda timeout: sender, 1, endurance=True)
+    assert waits == [3, 2, 1] and peer.recv(1) == b''
 
 
 def test_endurance_never_reconnects():
@@ -308,7 +378,7 @@ def test_desktop_restart_preserves_nv12_boundaries(cut):
             echo = f'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read({len(expected)}))'
             with subprocess.Popen([sys.executable, '-c', echo], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                 try:
-                    assert proc.stdout in feed.wait(sender, proc)
+                    assert proc.stdout in feed.wait(sender, proc, time.monotonic() + 3)
                     assert proc.stdout.read() == expected
                 finally:
                     proc.stdin.close()
@@ -446,25 +516,31 @@ def test_omx_copy_survives_decoder_reuse(tmp_path):
         assert subprocess.run([exe, fault], input=frame * 3, timeout=5).returncode == 4
 
 
-def test_omx_copy_stream(tmp_path, feedback_pair):
-    """Linux sender -> local N3 framing -> FFmpeg -> three independent display slots."""
+def liftoff_clip():
+    clip = n3.ROOT / 'work/n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4'
+    assert clip.is_file() and clip.resolve() == clip
+    fields = 'codec_name,width,height,has_b_frames,nb_read_frames,avg_frame_rate,pix_fmt'
+    probe = subprocess.check_output(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov',
+                                     '-count_frames', '-show_entries', 'stream=' + fields, '-of', 'json', clip], timeout=20)
+    n3.check_decode(probe, n3.FRAMES, 'h264', avg_frame_rate=f'{n3.FPS}/1', pix_fmt='yuv420p')
+    return clip
+
+
+def h264_replay():
     if not shutil.which('ffmpeg') or not shutil.which('timeout'):
         pytest.skip('requires FFmpeg and timeout')
     if os.getenv('N3_TEST_LIFTOFF') == '1':
-        clip = n3.ROOT / 'work/n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4'
-        assert clip.is_file() and clip.resolve() == clip
-        frames = n3.FRAMES
-        fields = 'codec_name,width,height,has_b_frames,nb_read_frames,avg_frame_rate,pix_fmt'
-        probe = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries',
-                                         'stream=' + fields, '-of', 'json', clip], timeout=20)
-        n3.check_decode(probe, frames, 'h264', avg_frame_rate=f'{n3.FPS}/1', pix_fmt='yuv420p')
-        command = ['timeout', '20', *FF, '-re', '-i', clip, '-map', '0:v:0', '-c:v', 'copy',
-                   '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', 'pipe:1']
-    else:
-        if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
-            pytest.skip('requires libx264')
-        frames = 12
-        command = x264_command(frames)
+        command = ['timeout', '20', *FF, '-re', '-protocol_whitelist', 'file', '-f', 'mov', '-i', liftoff_clip(),
+                   '-map', '0:v:0', '-c:v', 'copy', '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', 'pipe:1']
+        return command, n3.FRAMES
+    if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+        pytest.skip('requires libx264')
+    return x264_command(12), 12
+
+
+def test_omx_copy_stream(tmp_path, feedback_pair):
+    """Linux sender -> local N3 framing -> FFmpeg -> three independent display slots."""
+    command, frames = h264_replay()
     exe = build_receiver_test(tmp_path, 'n3_omx_copy')
     sender, peer = feedback_pair
     peer.settimeout(10)
@@ -577,8 +653,8 @@ def test_receiver_server_timeout(receiver_server, case):
 
 
 @pytest.mark.skipif(os.getenv('N3_TEST_DEADLINES') != '1', reason='real three-second reconnect grace')
-@pytest.mark.parametrize('delay', [2.5, 3.5])
-def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
+@pytest.mark.parametrize('delay, missing_pps', [(2.5, False), (3.5, False), (0, True)])
+def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay, missing_pps):
     proc, address = receiver_server
     data = flv.flv_header() + flv.avc_config() + flv.avc_picture(True, flv.IDR)
     key = flv.AUD + flv.START + flv.SPS + flv.START + flv.PPS + flv.START + flv.IDR
@@ -588,6 +664,8 @@ def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
 
     def encoder(portal, frames, *, recovery):
         stream = data + (flv.avc_picture(False, flv.PSLICE) if frames == 2 else b'')
+        if missing_pps and frames == 1:
+            stream = flv.flv_header() + flv.avc_picture(True, flv.SPS, flv.IDR)
         return [sys.executable, '-c', f'import sys; sys.stdout.buffer.write({stream!r})']
 
     def connect(timeout):
@@ -615,7 +693,10 @@ def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
     monkeypatch.setattr(n3, 'command', encoder)
     result = offline_session(nm, monkeypatch, send)
     assert nm.events[-3:] == ['restore', 'check display', 'rollback'] and not nm.active
-    if delay < 3:
+    if missing_pps:
+        assert result == 1 and len(sockets) == 2
+        assert any('H.264 SPS and PPS' in message for message in nm.messages)
+    elif delay < 3:
         assert result == 0 and len(sockets) == 2
         print(f'Reconnected and ready to send new keyframe after {frame_checks[-1] - disconnected:.3f} s')
     else:
@@ -623,7 +704,7 @@ def test_receiver_server_reconnect(receiver_server, monkeypatch, nm, delay):
         assert any('reconnect deadline expired' in message for message in nm.messages)
     frames, log = finish_server(proc, address, restore=True, timeout=5)
     assert all(sock.fileno() == -1 for sock in sockets)
-    assert frames == key * len(sockets)
+    assert frames == key * (1 if missing_pps else len(sockets))
     assert b'no client within the 3000 ms' in log
 
 
@@ -869,15 +950,26 @@ def test_offline_session_checkpoint_loss_stops_before_send(nm, monkeypatch, feed
 
 @pytest.mark.parametrize('encoder', [
     'x264', 'nvenc',
+    pytest.param('liftoff_nvenc', marks=pytest.mark.skipif(
+        os.getenv('N3_TEST_LIFTOFF') != '1', reason='requires the saved six-second Liftoff clip')),
     pytest.param('pipewire', marks=pytest.mark.skipif(
         os.getenv('N3_TEST_PIPEWIRE') != '1', reason='set N3_TEST_PIPEWIRE=1 for the offline capture session')),
 ])
 def test_automatic_recovery(stream_receiver, monkeypatch, encoder, capsys, nm):
     started = time.clock_gettime(time.CLOCK_BOOTTIME)
     nm.now = lambda: time.clock_gettime(time.CLOCK_BOOTTIME) - started
-    long_run = encoder != 'x264' and os.getenv('N3_TEST_ENDURANCE') == '1'
+    long_run = encoder in ('nvenc', 'pipewire') and os.getenv('N3_TEST_ENDURANCE') == '1'
     frames = (120 if long_run else 60) * n3.FPS if encoder != 'x264' else 60
-    if encoder == 'pipewire':
+    if encoder == 'liftoff_nvenc':
+        # Replay the saved flight as raw capture. Leave one second for discarded encoder input.
+        header = "import os,sys; print('SGL-PIPEWIRE 1920x1080', flush=True); os.execvp(sys.argv[1], sys.argv[1:])"
+        source = [sys.executable, '-c', header, *FF, '-protocol_whitelist', 'file', '-f', 'mov',
+                  '-re', '-readrate_initial_burst', '0.001', '-i', liftoff_clip(), '-map', '0:v:0',
+                  '-pix_fmt', 'nv12', '-f', 'rawvideo', 'pipe:1']
+        portal = n3.capture.PortalCapture(n3.FPS, 'unused', command=source)
+        recovering_video(stream_receiver, monkeypatch, encoder, capsys, nm, n3.FRAMES - n3.FPS, portal)
+        assert portal.proc.poll() is not None and portal.stdout.closed
+    elif encoder == 'pipewire':
         from test_linux_n3_pipewire import generated_monitor
 
         with generated_monitor(monkeypatch, 'resets', *n3.SIZE) as portal:
@@ -962,6 +1054,21 @@ HASHES = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
 def decoded_hashes(video, codec):
     reference = subprocess.check_output([*FF, '-f', codec, '-i', 'pipe:0', *HASHES], input=video, timeout=25)
     return [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
+
+
+def test_recovery_packaging_preserves_encoded_pictures():
+    """Use the same encode on both sides so rate control cannot hide a packaging error."""
+    command, frames = h264_replay()
+    raw = subprocess.check_output(command, timeout=25)
+    wrapped = subprocess.check_output([*FF, '-r', str(n3.FPS), '-f', 'h264', '-i', 'pipe:0',
+                                       '-c:v', 'copy', '-f', 'flv', '-flvflags', 'no_duration_filesize+no_sequence_end',
+                                       'pipe:1'], input=raw, timeout=20)
+    reader = n3.FlvDemuxer()
+    wire = b''.join(n3.recovery_packet(au, first=i == 0) for i, (au, _) in enumerate(reader.feed(wrapped)))
+    assert not reader.buf
+    received = n3.receive(io.BytesIO(wire), frames)
+    expected = decoded_hashes(raw, 'h264')
+    assert len(expected) == frames and decoded_hashes(received, 'h264') == expected
 
 
 @pytest.mark.parametrize('mode,relative', [

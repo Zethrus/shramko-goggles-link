@@ -241,6 +241,27 @@ class FlvDemuxerTest(unittest.TestCase):
         d.feed(flv_header() + avc_config())
         self.assertEqual(len(d.feed(avc_picture(False, PSLICE))), 1)
 
+    def test_complete_tag_cannot_release_a_partial_picture(self):
+        body = avc_picture(True, IDR)[11:-4]
+        for tail in (b'\0', b'\0\0\0\0', avcc(IDR)[:-1]):
+            tag = flv_tag(body + tail)
+            d = FlvDemuxer()
+            self.assertEqual(d.feed(flv_header() + avc_config() + tag[:-1]), [])
+            with self.assertRaisesRegex(ValueError, 'NAL'):
+                d.feed(tag[-1:])
+
+    def test_truncated_sequence_header_cannot_replace_or_reuse_parameters(self):
+        body = avc_config()[11:-4]
+        for cut in range(5, len(body)):
+            d = FlvDemuxer()
+            d.feed(flv_header() + avc_config())
+            with self.assertRaisesRegex(ValueError, 'AVC'):
+                d.feed(flv_tag(body[:cut]) + avc_picture(True, IDR))
+        # A valid empty list means subsequent pictures must supply their own headers.
+        d = FlvDemuxer()
+        d.feed(flv_header() + avc_config() + flv_tag(body[:10] + b'\xe0\0'))
+        self.assertEqual(d.params, [])
+
     def test_non_video_tags_are_skipped(self):
         d = FlvDemuxer()
         out = d.feed(flv_header() + flv_tag(b'\x02\x00\x0aonMetaData', ttype=18) + avc_picture(False, PSLICE))

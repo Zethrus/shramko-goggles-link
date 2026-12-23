@@ -4103,7 +4103,7 @@ already bound to `127.0.0.1`. It records the bytes submitted for decoding and
 the receiver's decision about restoring the display. It never calls the
 hardware initialization or display restoration routines.
 
-Run all eight cases from the checkout on Linux with a C compiler. Allow
+Run all nine cases from the checkout on Linux with a C compiler. Allow
 about two and a half minutes. The three interruption cases also run in the
 default suite.
 
@@ -4118,15 +4118,50 @@ N3_TEST_DEADLINES=1 .venv/bin/python -m pytest -q -s tests/test_linux_n3_video.p
 | Connected but silent client | The connection closed after 10.001 s. The receiver requested restoration after 13.003 s total. |
 | Sender reconnect delayed 2.5 s | The sender was ready to send a fresh keyframe at 2.508 s. Both connections delivered the expected keyframe bytes. |
 | Sender reconnect delayed 3.5 s | The sender stopped at its reconnect deadline and the simulated host reported failure. Only the first keyframe arrived. |
+| Reconnected encoder omitted the picture parameter set | The second connection completed its greeting. The sender refused the incomplete keyframe. Only the first connection submitted a picture. The simulated service and network cleanup ran. |
 | Interrupted during startup, a partial frame or the reconnect wait | The receiver closed without requesting restoration. After startup cancellation, the simulated host attempted restoration and checked the service before network rollback. |
 
 The reconnect cases use the Linux recovery sender with synthetic H.264 framing.
-They interrupt the connection just before the second frame. Both outcomes
+They interrupt the connection just before the second frame. All three outcomes
 exercise the host's simulated restore, service check and network rollback.
 The receiver's restore decision and host actions are observed separately.
 These measurements exclude hardware decoding, physical USB loss detection and
 the time for the DJI screen to return. They cannot establish how two real
 restoration attempts would interact.
+
+### Does the recovery sender preserve the encoded flight?
+
+On Omarchy we fed the saved Liftoff recording to both FFmpeg output
+profiles using the RTX 3060. The reference used the Windows sender's
+NVENC output arguments with the same local NV12 input as the Linux test.
+Both encodes produced 360 distinct pictures. Only the first 141 decoded
+picture hashes matched between the two encodes. Switching just the frame
+timing mode reproduced the raw stream. Enabling global headers on the
+raw encode and repeating the headers at keyframes reproduced all 360
+decoded pictures and the coded slices from the FLV encode.
+
+The [regression test](../tests/test_linux_n3_video.py) isolates packaging
+by taking **one** H.264 stream through FLV, the recovery sender's framing
+and the local reader without re-encoding. All 360 decoded NV12 hashes
+matched the original in order. The test also runs on generated x264 data
+without a recording or GPU. It checks decoded content, allowing the
+access unit delimiters to differ.
+
+We also [replayed the saved flight](README.md#rehearse-recovery-with-a-saved-liftoff-flight)
+at source rate with an encoder exit, a simulated disconnect and a decoder
+refusal. In three runs the PC display model received 295, 295 and 296 of 300 pictures.
+Three or four pictures waited for a keyframe and were discarded. One
+picture was deliberately rejected. The remaining difference was zero
+or one picture in transit at disconnect. The service check and network
+rollback used test doubles.
+
+Each new encoder must start with an IDR. The sender checks for the two
+parameter set types in order before the IDR slices. This structural check
+cannot verify their contents or how the N3 decoder will interpret them.
+Four queued requests previously exhausted all retries before the next
+picture. One fresh IDR now covers requests received while it is pending.
+Invalid requests still fail immediately. Partial FLV output and control
+traffic share the current picture's deadline.
 
 ### Reconnection with decoder state preserved
 
