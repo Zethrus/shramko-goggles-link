@@ -453,6 +453,34 @@ resource provider, ION backend and mapping are
 `ev_020a531fbc4fa4ec135cc9e66cb9cd41747ff9e542d821d3c00fc9637bb3c08c`
 and `ev_267d9026f8862f9e7dcb38dbcaa00ae6ffcfee6352bf0d559566864aa96ea5d3`.
 
+### Can three display buffers sustain a local replay?
+
+The [PC model](../tests/n3_omx_copy.c) holds picture one until the final
+drain and alternates the other two buffers. Each slot needs both a simulated
+header return and a completed pixel comparison before reuse. The comparison
+is possible because the PC test owns the reader. **No equivalent final-read
+signal has been verified on the N3.**
+
+The [stream test](../tests/test_linux_n3_video.py) sent the six-second
+Liftoff recording through the Linux H.264 sender at source rate over localhost.
+FFmpeg decoded all 360 pictures into the model. An additional unpaced
+FFmpeg-to-model replay of 50 repetitions checked all 18,000 pictures without
+TCP. The three display slots used 9,953,280 bytes of pixel storage, excluding
+the reference images and decoder buffers.
+
+Withholding either signal blocked submission four. Ending after three
+submissions with either signal missing failed the drain. An incomplete
+picture also failed. These runs verify the PC's stop rule only. A stale
+callback carrying the same reused header remains indistinguishable on 0600.
+
+Run the synthetic check first. The second command reads the existing
+local `DJI_0002.MP4` and sends video only to the PC's loopback address.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k omx_copy
+N3_TEST_LIFTOFF=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py::test_omx_copy_stream
+```
+
 ### Can an enabled 0600 mode start the RTP pipeline?
 
 **No stock activation path was found.** The archived

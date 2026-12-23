@@ -440,6 +440,47 @@ def test_omx_copy_survives_decoder_reuse(tmp_path):
     frame = bytes(range(256)) * (1920 * 1620 // 256)
     assert subprocess.check_output([exe], input=frame + frame[::-1], timeout=5) == b'2\n'
     assert subprocess.run([exe], input=frame[:-1], timeout=5).returncode == 2
+    for fault in ('--hold-return', '--hold-reader'):
+        blocked = subprocess.run([exe, fault], input=frame * 4, capture_output=True, timeout=5)
+        assert blocked.returncode == 3 and blocked.stderr == b'blocked before picture 4\n'
+        assert subprocess.run([exe, fault], input=frame * 3, timeout=5).returncode == 4
+
+
+def test_omx_copy_stream(tmp_path, feedback_pair):
+    """Linux sender -> local N3 framing -> FFmpeg -> three independent display slots."""
+    if not shutil.which('ffmpeg') or not shutil.which('timeout'):
+        pytest.skip('requires FFmpeg and timeout')
+    if os.getenv('N3_TEST_LIFTOFF') == '1':
+        clip = n3.ROOT / 'work/n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4'
+        assert clip.is_file() and clip.resolve() == clip
+        frames = n3.FRAMES
+        fields = 'codec_name,width,height,has_b_frames,nb_read_frames,avg_frame_rate,pix_fmt'
+        probe = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames', '-show_entries',
+                                         'stream=' + fields, '-of', 'json', clip], timeout=20)
+        n3.check_decode(probe, frames, 'h264', avg_frame_rate=f'{n3.FPS}/1', pix_fmt='yuv420p')
+        command = ['timeout', '20', *FF, '-re', '-i', clip, '-map', '0:v:0', '-c:v', 'copy',
+                   '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', 'pipe:1']
+    else:
+        if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+            pytest.skip('requires libx264')
+        frames = 12
+        command = x264_command(frames)
+    exe = build_receiver_test(tmp_path, 'n3_omx_copy')
+    sender, peer = feedback_pair
+    peer.settimeout(10)
+    decode = ['timeout', '25', *FF, '-f', 'h264', '-i', 'pipe:0', '-pix_fmt', 'nv12',
+              '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1']
+    with peer.makefile('rb') as stream, ThreadPoolExecutor(1) as pool, \
+            subprocess.Popen(decode, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as decoder, \
+            subprocess.Popen([exe], stdin=decoder.stdout, stdout=subprocess.PIPE) as display:
+        decoder.stdout.close()
+        sent = pool.submit(n3.video.send_video, command, sender)
+        n3.receive(stream, frames, sink=decoder.stdin.write)
+        decoder.stdin.close()
+        assert sent.result(timeout=5) == frames
+        assert decoder.wait(timeout=10) == 0
+        assert display.communicate(timeout=5)[0] == f'{frames}\n'.encode()
+        assert display.returncode == 0
 
 
 def test_bundled_receiver_session(tmp_path):
