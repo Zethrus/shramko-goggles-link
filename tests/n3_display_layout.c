@@ -55,6 +55,12 @@ _Static_assert(offsetof(struct dji_disp_parm, recycle_group) == 0x18, "return li
 _Static_assert(sizeof(struct dji_display_recycle_group) == 56 &&
                offsetof(struct dji_display_recycle_group, frame_info) == 8, "0600 return batch");
 
+/* The drop-frame flag is part of the timecode supplied to SET_MD. */
+_Static_assert(DISP_VOP_SET_MD == 0xc4204417U && DJI_DISP_TC_DROP_FRAME == 1, "timecode metadata");
+_Static_assert(offsetof(struct dji_disp_parm, metadata.tc.tc_flags) == 0x2a &&
+               offsetof(struct dji_disp_parm, metadata.tc.frames) == 0x2e, "timecode fields");
+_Static_assert(DISP_VOP_SET_QSYNC == 0xc4204426U && sizeof(struct dji_display_qsync) == 8, "timing control");
+
 #if !defined(DMA_BUF_IOCTL_SYNC) || !defined(SYNC_IOC_FILE_INFO) || !defined(SYNC_IOC_MERGE)
 #error Missing expected 0600 DMA-BUF and sync-file interfaces
 #endif

@@ -68,6 +68,8 @@ HAL_FUNCTIONS = {
     'ioctl_disp_vop_open': (0xca2f0, 1568), 'display_timing_detail_get': (0xc4710, 332),
     'display_timing_set': (0xc2360, 332), 'display_timing_set_sync': (0xc6f00, 332),
     'display_set_frame_cycle': (0xc1df0, 908), 'display_register_event_handler': (0xc6440, 860),
+    'duss_hal_display_register_event_handler': (0x64a60, 48), 'duss_hal_display_qsync_set': (0x64710, 48),
+    'display_metadata_set': (0xc2ea0, 332), 'ioctl_disp_vop_set_metadata': (0xcaec0, 256),
     'display_register_vsync_callback': (0xc40b0, 308), 'display_wait_sync_signal': (0xc41f0, 300),
     'display_push_frame': (0xc3ca0, 300), 'display_release_plane': (0xc3900, 884),
     'display_register_frame_cycle_callback': (0xc3f70, 312),
@@ -800,6 +802,17 @@ def check_library(path, version=None, decoder=None):
         assert {'libduml_osal.so', 'libion.so'} <= set(needed)
         if firmware == '0600':
             assert 'libduml_util.so' in needed and 'duss_hal_mem_get_phys_addr' in exports
+            # The event task reads HDMI hot-plug state and EDID and invokes the handler at offset 0x11b0.
+            assert data.startswith(b'/proc/hdmi_tx/hpd\0', 0x3063d)
+            assert data.startswith(b'/proc/hdmi_tx/edid\0', 0x19e44)
+            assert struct.unpack_from('<2I', data, 0xc6488 - 0x1000) == (0xf908daa1, 0xf908dea2)  # handler, context
+            assert struct.unpack_from('<I', data, 0xc6b04 - 0x1000) == (0xd63f0260,)  # blr x19 on disconnect
+            assert struct.unpack_from('<I', data, 0xc6bf4 - 0x1000) == (0xd63f0100,)  # blr x8 on connect
+            # SET_MD copies the timecode into the request at 0x2a before ioctl.
+            assert struct.unpack_from('<I', data, 0xcaf3c - 0x1000) == (0x3c82a2e0,)  # stur q0, [x23, #0x2a]
+            assert struct.unpack_from('<2I', data, 0xcaf44 - 0x1000) == (0x94005de3, 0x34000260)  # ioctl, cbz
+            # QSYNC reads slot 0x40 and takes the null-handler path when it is empty.
+            assert struct.unpack_from('<2I', data, 0x64718 - 0x1000) == (0xf9402122, 0xb40000a2)
             assert {'duss_hal_display_port_enable', 'display_port_enable', 'ioctl_disp_port_enable'} <= exports
             # The enable bit selects port control 0xc4204430 or 0xc4204431, separate from plane release.
             assert struct.unpack_from('<3I', data, 0xcb4dc - 0x1000) == (0x52888608, 0x7200027f, 0x72b88408)

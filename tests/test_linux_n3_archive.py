@@ -313,6 +313,10 @@ def _check_display_headers(extract):
                        ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:
         assert f'#define DISP_VOP_{name} _IOWR(DISP_IOC_MAGIC, 0x{code}, struct dji_disp_parm)' in headers[display]
     assert 'int (*get_vsync)(struct dji_vop_info *vop_info);' in headers[dss]
+    assert 'int (*set_metadata)(struct dji_vop_info *vop_info, struct dji_display_metadata *disp_md);' in headers[dss]
+    assert 'struct dji_display_qsync { uint32_t vfp; bool enable; };' in headers[display]
+    assert 'DISP_VOP_GET_MD' not in headers[display] and 'DISP_VOP_GET_QSYNC' not in headers[display]
+    assert 'int (*check_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, bool clear);' in headers[dss]
     assert ('int (*port_enable)(struct dji_vop_info *vop_info, enum dji_display_port_id port_id, bool enable);'
             in headers[dss])
     assert 'unsigned int port_ref_cnt[DJI_DISP_TYPE_MAX];' in headers[dss]

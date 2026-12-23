@@ -242,6 +242,55 @@ static void check_duplicate_after_reuse(void)
     free(d.copies);
 }
 
+static void check_return_lists(void)
+{
+    display_t d = {0};
+    start(&d);
+    d.copies = calloc(SUBMISSIONS, sizeof *d.copies);
+    assert(d.copies && offer(&d, 0));
+    void *stale = d.copies[0].bytes;
+    complete(&d, 4, stale, &d);
+    service(&d, 0, 0);
+
+    // All ordered lists of 0..6 callbacks: three live descriptors and a stale copy of slot 0.
+    rx_ctx_t fifo = {.nframes = FRAMES, .held_mtx = PTHREAD_MUTEX_INITIALIZER, .ret_mtx = PTHREAD_MUTEX_INITIALIZER,
+                     .ret_cv = PTHREAD_COND_INITIALIZER};
+    int lists = 0, missing = 0, inferred = 0;
+    for (int length = 0, variants = 1; length <= 6; length++, variants *= 4) {
+        for (int code = 0; code < variants; code++) {
+            display_desc_t *current = &d.copies[d.rx.next_seq];
+            for (int i = 0; i < 3; i++) assert(offer(&d, i));
+            assert(!d.rx.st_errors && !memcmp(stale, current[0].bytes, FRM_DESC_SZ));
+            // Give the bundled callback identical bindings. Never feed its inferred returns to a decoder.
+            memcpy(fifo.held, d.rx.held, sizeof fifo.held);
+            fifo.ret_count = fifo.ret_tail = 0;
+            unsigned held = 7;
+            for (int n = 0; n < length; n++) {
+                int i = (code >> (2 * n)) & 3;
+                void *desc = i == 3 ? stale : current[i].bytes;
+                on_disp_pop(&d, 4, desc, &fifo);
+                complete(&d, 4, desc, &d);
+                if (i != 3) held &= ~(1u << i);
+            }
+            unsigned queued = 0;
+            for (int i = 0; i < fifo.ret_count; i++) queued |= 1u << fifo.ret_q[i];
+            assert((queued | held) == 7);
+            inferred += (queued & held) != 0;
+            service(&d, ++lists, 0);
+            assert(d.free_mask == (ALL_FREE & ~held));
+            // No inferred drops. Only the omitted slots' own delayed returns may finish this round.
+            missing += held != 0;
+            for (int i = 0; i < 3; i++)
+                if (held & (1u << i)) complete(&d, 4, current[i].bytes, &d);
+            service(&d, lists, 0);
+            assert(d.free_mask == ALL_FREE && d.rx.st_popped == d.rx.st_pushed);
+        }
+    }
+    service(&d, lists, 1);
+    assert(d.state == STOPPED && lists == 5461 && missing == 2905 && inferred == 1932);
+    free(d.copies);
+}
+
 static void check_exhaustion(void)
 {
     display_t d = {0};
@@ -300,6 +349,7 @@ int main(void)
     check_guarded_push();
     check_reordering();
     check_duplicate_after_reuse();
+    check_return_lists();
     check_exhaustion();
     check_missing_and_restart();
     return 0;

@@ -1113,6 +1113,26 @@ with a separate watchdog process. When the display sees the decoder's
 original descriptor, a duplicate **after** a valid completion and reuse
 still looks like a completion for the newer picture.
 
+### What if a return list omits an older picture?
+
+The [ownership test](../tests/n3_receiver_ownership.c) gives both handlers
+identical descriptor addresses and submission order. It enumerates all
+5,461 ordered lists of zero through six entries drawn from three current
+addresses and one stale copy of slot 0. An entry can repeat. The stale
+copy has identical descriptor bytes to the current slot 0 at a different
+address. This isolates the callback policy from address reuse.
+
+Of the 2,905 lists missing at least one current address, the
+[bundled callback](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L403-L422)
+queued an omitted slot for decoder reuse in 1,932. It assumes the display
+dropped older pictures when it returns a newer one. The test inspects
+that queue without passing it to the decoder. The PC model held every
+omitted slot until its own delayed callback arrived.
+
+These counts describe synthetic cases. They give no frequency estimate
+for the N3. A real driver could guarantee that older frames are retired
+in order. We have no such guarantee for 0600.
+
 ### Duplicate callbacks after buffer reuse
 
 The PC control reproduced that failure with a single buffer and the
@@ -1384,6 +1404,25 @@ REA records for the table, worker and registrations are
 `ev_00d794a90dd58771539c3c1a9ff7c649256fc9d12f328e7a61a7217143d83a33`,
 `ev_1243a6eff35b7c837c8ca40d938ae22b03fa98070f1e51c7c07433a7c367f712`
 and `ev_24d19608e2eae1948b4ab88557f4ae79a9d55ec89342c0d452884138d7d3f149`.
+
+### Does 0600 signal a dropped or repeated frame separately?
+
+**We found no independent per-frame release signal in these interfaces.**
+The [0600 header checks](../tests/test_linux_n3_archive.py) and
+[HAL checks](../tests/test_linux_n3_hal.py) distinguish the following
+from the [frame-return callback](#descriptor-identity-through-the-0600-display-library).
+
+| Candidate | Evidence from the verified 0600 cache |
+|---|---|
+| `DJI_DISP_TC_DROP_FRAME` | This flag belongs to timecode metadata alongside hours, minutes, seconds and frame number. The [layout check](../tests/n3_display_layout.c) puts the flags at request offset `0x2a`. The setter copies metadata there at `0xcaf3c`, calls `DISP_VOP_SET_MD` at `0xcaf44` and checks the status. It supplies no returned frame address. |
+| `display_register_event_handler` | The HAL stores a handler and context at offsets `0x11b0` and `0x11b8` and creates the task at `0xc67a0`. That task reads HDMI hot-plug state and display identification data from `/proc/hdmi_tx/hpd` and `/proc/hdmi_tx/edid`. The calls at `0xc6b04` and `0xc6bf4` report HDMI disconnect and connect. The separate kernel VOP event enum lists port changes, start of submission and plane acquisition. |
+| `DISP_VOP_SET_QSYNC` | Its payload has only `vfp` and `enable`. The HAL wrapper at `0x64710` checks slot `0x40` and returns −1009 when empty. The class initializer writes adjacent slots `0x38` and `0x48` and leaves `0x40` clear. |
+| `check_frame` | The internal hook takes the output, plane ID and a Boolean named `clear`. Its declaration supplies no descriptor or return list. We lack the implementation and the meaning of its integer result. |
+
+Repeat and drop counters belong to [per-plane state](#can-a-read-done-interrupt-identify-the-last-use-of-a-buffer).
+The [omitted-frame comparison](#what-if-a-return-list-omits-an-older-picture)
+therefore keeps each picture outstanding until its own return. No firmware
+code ran. REA record `ev_3780bdd1d186e60fff5fca3915820f4128f94e3c9b09986a83e6113aed90a022`.
 
 ### Can the ION memory callback confirm frame release?
 
