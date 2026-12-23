@@ -213,6 +213,8 @@ static int display_burst(int i, void *original)
         fprintf(stderr, "burst allocation failed at picture %d\n", k + 1);
         _Exit(4);
     }
+    // Each retained copy has the same checked plane lengths. Exclude the test reader's snapshot.
+    if (k == BURST_FRAMES - 1) assert(pool_bytes + BURST_FRAMES * bytes == 68337664);
     memcpy(burst_pixels[k], ctx->frm_va[i], bytes);
     void *copy = display_copy(ctx, original, copies, BURST_FRAMES, 0);
     assert(copy == copies[k].bytes);

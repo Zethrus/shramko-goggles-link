@@ -926,7 +926,8 @@ Even a match on every name leaves the binary interface to check. For the
 80-byte decoder-open and 48-byte decoder-start structures, 456-byte stream descriptors
 and 816-byte frame descriptors. It aligns each NV12 row to 2,048 bytes at this width.
 Eight 1 MiB input buffers and eight 3,346,432-byte output buffers total about 33.5 MiB
-before driver overhead. These are requirements calculated from the pinned source.
+before driver overhead. The [ten-picture memory budget](#memory-budget-on-0600)
+also accounts for the separate display copies in the PC experiment.
 The [PC frame-reader test](README.md#test-the-bundled-receivers-frame-reader) replaces
 the decoder and skips memory and display initialization.
 
@@ -1656,7 +1657,7 @@ and `ev_92f1b555668839c51e812f0ffed025241d09c6c3a1d25e6a00360d46c04c3a5f`.
 
 The Assistant cache identifies **5.4.123-rt59-g3dd1c5c18648-ab24631**.
 The archive test compares `include/generated/utsrelease.h` against the
-`vermagic` in three modules. All three report the same release and
+`vermagic` in the three modules below and in `odcma_drv.ko`. All four report the same release and
 `SMP preempt_rt mod_unload aarch64`.
 
 | Module | REA inspection record |
@@ -2453,6 +2454,65 @@ The PC can join its own reader. This experiment cannot establish when
 the 0600 driver stops reading after shutdown, whether the N3 has enough
 free display memory, or whether the stock screen would recover. The
 firmware restriction remains in place.
+
+### Memory budget on 0600
+
+**Capacity is unknown.** With the HUD disabled, the
+[ten-picture experiment](#ten-pictures-without-reusing-display-memory)
+requires **65.17 MiB** for input, decoder output and retained pixels.
+The [pipeline test](../tests/n3_receiver_pipeline.c) totals the requests
+from the bundled receiver. The [stream test](../tests/n3_receiver_stream.h)
+checks the combined size after the tenth successful copy allocation.
+
+| Buffers held together | Count | Bytes each | Total bytes |
+|---|---:|---:|---:|
+| Compressed input | 8 | 1,048,576 | 8,388,608 |
+| Decoder output | 8 | 3,346,432 | 26,771,456 |
+| Retained NV12 copies, 2,048 × (1,080 + 540) | 10 | 3,317,760 | 33,177,600 |
+| Total | 26 | | 68,337,664 |
+
+This is a lower bound for this layout. Using decoder-sized allocations
+for the copies would bring it to 68,624,384 bytes. The optional HUD adds
+two 65,536-byte buffers. The table excludes internal decoder allocations,
+driver overhead, other processes and the PC test reader's checksum snapshot.
+The PC uses ordinary RAM. Its success cannot establish N3 capacity.
+
+The [verified Assistant cache](#verified-0600-assistant-cache) explains
+why a free RAM figure alone would be insufficient. Addresses below are
+ELF virtual addresses in build 24631.
+
+* The receiver requests alignment `0x80`, heap ID zero and flags zero.
+  In `libduml_hal.so`, `duss_hal_attach_ion_mem` at `0x76b20` connects
+  allocation to `0x76f90`. That path converts heap ID zero to the ION
+  mask `0xff04` (bits 2 and 8–15). The legacy path in `libion.so` at
+  `0x1d70` passes the length, alignment, mask and flags to the driver.
+* The decoder's `DWLMallocLinear` at `0x7f690` also requests `0xff04`,
+  with alignment `0x800`. Internal requests can compete for the same
+  heaps. The mask gives no per-heap capacity or allocation order.
+* `duss_hal_mem_query_heap_status` at `0x675d0` reaches `0x78810`.
+  Its default path uses the same mask. The query at `0x76590` returns
+  two values from the running driver. Their units and relationship to
+  the largest available block remain unverified. The separate heap
+  address lookup at `0x79850` reads a runtime debugfs file.
+
+The [archive test](../tests/test_linux_n3_archive.py) verifies 4 KiB
+pages and a limit of eight contiguous memory areas (`1 + CONFIG_CMA_AREAS`).
+The generated configuration gives no CMA size. Neither reconstructed
+image contains a plain device tree signature or a `cma=` argument.
+The public ION header assigns DMA heap **type** 2, while debug data in
+`odcma_drv.ko` assigns 4. Neither enum establishes which heap **IDs**
+the mask selects on a running N3.
+
+Keep the live path disabled. The next offline check is to reserve the
+entire copy pool before the first simulated display submission and test
+cleanup when any reservation fails. Even successful reservation would
+leave the driver's final read and stock display recovery unverified.
+
+REA records for HAL allocation, heap status, libion and decoder allocation
+respectively are `ev_04fa775bf577bc1648ee2d06377bcf5f5e314afe941c99c4400410d30f912208`,
+`ev_80ea752c74b53f9f7926b467b99bdbebf8a44cf086bb8a9b50c9adb3cfa1e363`,
+`ev_763537e42df0b16cb7835257ddb2649e44de95a6274263b8b2e78c681a51b953` and
+`ev_75eeeed7ea066ce7b8bd12f515d582eb63a819b456230f339eaa307c6375267e`.
 
 ### Shutdown with outstanding frames
 

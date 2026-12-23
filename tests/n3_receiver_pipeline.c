@@ -78,6 +78,7 @@ _Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor
 static rx_ctx_t *ctx;
 static void *blocks[16];
 static int allocated, submitted;
+static size_t pool_bytes;
 
 static void *test_calloc(size_t count, size_t size)
 {
@@ -117,6 +118,7 @@ static int dev_start(void *dev, void *config)
     assert(!memcmp(config, expected, sizeof expected));
     assert(pool->frames == ctx->frm_desc && pool->strms == ctx->strm_desc);
     assert(pool->nstrm == 8 && pool->nframes == 8);
+    assert(pool_bytes == 35160064);
     for (int i = 0; i < 8; i++) {
         void *s = pool->strms[i], *f = pool->frames[i];
         assert(*(void **)((uint8_t *)s + 0x20) == &blocks[i]);
@@ -161,13 +163,14 @@ static int register_pop(void *dev, int8_t plane, void *cb, void *user)
     return fail();
 }
 
-static int allocate(void *dev, void **handle, size_t bytes, uint32_t flags, uint32_t a, uint32_t b)
+static int allocate(void *dev, void **handle, size_t bytes, uint32_t alignment, uint32_t heap_id, uint32_t flags)
 {
-    assert(!strcmp(dev, "/dev/ion0") && flags == 0x80 && !a && !b);
+    assert(!strcmp(dev, "/dev/ion0") && alignment == 0x80 && !heap_id && !flags);
     assert(allocated < 16 && bytes == (allocated < 8 ? 1048576 : 3346432));
     if (fail()) return -1;
     blocks[allocated] = malloc(bytes);
     assert(blocks[allocated]);
+    pool_bytes += bytes;
     *handle = &blocks[allocated++];
     return 0;
 }
@@ -257,6 +260,7 @@ static void run(int fault)
     ctx = &c;
     fail_at = fault;
     step = allocated = submitted = g_stop = 0;
+    pool_bytes = 0;
 #ifdef N3_TEST_STREAM
     prepare_stream();
 #endif

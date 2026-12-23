@@ -591,7 +591,7 @@ def check_stock_interfaces(extract, version):
         ion = extract('libion.so')
         assert hashlib.sha256(ion.read_bytes()).hexdigest() == '7c0f6c4548ee5a7929da6998a3c048f84ff3327e249fd8ab829864ba9cc06f00'
         report, _, _ = _elf(ion)
-        assert {'ion_free', 'ion_share', 'ion_import', 'ion_sync_fd'} <= _exports(report)
+        assert {'ion_alloc', 'ion_free', 'ion_share', 'ion_import', 'ion_sync_fd'} <= _exports(report)
         framework = extract('libduml_frwk.so')
         assert hashlib.sha256(framework.read_bytes()).hexdigest() == 'a905f6be3f66f8d12c7adf1a571098655d5a4b8b0cd2def502254f7a40a78314'
         report, needed, _ = _elf(framework)
@@ -674,6 +674,9 @@ def check_library(path, version=None, decoder=None):
             print('matching unversioned function names', sorted(matches))
             if build == '0600':
                 assert len(matches) == 29
+                assert 'libion.so' in provider_needed and 'ion_alloc' in _imports(provider)
+                # DWLMallocLinear loads the same heap mask as the HAL (mov w3, #0xff04).
+                assert struct.unpack_from('<I', decoder.read_bytes(), 0x7f6f0 - 0x1000) == (0x529fe083,)
                 assert {'HevcDecInit', 'HevcDecDecode', 'HevcDecNextPicture', 'HevcDecPictureConsumed',
                         'HevcDecGetBufferInfo', 'HevcDecAddBuffer', 'HevcDecRelease'} <= _exports(provider)
                 assert {'DecInit', 'DecDecode', 'DecDMVConsumed', 'DecPictureConsumed',
@@ -685,6 +688,13 @@ def check_library(path, version=None, decoder=None):
         assert {'libduml_osal.so', 'libion.so'} <= set(needed)
         if firmware == '0600':
             assert 'libduml_util.so' in needed and 'duss_hal_mem_get_phys_addr' in exports
+            assert 'ion_alloc' in _imports(report)
+            assert {'duss_hal_mem_query_heap_status', 'ion_custom_query_heap_status',
+                    'duss_hal_query_ion_heap_addr'} <= exports
+            assert b'/sys/kernel/debug/ion/heaps/heap_addr\0' in data
+            # Default allocation and status paths both load 0xff04 (mov w25 / w19).
+            assert struct.unpack_from('<I', data, 0x770a8 - 0x1000) == (0x529fe099,)
+            assert struct.unpack_from('<I', data, 0x78870 - 0x1000) == (0x529fe093,)
             assert {'duss_log_gen_head', 'duss_log_print'} <= _imports(report)
             for message in (b'D: [%d-%d]: Userspace pushframe: 0x%lx', b'D: [%d-%d]: Userspace popframe: 0x%lx',
                             b'I: [%d-%d]: Recycle frame: 0x%lx', b'I: [%d-%d]: release recycle %d frames'):

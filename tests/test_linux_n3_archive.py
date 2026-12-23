@@ -160,7 +160,8 @@ def _check_display_headers(extract):
     """Cross-check the 0600 kernel build and declarations without loading any modules."""
     kernel_headers = extract('kheaders.ko', 'lib/modules')
     hdmi = extract('hdmi_lt9611.ko', 'lib/modules')
-    for module in (kernel_headers, hdmi, extract('vc_decoder.ko', 'lib/modules')):
+    odcma = extract('odcma_drv.ko', 'lib/modules')
+    for module in (kernel_headers, hdmi, odcma, extract('vc_decoder.ko', 'lib/modules')):
         info = subprocess.check_output(['readelf', '-Wp', '.modinfo', module], text=True)
         assert f'vermagic={KERNEL_0600} SMP preempt_rt mod_unload aarch64' in info, module.name
     # Source paths and type names in the HDMI bridge come from debug metadata.
@@ -184,13 +185,16 @@ def _check_display_headers(extract):
     resv = './include/linux/dma-resv.h'
     release = './include/generated/utsrelease.h'
     config = './include/generated/autoconf.h'
+    cma = './include/linux/cma.h'
+    ion = './include/uapi/linux/ion.h'
+    disp_mem = './include/video/dji_disp_mem.h'
     e3t = './include/soc/dji/display/dji_lcdc_e3t.h'
     registers = './include/soc/dji/display/dji_lcdc_reg.h'
     uapi = ('video/dji_display.h', 'video/dji_display_timing.h', 'video/dji_framebuffer.h', 'video/dji_panel.h',
             'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
             'linux/dma-buf.h', 'linux/sync_file.h')
     wanted = {'./include/uapi/' + name for name in uapi} | {
-        dss, consumer, eventpoll, dma, resv, release, config, e3t, registers}
+        dss, consumer, eventpoll, dma, resv, release, config, cma, ion, disp_mem, e3t, registers}
     headers = {}
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         for member in archive:
@@ -208,11 +212,19 @@ def _check_display_headers(extract):
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
     options = set(headers[config].splitlines())
     for option in ('ARCH_E3T', 'DJI_DISPLAY', 'DJI_DISPLAY_BASE', 'DJI_LCDC', 'DJI_DSS_PANEL', 'DRM_DJI', 'DRM_DJI_VOP_V4',
-                   'DMA_SHARED_BUFFER', 'SYNC_FILE', 'ION', 'ION_EAGLE'):
+                   'DMA_SHARED_BUFFER', 'SYNC_FILE', 'ION', 'ION_EAGLE', 'CMA', 'OF_RESERVED_MEM', 'ARM64_4K_PAGES'):
         assert f'#define CONFIG_{option} 1' in options, option
         assert f'#define CONFIG_{option}_MODULE 1' not in options, option
     assert '#define CONFIG_HDMI_LT9611_MODULE 1' in options
-    print('Kernel', KERNEL_0600, 'matches all three modules. DJI display support configured built-in.')
+    print('Kernel', KERNEL_0600, 'matches all four modules. DJI display support configured built-in.')
+    assert '#define CONFIG_CMA_AREAS 7' in options
+    assert '#define MAX_CMA_AREAS\t(1 + CONFIG_CMA_AREAS)' in headers[cma]
+    assert not any(line.startswith('#define CONFIG_CMA_SIZE_') for line in options)
+    assert 'struct ion_handle *display_memory_alloc(unsigned int size);' in headers[disp_mem]
+    # Heap types vary even within this build. Neither enum identifies the heaps in a request mask.
+    assert 'ION_HEAP_TYPE_DMA = 2,' in headers[ion]
+    debug = subprocess.check_output(['readelf', '-wi', odcma], text=True, env={**os.environ, 'LC_ALL': 'C'})
+    assert re.search(r': ION_HEAP_TYPE_DMA\n\s*<\w+>\s+DW_AT_const_value\s+: 4\b', debug)
     assert 'struct dma_resv *resv;' in headers[dma]
     assert 'struct dma_fence_cb cb;' in headers[dma] and '} cb_excl, cb_shared;' in headers[dma]
     assert 'void dma_resv_add_shared_fence(' in headers[resv]
@@ -473,7 +485,9 @@ def _check_image_paths(system, vendor):
                 else:
                     assert first == -1, name
             assert image.find(b'/data/local/tmp') >= 0
-            for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
+            # No plain flattened device tree magic or explicit CMA size argument in either image.
+            for name in (b'\xd0\x0d\xfe\xed', b'cma=', b'linux,cma',
+                         b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
                          b'dji_display_wait_vsync', b'dji_display_stop', b'dji_display_deinit',
                          b'/proc/display/irqs', b'extra_blending'):
                 assert image.find(name) == -1, (path.name, name)
