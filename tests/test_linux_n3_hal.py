@@ -53,6 +53,9 @@ HAL_FUNCTIONS = {
     'duss_hal_display_dsync_init': (0x65370, 48), 'duss_hal_display_dsync_deinit': (0x653a0, 48),
     'duss_hal_display_pushframe_dsync': (0x653d0, 48),
     'display_open': (0xc1510, 984), 'display_close': (0xc0f30, 1256),
+    'display_aquire_plane': (0xc3500, 1012), 'ioctl_disp_vop_aquire_plane': (0xcc5d0, 744),
+    'ioctl_disp_vop_open': (0xca2f0, 1568), 'display_timing_detail_get': (0xc4710, 332),
+    'display_timing_set': (0xc2360, 332), 'display_timing_set_sync': (0xc6f00, 332),
     'display_set_frame_cycle': (0xc1df0, 908), 'display_register_event_handler': (0xc6440, 860),
     'display_register_vsync_callback': (0xc40b0, 308), 'display_wait_sync_signal': (0xc41f0, 300),
     'display_push_frame': (0xc3ca0, 300), 'display_release_plane': (0xc3900, 884),
@@ -158,6 +161,9 @@ def test_n3_export_filter():
 @pytest.mark.skipif(not shutil.which('readelf'), reason='needs GNU readelf')
 def test_n3_receiver_elf():
     report, needed, digest = _elf(DIST / 'n3_video0_rx')
+    lookups, _ = _loader()
+    assert not any('display_timing' in name or name in ('duss_hal_display_release_plane', 'duss_hal_display_close')
+                   for _, _, name in lookups)
     assert digest == '25cc48d09719c3696022ec1cf438022305b78432cf0244a8ea8ab1951dae203a'
     assert 'Requesting program interpreter: /system/bin/linker64]' in report
     assert needed == ['libdl.so', 'libc.so']
@@ -258,6 +264,26 @@ def _check_display_queue(extract, engine, needed):
     assert 'duss_hal_2d_draw' in _imports(c2d)
 
 
+def _check_liveview_timing(extract, sink):
+    """The stock live-view sink maps aircraft rates, independently of the PC receiver."""
+    assert json.loads(sink['parameter']['url']) == {'config_file': '/etc/display_frame_rate_map.json'}
+    rows = json.loads(extract('display_frame_rate_map.json', 'etc').read_bytes())['mapping_relation']
+    rates = {row['real_fps']: row['display_timing'] for row in rows if 'real_fps' in row}
+    assert len(rates) == 20
+    data = extract('libOmxLiveDispSink.so').read_bytes()
+    tolerance, = struct.unpack_from('<d', data, 0x89b0)
+    assert tolerance == 0.00002
+    # Display 0 has eleven 12-byte timing records. parseConfig loads each ID into w22.
+    supported = struct.unpack_from('<' + 'I8x' * 11, data, 0xcc5c)
+    assert len(set(rates.values())) == len(set(supported)) == 11
+    for fps, suffix, address, timing in [(60, '60_0000', 0x156b0, 0x793), (60000 / 1001, '59_9403', 0x156a8, 0x790)]:
+        match, = [value for rate, value in rates.items() if abs(rate - fps) <= tolerance]
+        assert match == f'DUSS_DISP_RES_1920X1080_{suffix}HZ'
+        assert match.encode() + b'\0' in data and timing in supported
+        assert struct.unpack_from('<I', data, address - 0x1000) == (0x52800016 | (timing << 5),)
+    assert not any(abs(rate - 59.94) <= tolerance for rate in rates)
+
+
 def _check_liveview_source(extract, modes, configured):
     """Follow the 0600 live-view source separately from the app sharing graph."""
     config = modes['liveview']['workmode_config']
@@ -276,6 +302,7 @@ def _check_liveview_source(extract, modes, configured):
     assert [nodes[i]['name'] for i in (0, 1, 3)] == [
         'OMX.dji.video_reader.wlvdec', 'OMX.dji.video_splitter.yuv', 'OMX.dji.iv_renderer.yuv.liveview']
     assert sorted((e['fromNode'], e['toNode']) for e in graph['Edges']) == [(0, 1), (1, 3), (1, 4), (4, 5)]
+    _check_liveview_timing(extract, nodes[3])
     source = json.loads(nodes[0]['parameter']['url'])
     assert (source['usb_vid'], source['usb_pid'], source['usb_interface']) == (0x2ca3, 0x1020, 3)
     assert source['input_fmt'] == 'h265'
@@ -648,6 +675,8 @@ def check_stock_interfaces(extract, version):
                         0x7100115f, 0x7a480120, 0xfa400a84, 0x540004c0)
                     for va in (0x10688, 0xf87c):
                         assert struct.unpack_from('<I', data, va - 0x1000) == (0x2a1f03e0,)  # mov w0, wzr
+                else:
+                    expected.update({'timing_detail_get', 'timing_set', 'timing_set_sync'})
                 expected.add('register_vsync_callback')
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_plane_fcolor_set'}
                 assert '_ZN3dji11DisplaySink13setFalseColorEP30OMX_CONFIG_VIDEOFALSECOLORTYPE' in _exports(report)
@@ -985,10 +1014,18 @@ def test_n3_hal_function_indexes():
             changed, = (a[library] - b[library]).elements()
             assert changed[0] == 'getComponentFactory'
 
-    # Close changed size even though all of the compositor's indexed rows match.
-    for index, close_size, destructor_size in [(old, 300, 36), (new, 316, 48)]:
+    # Compare the stock paths separately from the direct HAL receiver.
+    for index, open_size, close_size, destructor_size in [(old, 2464, 300, 36), (new, 2484, 316, 48)]:
         methods = {(n, s) for n, s, _ in index['libdisp_eng.so'] if s > 16}
-        assert {('closeDisplayEngine', close_size), ('~DisplayEngine', destructor_size)} <= methods
+        assert {('openDisplayEngine', open_size), ('closeDisplayEngine', close_size),
+                ('~DisplayEngine', destructor_size)} <= methods
+    sink = 'libOmxLiveDispSink.so'
+    for method, before, after in [('init', 2884, 2912), ('parseConfig', 4288, 5468),
+                                  ('processBuffer', 1648, 44), ('deinit', 1036, 1048),
+                                  ('displayVsyncCtrl', None, 3244), ('returnDisplayBuffer', None, 208)]:
+        for index, size in ((old, before), (new, after)):
+            found = [s for n, s, _ in index[sink].elements() if n == method and s > 16]
+            assert found == ([] if size is None else [size]), method
 
     # Compare actual methods, excluding import stubs. The two sinks share several names.
     lifecycle = {'returnLastHoldBuffer', 'frameReturnCallback', 'processBuffer', 'deinit'}

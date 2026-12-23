@@ -628,8 +628,8 @@ establish binding or a change in behavior.
 **Display.** The stock display test has matching indexed functions. The
 display engine library differs, and `etc/display_frame_rate_map.json`
 (lines 467 / 468) grew from 2,158 to 5,122 bytes. Neither file is directly
-opened by the receiver source. Which display settings apply to VIDEO0
-plane 4 and the frame-return callback remains unknown.
+opened by the receiver source. The [stock timing check](#does-the-0600-live-view-rate-map-apply-to-video0)
+identifies the plane selection and the limits of this comparison.
 
 To reproduce the file comparisons, also save `n3-0600.csv` and `n3-0900.csv`
 from the pinned inventory revision without changing their line endings.
@@ -638,6 +638,55 @@ from the pinned inventory revision without changing their line endings.
 N3_INVENTORY_DIR=/path/to/inventories N3_FUNCTION_INDEX_DIR=/path/to/index \
   .venv/bin/python -m pytest -q tests/test_linux_n3_hal.py -k 'inventories or function_indexes'
 ```
+
+### Does the 0600 live-view rate map apply to VIDEO0?
+
+**The stock video path and the receiver both request plane 4. Only the
+stock path was seen selecting a refresh rate from the map.** The
+[receiver targeting 0900](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L563-L587)
+opens controller 0, requests mode 6 with plane 4, sets blending and
+registers the frame callback. In the 0600 HAL, `display_aquire_plane`
+at `0xc3500` uses the supplied plane for mode 6. Mode 1, used by the
+stock video branch at `0x16a90` in `libOmxLiveDispSink.so`, limits the
+search to plane 4. The graphics branch requests plane 5. These are
+requests and do not establish availability.
+
+On 0600, node 3 in `latency_first_lvpipe.json` selects
+`/etc/display_frame_rate_map.json`. The map has 20 input rates and
+11 distinct 1080p timings. The [archive checks](../tests/test_linux_n3_hal.py)
+compare the parser's IDs against the first display's supported list.
+The rate-change handler at `0x19310` compares aircraft metadata to the
+map within 0.00002 fps, checks the display list and calls the synchronous
+timing setter at `0x195fc` on a match. It also has a fallback path.
+
+| Input rate | Matching 0600 entry | Display timing | ID |
+|---|---:|---|---|
+| 60 fps | 60.0 | 60.0000 Hz | `0x793` |
+| 60000/1001 fps | 59.9400599 | 59.9403 Hz | `0x790` |
+| 59.94 fps rounded | None within tolerance | Fallback unverified | — |
+
+The receiver does not load the timing setters. A 60 fps PC stream alone
+cannot tell us the active panel rate. The 0900 inventory gives the map's
+size and digest. We did not have its entries for comparison.
+
+The [function indexes](#function-comparison-for-0600-and-0900) match
+the HAL plane acquisition and timing functions. Higher-level code differs.
+These numbers are indexed function sizes in bytes, excluding short stubs.
+
+| Stock function | 0600 | 0900 |
+|---|---:|---:|
+| Display engine open / close | 2,464 / 300 | 2,484 / 316 |
+| Live-view sink init / deinit | 2,884 / 1,036 | 2,912 / 1,048 |
+| Live-view sink parseConfig / processBuffer | 4,288 / 1,648 | 5,468 / 44 |
+| Live-view sink displayVsyncCtrl / returnDisplayBuffer | Neither name indexed | 3,244 / 208 |
+
+**Shutdown remains unverified.** The 0600 sink [releases the plane before close](#what-happens-to-the-last-frame-in-djis-0600-software).
+The [receiver exits directly](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1341-L1360)
+without loading either function, including on failure after acquisition.
+The [recovery helper](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1227-L1244)
+waits a bounded time for process exit. It cannot confirm the last display
+read or successful return of the DJI screen. The timing map provides
+no safe delay for reclaiming a frame.
 
 ### Does the wrapper use lib_vc_decoder.so?
 
