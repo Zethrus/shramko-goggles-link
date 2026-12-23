@@ -8,6 +8,9 @@ and match all 56 versioned Android imports. The codec wrapper declares
 supports the current layout. A delayed display callback after buffer reuse
 can release a newer picture in simulation. [Stock Album playback](#can-album-index-a-pc-generated-mp4)
 worked for both the test pattern and a Liftoff recording on the owner's N3.
+The [three-buffer PC test](#can-three-display-buffers-sustain-a-local-replay)
+also passed. A [reconnect clip](#replaying-a-recovered-h264-stream-in-album)
+is ready for a separate stock playback test.
 The bundled receiver's callback ordering, runtime
 loading, live playback and display recovery remain unverified.
 
@@ -480,6 +483,30 @@ local `DJI_0002.MP4` and sends video only to the PC's loopback address.
 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py -k omx_copy
 N3_TEST_LIFTOFF=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py::test_omx_copy_stream
 ```
+
+### Replaying a recovered H.264 stream in Album
+
+The [local reconnect command](README.md#prepare-an-album-clip-from-a-local-reconnect)
+exercises the Linux recovery sender with generated video. The archived
+test run received two 180-picture sessions. The requested IDR arrived
+341 ms after the request and the first IDR on the second connection
+arrived 395 ms after disconnection. These times are PC measurements.
+
+The resulting `DJI_0003.MP4` contains 360 pictures at 1920×1080, 60 fps,
+with no B-frames. All decoded NV12 frame hashes matched the two sessions
+in order. The first pattern picture repeats at zero-based indices 90 and
+180. The separate three-buffer check also passed on the remuxed clip.
+This run produced 9,368,232 bytes with SHA-256
+`6c35b6be19092c881f1dd9fdafab5cfbb6f387ebc6a6375fc24e8fed65584ff3`.
+Regenerating the clip can change the timing and bytes.
+
+**Hardware check pending.** Use a backed-up spare card only. Verify its
+identity and check related filenames before adding the clip without
+overwriting anything. Compare the copy, unmount and unplug USB before
+opening Album. Decline any repair or format request. Check motion across
+both restarts, exit and test the menu. A successful replay would verify
+playback of this recovered bitstream in a file. It would leave live
+reconnection, frame release and restoration of the DJI display unverified.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 

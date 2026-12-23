@@ -1003,6 +1003,40 @@ def test_album_clip_preserves_pictures_and_refuses_replacement(tmp_path, monkeyp
     assert clip.read_bytes() == data
 
 
+def test_recovery_clip_preserves_both_local_sessions(tmp_path, monkeypatch):
+    if not all(shutil.which(cmd) for cmd in ('ffmpeg', 'ffprobe', 'timeout')):
+        pytest.skip('requires FFmpeg, FFprobe and timeout')
+    if b'libx264' not in subprocess.check_output([*FF, '-encoders'], timeout=5):
+        pytest.skip('requires libx264')
+    monkeypatch.setattr(n3, 'ROOT', tmp_path)
+    monkeypatch.setattr(n3, 'FRAMES', 60)
+    monkeypatch.setattr(n3.video, 'nvenc_output', lambda: [
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency',
+        '-x264-params', 'aud=1:keyint=120:scenecut=0'])
+    expected = []
+    recover = n3.recovery_stream
+
+    def capture(portal, count, **kwargs):
+        assert portal is None and kwargs['interruptions'] == (15, 30)
+        result = recover(portal, count, **kwargs)
+        for data, _ in result[1]:
+            expected.extend(decoded_hashes(data, 'h264'))
+        return result
+
+    monkeypatch.setattr(n3, 'recovery_stream', capture)
+    assert n3.main(['--recovery-clip']) == 0
+    clip = tmp_path / 'work/n3-recovery-clip/DCIM/100MEDIA/DJI_0003.MP4'
+    assert len(expected) == 60 and decoded_hashes(clip.read_bytes(), 'mov') == expected
+    assert n3.main(['--recovery-clip']) == 1 and len(expected) == 60
+
+
+def test_recovery_clip_refuses_missing_session(tmp_path, monkeypatch):
+    monkeypatch.setattr(n3, 'ROOT', tmp_path)
+    monkeypatch.setattr(n3, 'recovery_stream', lambda *a, **kw: (0, [], None))
+    assert n3.main(['--recovery-clip']) == 1
+    assert not (tmp_path / 'work').exists()
+
+
 def test_album_clip_discards_failed_validation(tmp_path, monkeypatch):
     monkeypatch.setattr(n3, 'ROOT', tmp_path)
     monkeypatch.setattr(n3, 'check_h264_restart', lambda data: None)

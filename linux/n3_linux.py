@@ -547,11 +547,10 @@ class RecoveryProfile:
         return longest
 
 
-def recovery_stream(portal, frames, *, endurance=False, check_session=None):
+def recovery_stream(portal, frames, *, endurance=False, check_session=None, interruptions=None):
     """Run one uninterrupted stream or exercise early IDR and reconnect on localhost."""
-    request_at = FPS * 5 if portal else 12
+    request_at, disconnect_at = interruptions or ((FPS * 5, frames // 2) if portal else (12, 13))
     next_idr = ((request_at - 1) // video.DEFAULT_GOP + 1) * video.DEFAULT_GOP + 1
-    disconnect_at = frames // 2 if portal else request_at + 1
     disconnected = None
     profile = RecoveryProfile() if portal or endurance else None
 
@@ -714,21 +713,31 @@ def codec_trial_command(codec):
             '-frames:v', str(FRAMES), '-an', '-f', codec, 'pipe:1']
 
 
-def album_clip(*, desktop=False):
+def album_clip(*, desktop=False, recovery=False):
     """Stage one verified MP4 in the checkout. Never select or mount removable storage."""
     work = ROOT / 'work'
-    target = work / ('n3-desktop-clip' if desktop else 'n3-album')
+    folder_name, filename = ('n3-album', 'DJI_0001.MP4')
+    if desktop:
+        folder_name, filename = 'n3-desktop-clip', 'DJI_0002.MP4'
+    elif recovery:
+        folder_name, filename = 'n3-recovery-clip', 'DJI_0003.MP4'
+    target = work / folder_name
     if work.is_symlink() or os.path.lexists(target):
         raise ValueError(f'Need a local work directory and an unused work/{target.name} path.')
     if desktop:
         print('Recording six seconds of the selected monitor, including notifications, to a local MP4.', flush=True)
         with share_monitor() as portal:
             data = loopback(portal, FRAMES)
+    elif recovery:
+        # Space out the two encoder restarts so both are visible in Album.
+        sent, sessions, _ = recovery_stream(None, FRAMES, interruptions=(FRAMES // 4, FRAMES // 2))
+        check_recovery(sent, sessions)
+        data = b''.join(video for video, _ in sessions)
     else:
         data = subprocess.run(codec_trial_command('h264'), stdout=subprocess.PIPE, check=True, timeout=30).stdout
     check_h264_restart(data)
     work.mkdir(exist_ok=True)
-    relative = Path('DCIM/100MEDIA') / ('DJI_0002.MP4' if desktop else 'DJI_0001.MP4')
+    relative = Path('DCIM/100MEDIA') / filename
     with tempfile.TemporaryDirectory(dir=work) as folder:
         stage = Path(folder) / target.name
         stage.mkdir(mode=0o700)
@@ -959,6 +968,8 @@ def main(argv=None):
     mode.add_argument('--recovery-test', action='store_true', help='test a keyframe request and reconnect on localhost')
     mode.add_argument('--compare-codecs', action='store_true', help='compare H.264 and H.265 on synthetic input only')
     mode.add_argument('--album-clip', action='store_true', help='create a synthetic H.264 MP4 under work/n3-album on the PC')
+    mode.add_argument('--recovery-clip', action='store_true',
+                      help='save a synthetic localhost keyframe request and reconnect as an Album MP4 on the PC')
     mode.add_argument('--desktop-clip', action='store_true',
                       help='record six seconds of a selected monitor to an MP4 under work/n3-desktop-clip')
     mode.add_argument('--desktop', action='store_true', help='share a monitor locally for a six-second test')
@@ -984,8 +995,8 @@ def main(argv=None):
         if args.compare_codecs:
             compare_codecs()
             return 0
-        if args.album_clip or args.desktop_clip:
-            album_clip(desktop=args.desktop_clip)
+        if args.album_clip or args.desktop_clip or args.recovery_clip:
+            album_clip(desktop=args.desktop_clip, recovery=args.recovery_clip)
             return 0
         if args.recovery_test:
             check_recovery(*recovery_stream(None, frames))

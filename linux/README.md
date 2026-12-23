@@ -637,6 +637,25 @@ confirmed playback on one N3 with USB disconnected. For a repeat test use
 an empty spare card. The filename can collide with a real recording and
 the firmware can run file recovery during scanning.
 
+### Prepare an Album clip from a local reconnect
+
+```bash
+python linux/n3_linux.py --recovery-clip
+```
+
+This uses the same synthetic pattern and NVENC settings. A localhost
+receiver requests a keyframe after 90 pictures, then disconnects after
+180. The sender restarts the pattern each time. The tool checks both
+sessions, joins the received H.264 without re-encoding and verifies the
+six-second MP4 at `work/n3-recovery-clip/DCIM/100MEDIA/DJI_0003.MP4`.
+It refuses to replace the existing folder. To undo local staging, remove
+only the generated clip and its empty directories.
+
+The [recovery clip check](N3_RECEIVER.md#replaying-a-recovered-h264-stream-in-album)
+uses the normal Album player. Look for motion restarting near 1.5 and
+3 seconds, then continuing to the end. The MP4 omits connection delays.
+It cannot test the live USB transport or display teardown.
+
 ### Record a simulator clip for Album
 
 Load a flight and hide notifications or anything private on the game

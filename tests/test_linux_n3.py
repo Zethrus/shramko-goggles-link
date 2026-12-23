@@ -33,7 +33,8 @@ def test_no_implicit_capture_or_remote_destination(options):
     ['--desktop-recovery', '--desktop'], ['--desktop-recovery', '--benchmark'],
     ['--desktop-endurance', '--benchmark'], ['--desktop-endurance', '--desktop-recovery'],
     ['--desktop-endurance', '--ping-test'], ['--desktop-clip', '--desktop'], ['--desktop-clip', '--benchmark'],
-    ['--desktop-clip', '--album-clip'],
+    ['--desktop-clip', '--album-clip'], ['--recovery-clip', '--desktop-clip'],
+    ['--recovery-clip', '--network-test'], ['--recovery-clip', '--benchmark'],
 ])
 def test_launcher_rejects_mixed_actions_and_invalid_firmware(options):
     with pytest.raises(SystemExit, match='2'):
