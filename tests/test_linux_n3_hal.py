@@ -388,11 +388,19 @@ def _check_mdc_graphs(extract, live_output):
 
 def _check_mdc_interfaces(extract):
     """Check the 0600 local transport, sender cleanup and simulator linkage."""
-    client, deps, _ = _elf(extract('libmdcclient.so'))
+    client_path = extract('libmdcclient.so')
+    client, deps, _ = _elf(client_path)
     server, server_deps, _ = _elf(extract('libmdcserver.so'))
     assert {'libbinder.so', 'libmdcbuffer.so'} <= set(deps) & set(server_deps)
     assert '_ZN7android21defaultServiceManagerEv' in _imports(client) & _imports(server)
-    assert {'duss_hal_mem_share', 'duss_hal_mem_import'} <= _imports(_elf(extract('libmdcbuffer.so'))[0])
+    # The client sender listener returns immediately. Server disconnect owns the receiver's map.
+    assert struct.unpack_from('<I', client_path.read_bytes(), 0x14fb0 - 0x1000) == (0xd65f03c0,)  # RET
+    assert {'_ZN3MDC12BinderSender10disconnectEv', '_ZN3MDC14BinderReceiver10disconnectEv',
+            '_ZN3MDC8Receiver10disconnectEv', '_ZN3MDC8Receiver13releaseBufferEm'} <= _exports(server)
+    buffers = _imports(_elf(extract('libmdcbuffer.so'))[0])
+    assert {'duss_hal_mem_share', 'duss_hal_mem_import', 'duss_hal_mem_free',
+            '_ZN7android6Parcel11writeUint64Em', '_ZNK7android6Parcel10readUint64Ev'} <= buffers
+    assert not {'duss_hal_mem_import_fd', 'duss_hal_mem_register_free_cb'} & buffers
     provider = _elf(extract('libOmxMdc.so'))[0]
     assert 'mdc_service_start' in _imports(provider) & _exports(server)
     assert 'mdc_service_stop' not in _imports(provider)
@@ -681,6 +689,13 @@ def check_stock_interfaces(extract, version):
         imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_mem_(\w+)', report))
         assert {'register_free_cb', 'import', 'share', 'free'} <= imports
         assert 'unregister_free_cb' not in imports
+        assert {'remote_node_release_callback', 'dsh_channel_remote_shmhandle_set_flexed',
+                'dsh_channel_remote_shmhandle_set_fixed', 'dsh_channel_remote_shmhandle_clear'} <= _exports(report)
+        # The monitor compares handle age with 300001 us (MOV / MOVK into w21).
+        code = framework.read_bytes()
+        lo, hi = (struct.unpack_from('<I', code, pc - 0x1000)[0] for pc in (0x1ef904, 0x1ef918))
+        assert (lo & 0xffe0001f, hi & 0xffe0001f) == (0x52800015, 0x72a00015)
+        assert ((lo >> 5) & 0xffff) | (((hi >> 5) & 0xffff) << 16) == 300001
         _check_camera_memory(extract)
         for name, digest in [
             ('libdisp_eng.so', '6eb53a7d3398b901da21fe32c6cd953ccd5ecfb7cb573e140aafcc3baab32370'),
@@ -864,6 +879,8 @@ def test_n3_video_inventories():
     for path, before, after in [('bin/test_disp', 531200, 531200), ('lib/modules/vc_decoder.ko', 516144, 516144),
                                 ('lib64/lib_vc_decoder.so', 554048, 554208), ('lib64/libdisp_eng.so', 25704, 25824),
                                 ('lib64/libduml_fb.so', 46888, 46888), ('lib64/liblw_compositor.so', 93376, 93376),
+                                ('lib64/libmdcbuffer.so', 156080, 156064), ('lib64/libduml_frwk.so', 2566752, 2570512),
+                                ('lib64/libmdcclient.so', 136344, 136352), ('lib64/libmdcserver.so', 203560, 203560),
                                 ('lib64/libOmxDispSink.so', 101024, 101024),
                                 ('lib64/libOmxLiveDispSink.so', 178240, 224304),
                                 ('etc/display_frame_rate_map.json', 2158, 5122)]:
@@ -977,6 +994,7 @@ def test_n3_hal_function_indexes():
                                              'libewbsp_usbeng.so', 'libmirror_control.so', 'libOmxUvcSink.so',
                                              'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
+                                             'libmdcbuffer.so', 'libmdcclient.so', 'libmdcserver.so', 'libduml_frwk.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              'libduml_fb.so', 'liblw_compositor.so', 'libdfb_utils.so', 'libbufferque.so',
                                              DECODER, 'libdisp_eng.so', 'libffmpeg4.so', 'libdcam_base.so')}
@@ -1044,12 +1062,26 @@ def test_n3_hal_function_indexes():
             assert matches and all(re.fullmatch('[0-9a-f]{16}', h) for _, h in matches), symbol
             print(library, symbol, 'required' if slot in required else 'unchecked', sorted(matches))
 
-    # Same row counts can hide changes. Compare the player libraries with known .text results.
+    # Same row counts can hide changes.
     for library, count, matches in [('libDjiMediaPlayerServer.so', 532, 532),
+                                    ('libmdcbuffer.so', 583, 280), ('libduml_frwk.so', 3826, 1842),
+                                    ('libmdcclient.so', 644, 516), ('libmdcserver.so', 999, 579),
                                     ('libOmxVC8000DCodec.so', 495, 194),
                                     ('libOmxFFNetDemuxer.so', 373, 370), ('libOmxPlayer.so', 1122, 388)]:
         assert sum(old[library].values()) == sum(new[library].values()) == count
         assert sum((old[library] & new[library]).values()) == matches
+
+    # Match by name and size to distinguish overloads and exclude Binder thunks.
+    for library, same, methods in [
+        ('libmdcserver.so', True, [('binderDied', 308), ('binderDied', 356), ('disconnect', 224), ('releaseBuffer', 120)]),
+        ('libmdcbuffer.so', False, [('IonBuffer', 348), ('~IonBuffer', 268)]),
+        ('libduml_frwk.so', False, [('remote_node_release_callback', 248), ('dsh_channel_remote_shmhandle_add', 1056),
+                                    ('dsh_channel_remote_shmhandle_clear', 668)]),
+    ]:
+        for method, size in methods:
+            (a,), (b,) = [[h for n, s, h in index[library].elements() if (n, s) == (method, size)]
+                          for index in (old, new)]
+            assert (a == b) == same, (library, method, size)
 
     for library, before, after, matches in [('libdisp_eng.so', 93, 95, 41), ('lib_vc_decoder.so', 1212, 1212, 446),
                                              ('libOmxDispSink.so', 424, 424, 423),

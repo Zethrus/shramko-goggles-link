@@ -1405,11 +1405,11 @@ the following routines in `libduml_hal.so`.
    no evidence of a wait for display completion.
 
 In `libduml_frwk.so`, the shared-memory receive routine
-`duss_dsh_mb_recv_process` registers either a caller's callback at
+`duss_dsh_mb_recv_process` can register a caller's callback at
 `0x1ee6b4` or a fallback at `0x1ee720`. The fallback at `0x1ee210`
-interprets the event as the sender freeing a shared handle, starts release
-monitoring and frees its own context. Neither stock display sink imports
-the registration function directly.
+interprets the event as the sender freeing a shared handle, marks the
+entry eligible for cleanup and frees its own context. Neither stock
+display sink imports the registration function directly.
 
 The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 17 memory
 exports alongside the display and device exports. Of 587 binaries in each of the
@@ -1482,6 +1482,56 @@ REA records for ownership, references, copy and receive respectively are
 `ev_5199cf7a16781f167c6b041e246c558e604b8b9b39df111a5c93344de5686c25`,
 `ev_95333bd4829d5a74307fea01066d65b2ec74af496b44edc88628130705381a99`
 and `ev_60a861bf2340a85ad42188a3a21c63466139db33a8ea6322c2a8809eb02de904`.
+
+### Can stock shared memory protect the last picture after a crash?
+
+**Keep the [independent owner](#keeping-a-picture-after-receiver-death).**
+Two 0600 paths can import an allocation. Neither establishes how long
+VIDEO0 needs the original pixels or the submitting process's descriptor.
+There is no evidence that the direct display path uses either mechanism.
+
+**Media service (MDC).** In `libmdcbuffer.so`, the ION parcel writer and
+reader at `0x21090` and `0x21160` exchange a 64-bit token. The reader
+constructs an `IonBuffer` at `0x1a980` which imports a local HAL handle.
+The destructor at `0x1ad10` checks ownership before unmapping and freeing.
+`detach` at `0x1b9d0` transfers the handle out and clears ownership.
+
+In `libmdcserver.so`, `Receiver::onReceived` at `0x23440` stores a shared
+reference by buffer list ID. Normal release at `0x236a0` erases one ID.
+The Binder death handlers for sender and receiver at `0x1d000` and
+`0x1fcb0` dispatch to their disconnect methods via slots `+0x38` and
+`+0x30` respectively. The sender leaves the channel. The attached
+receiver's disconnect at `0x23720` removes it from the channel and clears
+its entire reference map under a mutex. Other references may survive.
+The sender listener in `libmdcclient.so` at `0x14fb0` simply returns.
+None of these events confirms display completion.
+
+**Framework data sharing.** In `libduml_frwk.so`, the receive path
+imports a new token at `0x1ef4e8`. Successful registration of the fallback
+marks the entry fixed. The [free callback](#can-the-ion-memory-callback-confirm-frame-release)
+clears that flag. The monitor calls `dsh_channel_remote_shmhandle_clear`
+at `0x1f34dc`. It scans 256 slots and attempts to free an occupied entry
+only when it is unfixed, its stored timestamp is more than 300,000 µs old
+and the node list has no matching token. It clears the entry even if HAL
+free fails. **Do not use 300 ms as a delay before reusing a frame.**
+The comparison measures entry age and gives no time guarantee after a
+sender exits.
+
+The [0600 and 0900 function indexes](../tests/test_linux_n3_hal.py) match
+on both server death handlers, receiver disconnect and single-ID release.
+The ION import constructor, destructor, framework fallback, add and clear
+routines have equal sizes but different signatures. The indexes alone
+cannot tell us whether those differences change behavior on 0900.
+
+REA records for ION ownership, parcel transfer, Binder death, dispatch,
+receiver cleanup and framework monitoring are
+`ev_f3e863108ff4fd21dd35252ecec42c7b9883485c0a137ccac6136e355709ec14`,
+`ev_6cb767ef807debf5fe229574a57a88d5fb37db87ec00c8515afade78f9897a5d`,
+`ev_6c5229ef3f04e4a8c7349438dff8167f14f9692ab9657b4d964fdd5383e040d3`,
+`ev_e062e807828ba1953b48bbb8fb89516e1093b2dbc9cf18b32de09b986eef6b90`,
+`ev_2a212fc615edf78440dda4ff584b3169953d0534dcc529ceed282c04050d494d`,
+`ev_3aade0a12ec5caae93a5a71c104f48ee5471efe3abc96a6363dae3270e966138`,
+`ev_47374aae9ed8f5bef64adfbcde6f81a87a1602f00e4347ff80ce639e3f451162`.
 
 ### Does 0600 expose a display fence?
 
