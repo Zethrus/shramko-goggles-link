@@ -16,6 +16,8 @@ from contextlib import ExitStack
 
 
 SERVICE_TIMEOUT = 0.2
+# Linux fcntl.h values missing from the project's portable CPython 3.11 build.
+F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_GROW, F_SEAL_WRITE = 1033, 2, 4, 8
 FRAME_BYTES = 3346432  # One padded output slot in n3_receiver_pipeline.c.
 BURST_BYTES = 2048 * 1620  # Only the two NV12 planes are copied for each display slot.
 
@@ -151,6 +153,39 @@ def _recover(display, child):
             pass
         time.sleep(0.05)
     raise RuntimeError('display recovery unconfirmed')
+
+
+def _restart_service(display):
+    display.lock.acquire()
+    try:
+        _recover(display, None)
+    finally:
+        _release_when_idle(display)
+
+
+def recover_orphaned_display(display, lease, frame_fd, *, owner, supervisor, receiver, watchdog, timeout):
+    """PC subreaper only, armed after a confirmed display stop. Never clear the session lock."""
+    import fcntl
+
+    deadline = time.monotonic() + timeout
+    exits = set()
+    for fd in (owner, supervisor, receiver, watchdog):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
+            raise RuntimeError('playback exit unconfirmed')
+        # Leave the statuses for the original waiters. Require four distinct adopted children.
+        result = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        if not result or result.si_pid in exits:
+            raise RuntimeError('playback exit unconfirmed')
+        if fd in (owner, supervisor) and result.si_code != os.CLD_KILLED:
+            raise RuntimeError('dual crash unconfirmed')
+        exits.add(result.si_pid)
+    if lease.acquire(False):
+        lease.release()
+        raise RuntimeError('session lock lost')
+    # A surviving writable mapping blocks the restart. This seal says nothing about DMA.
+    fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_WRITE)
+    _restart_service(display)
 
 
 def _children():
@@ -463,11 +498,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
     stop_requested = markers.startswith(b'S')
     try:
         if stop_requested:
-            display.lock.acquire()
-            try:
-                _recover(display, None)
-            finally:
-                _release_when_idle(display)
+            _restart_service(display)
     finally:
         # Check rollback even if the display failed to restart.
         conflict = conflict or monitor.conflict()

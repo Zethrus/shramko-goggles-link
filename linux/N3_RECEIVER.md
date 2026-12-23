@@ -3354,10 +3354,45 @@ passed with AddressSanitizer and UndefinedBehaviorSanitizer enabled.
 N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'shared_receiver_before_connection or (guard_frame_owner_loss and both)'
 ```
 
-**The simulated display service stayed stopped.** Neither supervisor
+**Without a separate observer, the simulated display service stayed stopped.** Neither supervisor
 survived to restore it or confirm frame release. The receiver must be
 able to run and reach its socket checks. These tests cannot establish
 recovery from a blocked driver call or safe hardware shutdown on 0600.
+
+### Can an independent observer restart the service after both supervisors die?
+
+**Yes in the PC model, with retries still blocked.** The [observer](../tests/n3_display_watchdog.py)
+starts recovery only for an active test session that stopped the simulated
+display and delivered eight pictures. It has two seconds in total to verify
+four distinct exits through Linux process descriptors. Both supervisors
+must have died by signal. The original session lock must still be held.
+The observer then seals the shared frame storage against writes before
+asking the simulated service to restart. It leaves the lock and log intact.
+
+| Failure during playback | Observed result |
+|---|---|
+| Both supervisors die between pictures or during a payload | The simulated service reported running after one request. |
+| Both die during a header and the first restart fails | The second request succeeded. |
+| Receiver suspended or a writable mapping survives | No restart request. The test resumed the suspended receiver after the deadline for cleanup. |
+| Service never starts or status replies disappear | Three attempts ended with recovery unconfirmed, including when the service was running without a reply. |
+
+The [seven cases](../tests/test_linux_n3_watchdog.py) passed with both
+x264 and NVENC and isolated NetworkManager rollback. The test runner
+held the same memory file open through rollback and two refused retries.
+All eight pictures matched a separate FFmpeg decode byte for byte after
+removing row padding. All seven cases also passed from each of three
+keyframes in the saved Liftoff clip with AddressSanitizer and
+UndefinedBehaviorSanitizer enabled.
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_orphaned_display or orphan_restart_requires or guard_frame_owner_loss'
+```
+
+**0600 remains blocked.** The observer runs on the PC and controls a
+simulated service. A retained memory file preserves pixels, but the dead
+owner's descriptor addresses disappear. A write seal cannot tell when
+the hardware finished reading a frame. This test cannot confirm a visible
+DJI screen or restore the headset over a disconnected USB cable.
 
 ### Can explicit plane release and close confirm shutdown?
 

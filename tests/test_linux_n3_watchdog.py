@@ -16,13 +16,15 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 from functools import partial
+from multiprocessing import reduction
 from pathlib import Path
 
 import pytest
 
 from linux import n3_linux as n3
 from n3_display_watchdog import (
-    FRAME_BYTES, FrameOwner, _FileWatch, _reap_adopted, guard_session, process_monitor, supervise,
+    BURST_BYTES, FRAME_BYTES, F_ADD_SEALS, F_SEAL_GROW, F_SEAL_SHRINK, F_SEAL_WRITE,
+    FrameOwner, _FileWatch, _reap_adopted, guard_session, process_monitor, recover_orphaned_display, supervise,
 )
 from n3_loopback import run_recovery
 from test_linux_n3_video import (
@@ -557,8 +559,6 @@ BOUNDED_CASES = (*BOUNDED_RESULTS, 'single-frozen', 'single-partial', 'burst-sta
 SHARED_FRAME_CASES = ('single', 'single-killed', 'single-frozen', 'single-missing', 'single-local-return',
                       'single-close-unverified', 'single-bad-handle', 'single-eof',
                       *(case for case in BOUNDED_CASES if case.startswith('burst')))
-# Linux fcntl.h values. The project's portable CPython 3.11 build omits these names.
-F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_GROW, F_SEAL_WRITE = 1033, 2, 4, 8
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
 # Screen visible, controls responsive, two luma samples outside the menu.
 FIRST_PICTURE = (True, True, b'\x10\xeb')
@@ -644,7 +644,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     service_fault = service_fault or fault
-    owner_loss = fault in ('owner lost', 'owner lost frozen')
+    retained = fault == 'owner lost retained'
+    owner_loss = retained or fault in ('owner lost', 'owner lost frozen')
     freeze = fault in ('suspended', 'owner lost frozen')
     if owner_loss:
         fault = 'burst-stall'  # No further submissions to reveal a broken owner connection.
@@ -867,7 +868,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     try:
         if fault in SHARED_FRAME_CASES:
             import fcntl
-            frame_fd = os.memfd_create('n3-test-frame', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+            frame_fd = (reduction.recv_handle(control) if retained else
+                        os.memfd_create('n3-test-frame', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING))
             display.frame = FrameOwner(frame_fd, fault.startswith('burst'))
             # Only the owner and its forked supervisor keep the peer open.
             lifetime = socket.socketpair()
@@ -1291,10 +1293,39 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
 DUAL_LOSS = {'both idle': 0, 'both header': 2, 'both payload': 9}
 
 
-def _lose_both(fds, owner, supervisor, child, watchdog, fault):
+def test_orphan_restart_requires_matching_exits_and_lock():
+    display = Display()
+    display.state = 'stopped'
+    lease = threading.Lock()
+    with ExitStack() as cleanup:
+        fds = []
+        for index in range(5):
+            cmd = 'pass' if index == 0 else 'import signal; signal.pause()'
+            proc = cleanup.enter_context(subprocess.Popen([sys.executable, '-I', '-c', cmd]))
+            if index:
+                proc.kill()
+            fd = os.pidfd_open(proc.pid)
+            cleanup.callback(os.close, fd)
+            fds.append(fd)
+        normal, owner, supervisor, receiver, watchdog = fds
+        # No valid frame descriptor is needed. Refuse before touching the pixel storage.
+        recover = partial(recover_orphaned_display, display, lease, -1, supervisor=supervisor,
+                          receiver=receiver, timeout=2)
+        with pytest.raises(RuntimeError, match='dual crash unconfirmed'):
+            recover(owner=normal, watchdog=watchdog)
+        with pytest.raises(RuntimeError, match='playback exit unconfirmed'):
+            recover(owner=owner, watchdog=receiver)
+        with pytest.raises(RuntimeError, match='session lock lost'):
+            recover(owner=owner, watchdog=watchdog)
+        assert not display.attempts and not lease.locked()
+
+
+def _lose_both(fds, owner, supervisor, child, watchdog, fault, frozen):
     # Stop the owner before killing the supervisor so neither can intervene.
     signal.pidfd_send_signal(fds[owner], signal.SIGSTOP)
     assert os.waitid(os.P_PIDFD, fds[owner], os.WSTOPPED).si_status == signal.SIGSTOP
+    if frozen:
+        signal.pidfd_send_signal(fds[child], signal.SIGSTOP)
     if fault == 'both payload':
         signal.pidfd_send_signal(fds[watchdog], signal.SIGSTOP)
     signal.pidfd_send_signal(fds[supervisor], signal.SIGKILL)
@@ -1303,6 +1334,48 @@ def _lose_both(fds, owner, supervisor, child, watchdog, fault):
         signal.pidfd_send_signal(fds[watchdog], signal.SIGKILL)
     assert not select.select([fds[child]], [], [], 0)[0]
     signal.pidfd_send_signal(fds[owner], signal.SIGKILL)
+
+
+def _check_fallback(lease, running, frame_fd, fds, owner, supervisor, child, watchdog, fallback):
+    import errno
+    import mmap
+
+    display = Display()
+    restart = display.restart
+
+    def restore():
+        assert len(select.select(list(fds.values()), [], [], 0)[0]) == 4
+        assert not lease.acquire(False)
+        restart()
+        running.value = fallback != 'failed' and (fallback != 'retry' or display.attempts > 1)
+
+    def status():
+        if fallback == 'status lost' and display.attempts:
+            raise OSError('missing status')
+        return 'running' if running.value else 'stopped'
+
+    display.restart, display.status = restore, status
+    recover = partial(recover_orphaned_display, display, lease, frame_fd, owner=fds[owner],
+                      supervisor=fds[supervisor], receiver=fds[child], watchdog=fds[watchdog], timeout=2)
+    if fallback == 'frozen':
+        with pytest.raises(RuntimeError, match='playback exit unconfirmed'):
+            recover()
+        assert not display.attempts and not running.value
+        signal.pidfd_send_signal(fds[child], signal.SIGCONT)
+    elif fallback == 'writer':
+        with mmap.mmap(frame_fd, BURST_BYTES), pytest.raises(OSError) as error:
+            recover()
+        assert error.value.errno == errno.EBUSY and not display.attempts and not running.value
+    elif fallback in ('failed', 'status lost'):
+        with pytest.raises(RuntimeError, match='display recovery unconfirmed'):
+            recover()
+        assert display.attempts == 3 and bool(running.value) == (fallback == 'status lost')
+    else:
+        recover()
+        assert running.value and display.attempts == (2 if fallback == 'retry' else 1)
+
+
+def _check_dual_exit(fds, owner, supervisor, child, watchdog, fault):
     assert select.select([fds[child]], [], [], 2)[0], 'receiver still waiting for video'
     assert select.select([fds[owner]], [], [], 1)[0]
     assert select.select([fds[watchdog]], [], [], 1)[0]
@@ -1312,16 +1385,22 @@ def _lose_both(fds, owner, supervisor, child, watchdog, fault):
     assert status in ((-signal.SIGKILL,) if fault == 'both payload' else (0, 1))
 
 
-def _lose_frame_owner(lease, running, receiver, root, video, fault):
-    # Only this isolated observer may adopt the orphaned supervisor. It never restores the display.
+def _lose_frame_owner(lease, running, receiver, root, video, fault, fallback=None, retained=None):
+    # Only this isolated observer may adopt the orphaned supervisor.
     assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0  # PR_SET_CHILD_SUBREAPER
     ctx = multiprocessing.get_context('spawn')
     service = 'restart failed' if fault == 'restart failed' else None
     mode = 'owner lost frozen' if fault == 'frozen' else 'owner lost'
+    if fallback:
+        mode = 'owner lost retained'
     try:
         with recovery_process(ctx, lease, running, mode, receiver, root=root, service_fault=service,
                               expected_exit=-signal.SIGKILL) as (owner, control, receive), \
                 socket.socket() as client, ExitStack() as cleanup:
+            if fallback:
+                frame_fd = retained.detach()
+                cleanup.callback(os.close, frame_fd)
+                reduction.send_handle(control, frame_fd, owner)
             client.settimeout(3)
             client.bind(('127.0.0.1', 0))
             control.send(client.getsockname()[1])
@@ -1339,8 +1418,14 @@ def _lose_frame_owner(lease, running, receiver, root, video, fault):
             assert not select.select(list(fds.values()), [], [], 0)[0]
             assert not running.value and not lease.acquire(False)
             if fault in DUAL_LOSS:
-                _lose_both(fds, owner, supervisor, child, watchdog, fault)
-                assert not running.value and not lease.acquire(False)
+                with ThreadPoolExecutor(max_workers=1) as injector:
+                    crash = injector.submit(_lose_both, fds, owner, supervisor, child, watchdog, fault,
+                                            fallback == 'frozen')
+                    if fallback:
+                        _check_fallback(lease, running, frame_fd, fds, owner, supervisor, child, watchdog, fallback)
+                    crash.result()
+                _check_dual_exit(fds, owner, supervisor, child, watchdog, fault)
+                assert (fallback or not running.value) and not lease.acquire(False)
                 with pytest.raises(ConnectionRefusedError):
                     socket.create_connection(address, timeout=1).close()
                 return
@@ -1367,6 +1452,32 @@ def _lose_frame_owner(lease, running, receiver, root, video, fault):
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('fault', ['responsive', 'frozen', 'restart failed', *DUAL_LOSS])
 def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
+    _check_owner_loss(stream_receiver, encoder, fault, tmp_path)
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('fault,fallback', [
+    ('both idle', 'restart'), ('both header', 'retry'), ('both payload', 'restart'),
+    ('both payload', 'frozen'), ('both payload', 'writer'), ('both payload', 'failed'),
+    ('both payload', 'status lost'),
+])
+def test_guard_orphaned_display(stream_receiver, encoder, fault, fallback, tmp_path):
+    with os.fdopen(os.memfd_create('n3-retained', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING), 'rb') as frames:
+        packets = _check_owner_loss(stream_receiver, encoder, fault, tmp_path, fallback, frames.fileno())
+        # Verify the original storage after all four exits, rollback and both refused retries.
+        raw = reference_nv12(b''.join(packet[4:] for packet in packets[:8]))
+        size = 1920 * 1620
+        assert len(raw) == 8 * size
+        for slot in range(8):
+            padded = frames.read(BURST_BYTES)
+            visible = b''.join(padded[row * 2048:row * 2048 + 1920] for row in range(1620))
+            assert visible == raw[slot * size:(slot + 1) * size]
+        if fallback not in ('frozen', 'writer'):
+            with pytest.raises(PermissionError):
+                os.pwrite(frames.fileno(), b'x', 0)
+
+
+def _check_owner_loss(stream_receiver, encoder, fault, tmp_path, fallback=None, frame_fd=None):
     packets = video_packets(encoder, 9)
     video = b''.join(packets[:8]) + packets[8][:DUAL_LOSS.get(fault, 9)]
     ctx = multiprocessing.get_context('spawn')
@@ -1377,7 +1488,9 @@ def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
         if network is not None:
             network.settimeout(5)
             assert lab_request(network, b'check') == b'active'
-        observer = ctx.Process(target=_lose_frame_owner, args=(lease, running, stream_receiver, root, video, fault))
+        retained = reduction.DupFd(frame_fd) if fallback else None
+        observer = ctx.Process(target=_lose_frame_owner, args=(lease, running, stream_receiver, root, video,
+                                                               fault, fallback, retained))
         observer.start()
         observer.join(20)
         if observer.is_alive():
@@ -1399,6 +1512,7 @@ def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
     with recovery_process(ctx, ctx.Lock(), running, 'clean', root=root) as (_, _, retry):
         assert retry() == 'file preflight conflict: shramko-n3'
     assert log.read_bytes() == contents
+    return packets
 
 
 def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None, service_fault=None):
