@@ -2442,19 +2442,21 @@ ten copies and all sixteen input and output buffers.
 | EOF after four pictures | Four completions and exit code 5. |
 | Sender goes silent partway through picture nine | Eight completions. The independent three-second deadline stopped the session. |
 | Reservation fails at any slot from 1 through 26 | All earlier reservations freed, zero submissions or completions and exit code 4. |
+| Startup fails after all 26 reservations | Zero pictures sent to the display, all 26 buffers freed and exit code 3. |
 | Picture nine's callback is missing or the release batch fails | Nine or eight completions respectively and exit code 4. |
 | The reader remains blocked after release | All ten completions arrived. The reader missed the 80 ms test deadline and the receiver exited with code 4. |
 
 Every failure prevented a retry. The watchdog stops the simulated stock
 service before launching the receiver. Even an early reservation failure
-therefore requires a service restart. In all 26 reservation failures the watchdog
-observed that restart, waited for rollback and kept the session locked
-because receiver release was unconfirmed. These cases need no video socket.
+therefore requires a service restart. Across 26 reservation failures and
+66 subsequent startup failures, the watchdog observed that restart, waited
+for simulated rollback and kept the session locked because receiver release
+was unconfirmed. These cases need no video socket.
 
 On Omarchy, separate address-space limits on the ordinary PC receiver
 forced real `malloc` failures at each slot. Each time, the receiver freed
-exactly the preceding allocations and exited with code 4. The 26 injected
-failures also passed AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer.
+exactly the preceding allocations and exited with code 4. All 92 injected
+failures passed AddressSanitizer, LeakSanitizer and UndefinedBehaviorSanitizer.
 
 All 14 synthetic x264 and NVENC playback cases passed with a private
 NetworkManager instance and virtual adapters. Set `N3_TEST_WATCHDOG_SESSION=1`
@@ -2468,13 +2470,38 @@ second input or output pool was allocated at startup. Only the synthetic
 tests exercised the silent sender.
 
 ```bash
-N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_burst_allocation_failure or (guard_requires_receiver_release and burst)'
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_burst or (guard_requires_receiver_release and burst)'
 ```
 
 The PC can join its own reader. This experiment cannot establish when
 the 0600 driver stops reading after shutdown, whether the N3 has enough
 free display memory, or whether the stock screen would recover. The
 firmware restriction remains in place.
+
+### Startup failures after reserving all 26 buffers
+
+The [watchdog test](../tests/test_linux_n3_watchdog.py) injects one
+failure per process into the [receiver's startup sequence](../tests/n3_receiver_pipeline.c).
+The PC harness frees the entire reservation even if the receiver requested
+only part of it. It also frees exactly the descriptors created before the failure.
+
+| Failed step | Operation | Descriptors freed |
+|---|---|---:|
+| 1–7 | Open and start ION, open the display, acquire the plane, set blending or register the callback | 0 |
+| 8–31 | Request, map or describe an input buffer | 0–7 |
+| 32–55 | Request, map or describe an output buffer | 8–15 |
+| 56–58 | Open or start the decoder, or create the return worker | 16 |
+| 59–66 | Prime one of the eight decoder outputs | 16 |
+
+In 59 cases the receiver had logged successful VIDEO0 setup. Step 7
+also deserves attention. Blending has succeeded when callback registration
+fails, even though the setup message is absent.
+
+An independent PC trace verified that both ends of the stop pipe closed
+and the original 26 pointers were freed in every case. Only the eight
+priming failures had a running worker. Each joined it before freeing any
+buffer. The bundled receiver exits on startup failure. The explicit cleanup
+above belongs to the simulator and cannot confirm physical display recovery.
 
 ### Memory budget on 0600
 

@@ -622,8 +622,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     release = fault in RELEASE_CASES
-    reservation_failure = fault.startswith('burst-alloc-')
-    bounded = fault in BOUNDED_CASES or reservation_failure
+    startup_failure = fault.startswith(('burst-alloc-', 'burst-init-'))
+    bounded = fault in BOUNDED_CASES or startup_failure
 
     def crash(watchdog=None):
         child = display.child
@@ -688,7 +688,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
 
         with link() as (host, pc):
             def launch(spawn):
-                if reservation_failure:
+                if startup_failure:
                     return spawn(receiver, env=dict(os.environ, N3_WATCHDOG_PROGRESS=fault), stderr=log_fd)
                 if fault == 'log-only':
                     script = "import os,time\nfor i in range(400):\n os.write(2, b'waiting\\n'); time.sleep(.01)"
@@ -1169,27 +1169,48 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
-@pytest.mark.parametrize('encoder', ['x264'])
-@pytest.mark.parametrize('slot', range(1, 27))
-def test_guard_burst_allocation_failure(stream_receiver, encoder, slot, tmp_path):
-    """No listener or sender. Reservation must fail before the first pipeline step."""
+def check_burst_startup_failure(stream_receiver, root, fault, code):
+    """No listener or sender. Each fresh supervisor must restore the service and block retry."""
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
-    root = session_tree(tmp_path)
     log = root / n3.video.DEVICE_LOG.lstrip('/')
-    with recovery_process(ctx, lease, running, f'burst-alloc-{slot}', stream_receiver,
-                          root=root) as (owner, control, receive):
+    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root) as (owner, control, receive):
         event, supervisor = receive()
         assert event == 'restart' and supervisor != owner and running.value
-        assert receive() == ('bounded exit', 'receiver exited', 4, 0)
+        assert receive() == ('bounded exit', 'receiver exited', code, 0), fault
         assert receive() == 'awaiting rollback' and not lease.acquire(False)
-        assert log.read_bytes() == f'burst reservation failed at slot {slot}, freed {slot - 1}\n'.encode()
+        contents = log.read_bytes()
         log.unlink()
         log.parent.rmdir()
         control.send('restored')
         assert receive() == 'receiver release unconfirmed'
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
         assert retry() == 'display busy'
+    return contents
+
+
+@pytest.mark.parametrize('encoder', ['x264'])
+@pytest.mark.parametrize('slot', range(1, 27))
+def test_guard_burst_allocation_failure(stream_receiver, encoder, slot, tmp_path):
+    contents = check_burst_startup_failure(stream_receiver, session_tree(tmp_path), f'burst-alloc-{slot}', 4)
+    assert contents == f'burst reservation failed at slot {slot}, freed {slot - 1}\n'.encode()
+
+
+@pytest.mark.parametrize('encoder', ['x264'])
+@pytest.mark.parametrize('steps', [range(1, 8), range(8, 32), range(32, 56), range(56, 59), range(59, 67)],
+                         ids=['display', 'input', 'output', 'decoder', 'priming'])
+def test_guard_burst_pipeline_failure(stream_receiver, encoder, steps, tmp_path):
+    root = session_tree(tmp_path)
+    for step in steps:
+        contents = check_burst_startup_failure(stream_receiver, root, f'burst-init-{step}', 3)
+        assert contents.startswith(b'burst reserved 68337664 bytes\n')
+        assert (b'VIDEO0 enabled' in contents) == (step > 7)
+        assert b'vdec: started' not in contents
+        # After seven setup calls each slot needs allocation, mapping and a descriptor.
+        descriptors = min(16, max(0, (step - 8) // 3))
+        assert contents.endswith(
+            f'burst startup failed at step {step}, joined {int(step >= 59)}, '
+            f'freed 26 buffers and {descriptors} descriptors\n'.encode())
 
 
 def check_burst_log(contents, packets, fault, confirmed):

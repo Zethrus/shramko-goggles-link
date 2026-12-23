@@ -105,6 +105,10 @@ static void prepare_stream(void)
         assert(parse_int_range(progress + 12, 1, BURST_SLOTS, &fail_slot) == 0);
         callback_case = BURST;
     }
+    if (!strncmp(progress, "burst-init-", 11)) {
+        assert(parse_int_range(progress + 11, 1, 66, &fail_at) == 0);
+        callback_case = BURST;
+    }
     if (!strcmp(progress, "burst-missing")) callback_case = BURST_MISSING;
     if (!strcmp(progress, "burst-error")) callback_case = BURST_ERROR;
     if (!strcmp(progress, "burst-blocked")) callback_case = BURST_BLOCKED;
@@ -811,12 +815,18 @@ static void check_stream(void)
 
 static void close_stream(void)
 {
-    assert(!last.held);
-    free(last.pixels);
     if (burst_test()) {
         int freed = free_buffers(burst_pixels, BURST_FRAMES);
-        assert(freed == BURST_FRAMES && burst_used == BURST_FRAMES);
+        assert(freed == BURST_FRAMES && burst_used == (fail_at ? 0 : BURST_FRAMES));
     }
+    if (fail_at) {
+        // prepare_stream opened the stop pipe, but check_stream never ran.
+        assert(close(g_sig_pipe[0]) == 0);
+        assert(close(g_sig_pipe[1]) == 0);
+        return;
+    }
+    assert(!last.held);
+    free(last.pixels);
     for (int i = 0; i < MAX_HELD_SLOTS; i++) assert(!ctx->held[i].in_use);
     for (int i = 0; i < 8; i++) {
         assert(!ctx->strm_busy[i]);

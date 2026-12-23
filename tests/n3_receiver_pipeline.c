@@ -285,8 +285,8 @@ static void run(int fault)
     int rc = init_pipeline(&c);
     // Priming begins only after thread creation succeeds, even if the first prime fails.
     int worker_started = submitted > 0;
-    if (fault) {
-        assert(rc != 0 && step == fault);
+    if (fail_at) {
+        assert(rc != 0 && step == fail_at);
     } else {
         assert(rc == 0 && step == 66 && submitted == 8);
         check_buffers();
@@ -307,10 +307,13 @@ static void run(int fault)
         assert(pthread_join(c.ret_thr, NULL) == 0);
     }
 #ifdef N3_TEST_STREAM
-    assert(submitted == 8 && c.ret_count == 0);
+    assert(!c.ret_count);
     close_stream();
-    pthread_mutex_destroy(&c.present_mtx);
-    pthread_mutex_destroy(&c.held_mtx);
+    if (!fail_at) {
+        assert(submitted == 8);
+        pthread_mutex_destroy(&c.present_mtx);
+        pthread_mutex_destroy(&c.held_mtx);
+    }
 #else
     if (!fault) assert(submitted == 9 && c.ret_count == 0);
 #endif
@@ -319,11 +322,17 @@ static void run(int fault)
     pthread_cond_destroy(&c.ret_cv);
     pthread_mutex_destroy(&c.ret_mtx);
     int freed = free_buffers(blocks, POOL_SLOTS);
-    assert(freed == allocated);
-    for (int i = 0; i < 8; i++) {
-        free(c.strm_desc[i]);
-        free(c.frm_desc[i]);
+    assert(freed == (pool_reserved ? POOL_SLOTS : allocated));
+    int descriptors = free_buffers(c.strm_desc, 8) + free_buffers(c.frm_desc, 8);
+    assert(descriptors <= allocated);
+#ifdef N3_TEST_STREAM
+    if (fail_at) {
+        assert(pool_reserved && !c.st_submitted && !c.st_pushed);
+        fprintf(stderr, "burst startup failed at step %d, joined %d, freed %d buffers and %d descriptors\n",
+                step, worker_started, freed + BURST_FRAMES, descriptors);
+        exit(3);
     }
+#endif
 }
 
 int main(int argc, char **argv)
