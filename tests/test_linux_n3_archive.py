@@ -277,6 +277,8 @@ def _check_display_headers(extract):
     irq = headers[registers].split('struct dji_lcdc_reg_irq {', 1)[1].split('};', 1)[0]
     assert 'struct dji_lcdc_reg plane_rd_done[DJI_DISP_PLANE_BLD_MAX];' in irq
     assert 'struct dji_lcdc_reg all_rd_done;' in irq
+    sys_param = headers[registers].split('struct dji_lcdc_reg_sys_param {', 1)[1].split('};', 1)[0]
+    assert 'struct dji_lcdc_reg axi_idle;' in sys_param and 'axi_idle' not in headers[display].lower()
     assert 'read_done' not in headers[display].lower() and 'rd_done' not in headers[display].lower()
     subprocess.run(['cc', '-std=c11', '-fsyntax-only', '-I', include,
                     Path(__file__).with_name('n3_display_layout.c')], check=True)
@@ -308,6 +310,9 @@ def _check_display_headers(extract):
                        ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:
         assert f'#define DISP_VOP_{name} _IOWR(DISP_IOC_MAGIC, 0x{code}, struct dji_disp_parm)' in headers[display]
     assert 'int (*get_vsync)(struct dji_vop_info *vop_info);' in headers[dss]
+    assert ('int (*port_enable)(struct dji_vop_info *vop_info, enum dji_display_port_id port_id, bool enable);'
+            in headers[dss])
+    assert 'unsigned int port_ref_cnt[DJI_DISP_TYPE_MAX];' in headers[dss]
     # The kernel consumer API takes an opaque display handle. Only pop below takes a recycle group.
     assert 'struct dji_disp_consumer;' in headers[consumer]
     assert 'extern int dji_display_wait_vsync(struct dji_disp_consumer *disp_con);' in headers[consumer]
@@ -333,6 +338,44 @@ def _check_display_headers(extract):
     assert 'enum dji_pixel_fmt pixel_format; void *user_ctx; unsigned long long ion_handle;' in headers[frame]
 
 
+def check_call(image, va, target):
+    # The reviewed 0600 ELF text segments have a 0x1000 VA to file offset difference.
+    instruction, = struct.unpack_from('<I', image, va - 0x1000)
+    expected = 0x94000000 | (((target - va) // 4) & 0x3ffffff)  # AArch64 BL
+    assert instruction == expected, hex(va)
+
+
+def _check_display_actions(extract):
+    """Inspect the six packaged examples without assuming they run on the N3."""
+    cases = json.loads(extract('disp_auto_test.json', 'etc').read_bytes())
+    assert list(cases) == [f'case{i}' for i in range(1, 7)]
+    release = 'duss_hal_display_release_plane'
+    for name, case in cases.items():
+        actions = list(case['action_group'].values())
+        video, = (a for a in actions if a['type'] == 'frame_config' and a['plane_id'] == 4)
+        width = 1440 if name == 'case5' else 1920
+        assert video['parms'] == f'0_{width}_1080_chessBoard_{width}x1080_nv12$1'
+        # The long test ends the delay loop before stopping. Others stop inside a loop.
+        tail = [a for a in actions if a['type'] != 'control_loop_end'][-7:]
+        assert [a['type'] for a in tail] == ['stop_pushframe', 'port_disable', release, release, release,
+                                             'close', 'delay']
+        assert tail[1]['parms'] == '7' and [a['parms']['plane_id'] for a in tail[2:5]] == [4, 5, 6]
+
+    # The program can take a caller-supplied config or default to a different location.
+    app = extract('test_disp', 'bin').read_bytes()
+    assert app.startswith(b'blackbox/disp_auto_test.json\0', 0x9616)
+    for call, target in [
+        (0x2a468, 0x7ada0),  # atoi after the filename separator, for fps
+        (0x2d730, 0x7af70), (0x2d91c, 0x7af80),  # timer create and destroy
+        (0x2ded8, 0x7afc0), (0x43edc, 0x7ae90), (0x2df78, 0x7afd0),  # port, plane, close
+        # Separate disp_auto_test path releases planes and deinitializes each source before port disable.
+        (0x2eab8, 0x7ae90), (0x2eaec, 0x26f00), (0x2eb34, 0x7afc0), (0x2eb68, 0x7afd0),
+    ]:
+        check_call(app, call, target)
+    osal = extract('libduml_osal.so').read_bytes()
+    check_call(osal, 0x14e38, 0x15620)  # pthread_join on the timer thread
+
+
 def _check_display_diagnostics(extract):
     """Inspect the stock scripts as text only. Their spellings disagree."""
     for name, separator, minimum in [
@@ -349,6 +392,9 @@ def _check_display_diagnostics(extract):
         assert script.count('$(getLcdcVideoPlaneCount)') >= 2 and f'$frame_diff -lt {minimum} ]' in script, name
     status = extract('test_djidss_close_user_app.sh', 'bin').read_text(encoding='utf-8')
     assert 'cat /proc/display/status | grep "user pid"' in status
+    assert 'user_apps=($@)\nunset user_apps[0]' in status
+    assert 'start ${user_apps[$app_index]}' in status
+    assert 'elif [ "$cmd" == "start" ]; then\n    recover_user_application' in status
 
 
 def _check_display_logs(extract):
@@ -402,6 +448,10 @@ def _check_usb_and_album(extract):
 
     # The profile name alone does not tell us which functions get linked.
     blocks = dict(block.split('\n', 1) for block in rules.split('\non ')[1:])
+    unconfigured = blocks['property:sys.usb.config=none']
+    assert 'setprop sys.usb.state ${sys.usb.config}' in unconfigured
+    assert not re.search(r'^\s*(?:start|restart|class_start|trigger|exec)\s', unconfigured, re.M)
+    assert 'dji_glasses' not in rules + setup and 'glasses_service' not in rules + setup
     expected = ['rndis.0', 'mass_storage.0', 'ffs.bulk', 'ffs.bulk4', 'ffs.bulk5', 'ffs.bulk6', 'ffs.bulk1']
     root = '/sys/kernel/config/usb_gadget/g1'
     assert re.findall(rf'mkdir {root}/configs/(c\.\d+)\s', rules) == ['c.1']
@@ -421,12 +471,6 @@ def _check_usb_and_album(extract):
     assert vold.startswith(b'/devices/virtual/android_usb/android0\0', 0x1b4d9)
     assert vold.startswith(b'CONFIGURED\0', 0x1a681)
     assert vold.startswith(b'DISCONNECTED\0', 0x17bf6)
-
-    # Both 0600 ELF text segments have a 0x1000 VA to file offset difference.
-    def check_call(image, va, target):
-        instruction, = struct.unpack_from('<I', image, va - 0x1000)
-        expected = 0x94000000 | (((target - va) // 4) & 0x3ffffff)  # AArch64 BL
-        assert instruction == expected, hex(va)
 
     check_call(vold, 0xbd428, 0xbc450)  # unmount
     check_call(vold, 0xbd434, 0xbd890)  # exportPC
@@ -531,7 +575,7 @@ def _check_image_paths(system, vendor):
                 assert len(re.findall(re.escape(symbol) + b'\0', image)) == (count if path == system else 0), symbol
             # Only directory entries contain these names. Computed paths remain possible.
             for name in (b'rtp_player_pipe', b'simulator_test.sh', b'player_test_script.sh',
-                         b'zv900_timing_switch_test.sh'):
+                         b'zv900_timing_switch_test.sh', b'test_djidss_close_user_app.sh'):
                 first = image.find(name)
                 if path == system:
                     assert first >= 0 and image.find(name, first + 1) == -1, name
@@ -567,6 +611,7 @@ def test_n3_archive():
             check_runtime_exports(extract)
             _check_display_headers(extract)
             _check_display_alternatives(extract)
+            _check_display_actions(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
             _check_compositor(extract)

@@ -22,6 +22,14 @@ _Static_assert(DJI_LCDC_IRQ_RD_DONE == LCDC_V4_INT_STATUS_ALL_READ_DONE, "aggreg
 _Static_assert(DJI_LCDC_IRQ_RD_DONE == 0x4 && LCDC_V4_INT_STATUS_VIDEO_READ_DONE == 0x200, "distinct reads");
 _Static_assert(DJI_LCDC_IRQ_VSYNC == 0x1 && DJI_LCDC_IRQ_CONFIG == 0x8 && DJI_LCDC_IRQ_WR_DONE == 0x400,
                "refresh, configuration and writeback");
+_Static_assert(LCDC_V4_AXI_IDLE_READMASK == 1 && LCDC_V4_AXI_IDLE_WRITEMASK == 0 &&
+               LCDC_V4_AXI_IDLE_VOLATILEMASK == 1, "one volatile controller idle bit");
+
+/* The stock display tests control an output port separately from the three planes. */
+_Static_assert(DJI_DISP_TYPE_DSI2DSI == 7 && DJI_DISP_PLANE_GRAPHIC0 == 5 && DJI_DISP_PLANE_GRAPHIC1 == 6,
+               "0600 display test IDs");
+_Static_assert(DISP_VOP_PORT_ENABLE == 0xc4204430U && DISP_VOP_PORT_DISABLE == 0xc4204431U, "port requests");
+_Static_assert(offsetof(struct dji_disp_parm, port_id) == 0x10, "output selector");
 
 _Static_assert(sizeof(struct dji_disp_parm) == 0x420, "HAL request size");
 _Static_assert(DISP_CLOSE == 0xc4204401U, "device close ioctl");

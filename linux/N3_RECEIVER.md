@@ -1791,6 +1791,45 @@ and live sink are
 `ev_45274c7f638c693d9947fed195be6d68eb6663e46fd076e89585a9709cf3d7e4`
 and `ev_be95438833d243e72a3b3f4724cc38d05a9935a520a04dc1da2b5a66e3a9d06e`.
 
+### Do the 0600 display tests show how to release the last picture?
+
+**They distinguish stopping submissions from releasing a plane.** The
+[archive check](../tests/test_linux_n3_archive.py) reads six examples
+in `/system/etc/disp_auto_test.json` from the verified 0600 cache.
+Five specify a 1920×1080 NV12 checkerboard on video plane 4. The 4:3
+example uses 1440×1080. None is a live H.264 playback result. The
+test program accepts a supplied path and otherwise refers to
+`blackbox/disp_auto_test.json`. We could not establish that it ran
+the packaged examples on this N3.
+
+The following addresses are ELF virtual addresses before rebasing.
+The [library checks](../tests/test_linux_n3_hal.py) pin the three
+reviewed binaries. No firmware program or test script ran.
+
+| Operation | Evidence and limits |
+|---|---|
+| Start submissions | In `test_disp`, the frame parser stores the rate at `0x2a478`. The suffix `$1` requests one frame per second. At `0x2d700` a zero rate selects a single push. A nonzero rate selects a timer at `0x2d730`. |
+| Stop submissions | Action 13 maps to `disp_plane_stop_pushing_frames` at `0x2d8d0`. It destroys active timers. In `libduml_osal.so`, timer destruction calls `pthread_join` at `0x14e38` on the timer thread. This wait covers the producer. It cannot confirm pixel release. |
+| Disable output | All six examples end submissions, disable port 7, release planes 4, 5 and 6, then close. The [0600 header check](../tests/n3_display_layout.c) identifies port 7 as DSI2DSI. Action 4 passes zero for enable at `0x2ded0`. The HAL at `0xcb4dc–0xcb4fc` selects the port request and checks its status without reading a returned frame list. |
+| Separate test path | In `disp_auto_test`, the release call at `0x2eab8` precedes source cleanup at `0x2eaec`, even on a logged release error. Port disable at `0x2eb34` is conditional and comes **after** the plane loop. Close follows at `0x2eb68`. |
+
+**Do not add a port toggle or a timed delay to the receiver as proof of
+release.** The bundled receiver does not control this port. The kernel
+headers track port references separately from plane ownership. The E3T
+controller also declares a single volatile, read-only AXI idle bit.
+It has no frame identity or guarantee against a later read. Neither
+sequence establishes when a particular descriptor and its pixels can
+be reused after submission or an error.
+
+REA records for the action parser and timers, port and frame arguments,
+alternate shutdown path, HAL and timer library respectively are
+`ev_5103b5a8e827a4b65d3fd77a2f4c178a5dcfa84996e5c0a2f94eab1fdfcc5ed7`,
+`ev_994775aaecd1fbb978d12c1712569913d0c78f6b5b049f3baa9b3b02d02398ee`,
+`ev_d8131b2854bde6c2ede272e2e918fa5a25d686833de3ad531e7f404194b961c2`,
+`ev_1dfabe2d12bcbb3dc48fe64ddca0499837f6eb84c1b4f8eb17c6d19a71981111`
+and `ev_be4cce1afd1e44ecacf9af26905253880856363d876fa46ded96188f33cc7d7b`.
+The action map uses the packed ELF relocations at table `0x7d050`.
+
 ### Can display diagnostics confirm a frame return?
 
 **Keep the deadline for each submitted frame.** The 0600 stock tests
@@ -2294,6 +2333,14 @@ test has a commented-out start. Each script name occurs only in the
 `/bin` directory listing. None establishes automatic recovery after a PC
 disconnect. Computed names, other IPC and the encrypted boot image remain
 outside this check.
+
+The 0600 USB rule for `sys.usb.config=none` publishes the USB state
+without starting or restarting a service. The rule alone cannot tell us
+which events a physical unplug produces. The stock display helper
+`test_djidss_close_user_app.sh` has a recovery function, but it requires
+a separate invocation with a list of applications. Its name appears only
+in the directory listing across the two images. Its default action can
+stop other display clients. Keep this script out of hardware tests.
 
 ### Can the 0600 LCD monitor restore the DJI screen?
 
@@ -3651,6 +3698,7 @@ check descriptor identity. Their callbacks, the
 the [ION notification](#can-the-ion-memory-callback-confirm-frame-release),
 the [DMA-BUF interfaces](#does-0600-expose-a-display-fence),
 [output pattern controls](#can-a-built-in-pattern-release-the-last-frame),
+[stock display tests](#do-the-0600-display-tests-show-how-to-release-the-last-picture),
 [display diagnostics](#can-display-diagnostics-confirm-a-frame-return)
 and [stock log messages](#can-a-stock-support-log-prove-a-frame-was-released)
 all leave the final hardware read unconfirmed.

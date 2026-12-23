@@ -169,7 +169,7 @@ def test_n3_receiver_elf():
     lookups, _ = _loader()
     assert not any('display_timing' in name or name in (
         'duss_hal_display_release_plane', 'duss_hal_display_close', 'duss_hal_device_close',
-        'duss_hal_display_device_close') for _, _, name in lookups)
+        'duss_hal_display_device_close', 'duss_hal_display_port_enable') for _, _, name in lookups)
     assert digest == '25cc48d09719c3696022ec1cf438022305b78432cf0244a8ea8ab1951dae203a'
     assert 'Requesting program interpreter: /system/bin/linker64]' in report
     assert needed == ['libdl.so', 'libc.so']
@@ -660,6 +660,7 @@ def check_stock_interfaces(extract, version):
         expected = {symbol for _, lib, symbol in lookups if lib == role}
         expected.update('duss_hal_' + suffix for suffix in cleanup)
         if version == '0600' and name == 'test_disp':
+            expected.add('duss_hal_display_port_enable')
             expected.update(DISPLAY_CONTROLS)
             expected.update({'duss_hal_display_get_feature', 'duss_hal_display_get_plane_order',
                              'duss_hal_display_get_property'})
@@ -789,6 +790,11 @@ def check_library(path, version=None, decoder=None):
         assert {'libduml_osal.so', 'libion.so'} <= set(needed)
         if firmware == '0600':
             assert 'libduml_util.so' in needed and 'duss_hal_mem_get_phys_addr' in exports
+            assert {'duss_hal_display_port_enable', 'display_port_enable', 'ioctl_disp_port_enable'} <= exports
+            # The enable bit selects port control 0xc4204430 or 0xc4204431, separate from plane release.
+            assert struct.unpack_from('<3I', data, 0xcb4dc - 0x1000) == (0x52888608, 0x7200027f, 0x72b88408)
+            assert struct.unpack_from('<I', data, 0xcb4ec - 0x1000) == (0x32000109,)  # orr w9, w8, #1
+            assert struct.unpack_from('<I', data, 0xcb4f4 - 0x1000) == (0x1a891101,)  # csel w1, w8, w9, ne
             assert {'ion_alloc', 'ion_import', 'ion_free'} <= _imports(report)
             # The fd import stores the supplied descriptor directly at handle offset 0x3c.
             assert struct.unpack_from('<I', data, 0x78444 - 0x1000) == (0xb9003c15,)  # str w21, [x0, #60]
