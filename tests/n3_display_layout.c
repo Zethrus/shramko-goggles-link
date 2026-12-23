@@ -17,6 +17,9 @@ _Static_assert(DJI_LCDC_IRQ_VSYNC == 0x1 && DJI_LCDC_IRQ_CONFIG == 0x8 && DJI_LC
                "refresh, configuration and writeback");
 
 _Static_assert(sizeof(struct dji_disp_parm) == 0x420, "HAL request size");
+_Static_assert(DISP_CLOSE == 0xc4204401U, "device close ioctl");
+_Static_assert(DISP_VOP_CLOSE == 0xc4204411U, "controller close ioctl");
+_Static_assert(DISP_VOP_RELEASE_PLANE == 0xc4204461U, "plane release ioctl");
 _Static_assert(DISP_VOP_PUSH_FRAME == 0xc4204462U, "push ioctl");
 _Static_assert(offsetof(struct dji_disp_parm, frame_buffer.user_ctx) == 0x90, "descriptor");
 _Static_assert(offsetof(struct dji_disp_parm, frame_buffer.ion_handle) == 0x98, "ION token");

@@ -203,7 +203,8 @@ def _check_display_headers(extract):
             assert member.name.rsplit('/', 1)[-1] != 'dji_lcdc.h'
             body = archive.extractfile(member).read()
             assert b'stop_next_frame_completion' not in body, member.name
-            if b'dji_fb_frame_node' in body or b'dji_fb_inout_queue' in body:
+            if any(name in body for name in (b'dji_fb_frame_node', b'dji_fb_inout_queue',
+                                             b'disp_dev_deinit', b'disp_vop_deinit')):
                 assert member.name == dss, member.name
             if b'dji_disp_consumer' in body or b'dji_display_wait_vsync' in body:
                 assert member.name == consumer, member.name
@@ -243,6 +244,9 @@ def _check_display_headers(extract):
                     Path(__file__).with_name('n3_display_layout.c')], check=True)
     for name in (display, dss, frame, eventpoll):
         headers[name] = ' '.join(headers[name].split())
+    assert 'int disp_dev_deinit(struct dji_display_device *disp_dev, struct file *filp);' in headers[dss]
+    assert 'int disp_vop_deinit(struct dji_display_device *disp_dev, struct dji_disp_parm *disp_parm);' in headers[dss]
+    assert 'int (*plane_release)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id);' in headers[dss]
     proc = headers[dss].split('struct dji_display_proc {', 1)[1].split('};', 1)[0]
     for entry in ('status', 'plane', 'irqs'):
         assert f'struct proc_dir_entry *{entry};' in proc
@@ -500,6 +504,7 @@ def _check_image_paths(system, vendor):
             for name in (b'\xd0\x0d\xfe\xed', b'cma=', b'linux,cma',
                          b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
                          b'dji_display_wait_vsync', b'dji_display_stop', b'dji_display_deinit',
+                         b'disp_dev_deinit', b'disp_vop_deinit',
                          b'/proc/display/irqs', b'extra_blending'):
                 assert image.find(name) == -1, (path.name, name)
 

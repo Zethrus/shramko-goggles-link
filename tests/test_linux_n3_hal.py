@@ -28,6 +28,10 @@ HAL_FUNCTIONS = {
     'ion_custom_export_share_handle': (0x76390, 176), 'ion_custom_import_share_handle': (0x76440, 176),
     'ion_custom_sync': (0x764f0, 148), 'duss_hal_attach_ion_mem': (0x76b20, 420),
     'duss_hal_attach_disp': (0xbcc60, 348), 'platform_disp_hal_class_get': (0xc8fd0, 740),
+    'platform_disp_hal_dev_get': (0xc6db0, 44), 'duss_hal_core_register_device': (0x692c0, 1864),
+    'duss_hal_core_unregister_device': (0x69aa0, 416), 'duss_hal_device_close': (0x6a010, 856),
+    'duss_hal_display_device_close': (0xbcf70, 136), 'duss_hal_display_close': (0x643e0, 44),
+    'display_destroy': (0xc0de0, 324), 'ioctl_disp_close': (0xc9dc0, 224),
     'duss_hal_display_get_feature': (0x64410, 44), 'display_get_feature': (0xc1420, 240),
     'ioctl_disp_get_feature': (0xc9ea0, 1104),
     'duss_hal_display_get_plane_order': (0x648a0, 48), 'display_get_plane_order': (0xc3c90, 8),
@@ -162,8 +166,9 @@ def test_n3_export_filter():
 def test_n3_receiver_elf():
     report, needed, digest = _elf(DIST / 'n3_video0_rx')
     lookups, _ = _loader()
-    assert not any('display_timing' in name or name in ('duss_hal_display_release_plane', 'duss_hal_display_close')
-                   for _, _, name in lookups)
+    assert not any('display_timing' in name or name in (
+        'duss_hal_display_release_plane', 'duss_hal_display_close', 'duss_hal_device_close',
+        'duss_hal_display_device_close') for _, _, name in lookups)
     assert digest == '25cc48d09719c3696022ec1cf438022305b78432cf0244a8ea8ab1951dae203a'
     assert 'Requesting program interpreter: /system/bin/linker64]' in report
     assert needed == ['libdl.so', 'libc.so']
@@ -659,6 +664,7 @@ def check_stock_interfaces(extract, version):
             expected = {'register_frame_cycle_callback', 'push_frame', 'wait_sync_signal', 'release_plane', 'close'}
             if name == 'libdisp_eng.so':
                 _check_display_queue(extract, report, needed)
+                assert 'duss_hal_device_close' in _imports(report)
                 assert _imports(report) & DISPLAY_CONTROLS == {'duss_hal_display_output_src_set'}
             elif name == 'libOmxPanoVideoSink.so':
                 assert b'OMX.dji.iv_renderer.yuv.panoramic\0' in path.read_bytes()
@@ -742,6 +748,9 @@ def check_library(path, version=None, decoder=None):
             # Default allocation and status paths both load 0xff04 (mov w25 / w19).
             assert struct.unpack_from('<I', data, 0x770a8 - 0x1000) == (0x529fe099,)
             assert struct.unpack_from('<I', data, 0x78870 - 0x1000) == (0x529fe093,)
+            # Shared references skip device close. Even after close and unregister the wrapper returns zero.
+            assert struct.unpack_from('<I', data, 0xbcfc8 - 0x1000) == (0x350000a8,)  # cbnz w8, 0xbcfdc
+            assert struct.unpack_from('<I', data, 0xbcfec - 0x1000) == (0x2a1f03e0,)  # mov w0, wzr
             assert {'duss_log_gen_head', 'duss_log_print'} <= _imports(report)
             for message in (b'D: [%d-%d]: Userspace pushframe: 0x%lx', b'D: [%d-%d]: Userspace popframe: 0x%lx',
                             b'I: [%d-%d]: Recycle frame: 0x%lx', b'I: [%d-%d]: release recycle %d frames'):

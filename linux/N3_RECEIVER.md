@@ -1273,10 +1273,10 @@ cannot confirm that every frame was returned.
 | Final close with a worker | At 0xc13d4–0xc13e8 the library sets the stop flag, calls `duss_osal_task_join` and frees the task without checking the join result. The task library calls `pthread_join` at 0xfe38. Close also ignores the driver close result at 0xc13fc. |
 
 The [archive and index checks](../tests/test_linux_n3_hal.py) cross-check
-59 exported display functions. The 0600 and 0900 indexes agree on
+the exported display and device functions. The 0600 and 0900 indexes agree on
 their addresses, sizes and normalized signatures. Both inventories give
 the same full SHA-256 for `libduml_osal.so`. The internal worker is outside
-those 59 functions. These comparisons cannot establish kernel behavior
+that set. These comparisons cannot establish kernel behavior
 or identical display timing across releases.
 
 The [shutdown simulation](#shutdown-with-outstanding-frames) keeps explicit
@@ -1289,6 +1289,37 @@ respectively are `ev_e7b36f1f362ee2cf2f7223c869d49139418b6e9568ea9e8dee7c5e8f0cd
 `ev_e5f256440375c17ae86e24a4abf46b4b9691bcf4ed90b67a059b5568691c5da2`
 and `ev_b926325f0c53d0a9f78e81ea7bcf65ac395d9f39c508c37fc67fa3efa8ded98d`.
 The null argument and error path were checked in AArch64 disassembly.
+
+### Can closing the device confirm the last frame was released?
+
+**No independent confirmation reaches the caller through this path.**
+The [0600 headers](../tests/n3_display_layout.c) distinguish plane release
+(`0xc4204461`), controller close (`0xc4204411`) and device close
+(`0xc4204401`). The last request takes a zeroed block. The HAL reads
+the ioctl status and never inspects the returned block for frame identities.
+
+| 0600 path in `libduml_hal.so` | What a zero result can mean |
+|---|---|
+| `duss_hal_display_device_close` at `0xbcf70` | Another reference can skip close at `0xbcfc8`. On the final shared reference the wrapper calls generic close and unregister without checking either result. It sets the return value to zero at `0xbcfec`. |
+| `duss_hal_device_close` at `0x6a010` | The generic device has its own reference count. With more than one reference it only decrements the count. On the last open reference it can propagate the registered destructor's error. |
+| `display_destroy` at `0xc0de0` | The destructor registered by `platform_disp_hal_dev_get` ignores all four controller close results. It returns the result of `ioctl_disp_close` at `0xc0e78`. That helper reports −1001 on ioctl failure and ignores descriptor close errors on success. |
+
+The 0600 stock engine's only direct calls to generic device close are
+at `0x4548` and `0x505c` during open failure cleanup. Neither checks
+the result. Its [normal close](#does-the-stock-display-engine-confirm-frame-release)
+changed size on 0900 despite matching HAL signatures. The
+[archive checks](../tests/test_linux_n3_archive.py) found declarations
+for `disp_dev_deinit` and `disp_vop_deinit` only in `dji_dss.h` and no
+literal names in the system or vendor images. Whether the built-in
+driver waits for the last read remains unknown. Keep
+[retry blocked](#can-explicit-plane-release-and-close-confirm-shutdown)
+when device close is the only evidence.
+
+REA records for the wrapper, destructor, registration and engine call sites
+are `ev_ecac06366f3ee8c4ef7f7b5a8bd48b8ea2606b89d10c6ed1073b70a21078c4aa`,
+`ev_2dedd5d6ba6b0d1da4a0ac0f960175a51085ada024fa6e6e627fb7a157e81bb5`,
+`ev_af322df65b041eb2ac42a0924302e2206d59216a748da64bd1b1cef0b31043ea`
+and `ev_95a2044d54f777d44355c84ef0e27e39d842a68a0993294e3c699e5372f2c80f`.
 
 ### Can a display signal confirm the last hardware read?
 
@@ -1381,7 +1412,7 @@ monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
 The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
-exports alongside the 59 display exports. Of 587 binaries in each of the
+exports alongside the display and device exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
 private worker behaves on 0900 or when either kernel finishes a DMA read.
@@ -3033,8 +3064,9 @@ distinguish these [close outcomes](#does-display-close-wait-for-callbacks).
 | Zero with driver confirmation but a blocked return reader | Cleared | Refused |
 | Zero with driver confirmation and no active readers | Cleared | Allowed |
 
-The driver confirmation is a test input. The 0600 close implementation
-discards the driver result. In the blocked case a real PC thread held
+The driver confirmation is a test input. Neither controller close nor
+[device close](#can-closing-the-device-confirm-the-last-frame-was-released)
+supplies it on 0600. In the blocked case a real PC thread held
 three descriptor addresses beyond the mock close and missed the join
 deadline. Each failure exited with code 4 before normal pool cleanup.
 The [watchdog tests](../tests/test_linux_n3_watchdog.py) also repeated
