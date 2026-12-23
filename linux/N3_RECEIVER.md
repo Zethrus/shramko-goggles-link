@@ -2538,6 +2538,48 @@ of a physical picture. The session lock therefore stays held.
 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_burst_startup_death
 ```
 
+### Service restart after a startup crash
+
+The [restart tests](../tests/test_linux_n3_watchdog.py) kill both the
+receiver and its supervisor after blending (step 6), worker creation
+(58) or final priming (66). The independent guard then tries to restart
+the simulated display service. Each of the six cases runs at all three
+points.
+
+| Simulated outcome | Restart attempts | Guard result |
+|---|---:|---|
+| Service stays stopped | 3 | Display recovery unconfirmed |
+| Service starts but every status request fails | 3 | Display recovery unconfirmed |
+| Restart acknowledgement lost, fresh status reports running | 1 | Receiver release unconfirmed |
+| Service starts on the second attempt | 2 | Receiver release unconfirmed |
+| Restart completes after rollback | 1 | Display recovery unconfirmed |
+| Running status arrives after rollback | 1 | Display recovery unconfirmed |
+
+The delayed cases hold the request open until rollback finishes. The
+first delayed status test exposed an early release of the guard's local
+display lock. The shared session lock still prevented another launch.
+The [guard and supervisor](../tests/n3_display_watchdog.py) now release
+the local lock only when the outstanding operation finishes. A late reply
+cannot change the recovery result.
+
+In all 18 cases another process tried to start a session during rollback
+and again afterward. Both attempts returned `display busy`. Even a fresh
+running status cannot confirm that the killed receiver released its
+display buffers. A separate run repeated all six outcomes just after
+blending with the supervisor killed and the receiver paused, then with
+the receiver killed and the supervisor frozen. All 12 cases produced
+the same rollback and retry decisions. These tests make no claim about
+a picture on the N3.
+
+The following command also checks rollback with a private NetworkManager
+and virtual adapters. The test verifies the original profiles, device state,
+IPv4 addresses and routes and checks that no checkpoint remains. Omit the
+environment variable to simulate network rollback.
+
+```bash
+N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_burst_restart_failure
+```
+
 ### Memory budget on 0600
 
 **Capacity is unknown.** With the HUD disabled, the
@@ -3023,7 +3065,9 @@ on the PC. The [startup checks](#host-loss-during-a-display-service-request)
 bound display service waits. The [launcher tests](#host-loss-during-receiver-launch)
 cover host loss before, during and after process creation. The
 [independent recovery process](#recovery-after-supervisor-death) covers
-supervisor loss during a full local session after checkpoint renewal.
+supervisor loss during a full local session after checkpoint renewal and
+[failed or delayed service restarts](#service-restart-after-a-startup-crash)
+after a startup crash.
 The [host network helper](n3_network.py) also checks for leftover addresses
 and its checkpoint before reporting successful rollback.
 

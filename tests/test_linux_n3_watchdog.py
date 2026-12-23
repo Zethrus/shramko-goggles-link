@@ -617,10 +617,12 @@ def session_tree(root):
     return root
 
 
-def guarded_run(lease, running, control, fault, receiver=None, renewal=None, root=None):
+def guarded_run(lease, running, control, fault, receiver=None, renewal=None, root=None, service_fault=None):
     """The simulated files, service state and outer lock survive supervisor death."""
     display = Display()
     stop, restart = display.stop, display.restart
+    service_fault = service_fault or fault
+    resume = threading.Event() if service_fault in ('late restart', 'late status') else None
     release = fault in RELEASE_CASES
     pause_startup = fault.startswith('burst-pause-')
     startup_failure = pause_startup or fault.startswith(('burst-alloc-', 'burst-init-'))
@@ -642,13 +644,23 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             crash()
 
     def restore_service():
+        if service_fault == 'late restart':
+            control.send(('restart', os.getpid()))
+            assert resume.wait(25)
+            restart()
+            running.value = True
+            return
         restart()
-        running.value = fault != 'restart failed'
+        running.value = service_fault != 'restart failed' and not (service_fault == 'retry' and display.attempts == 1)
         control.send(('restart', os.getpid()))
+        if service_fault == 'lost reply':
+            raise OSError('simulated lost restart acknowledgement')
 
     def status():
         assert not lease.acquire(False), 'display released before status check'
-        if fault == 'status lost' and display.attempts:
+        if service_fault == 'late status' and display.attempts:
+            assert resume.wait(25)
+        if service_fault == 'status lost' and display.attempts:
             raise OSError('simulated missing confirmation')
         return 'running' if running.value else 'stopped'
 
@@ -756,6 +768,15 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         control.send('awaiting rollback')
         if not control.poll(20) or control.recv() != 'restored':
             raise RuntimeError('network recovery unconfirmed')
+        if resume is not None:
+            # Complete the outstanding request only after the guard has exhausted recovery.
+            pending = display.pending
+            held = display.lock.locked() and not pending.done()
+            resume.set()
+            pending.result(timeout=1)
+            assert display.lock.acquire(timeout=1)
+            display.lock.release()
+            control.send(('late reply', held))
 
     def stage(tmp):
         name = 'n3_video0_rx.b64' if fault == 'startup' else 'v0.log'
@@ -789,9 +810,9 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
 
 
 @contextmanager
-def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *, root=None):
+def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *, root=None, service_fault=None):
     local, remote = ctx.Pipe()
-    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal, root))
+    guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal, root, service_fault))
     guard.start()
     remote.close()
 
@@ -1177,13 +1198,19 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry()[0] == 'restart' and retry() == (0, {})
 
 
-def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None):
+def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None, service_fault=None):
     """No listener or sender. Require a service restart, rollback and a blocked retry."""
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     log = root / n3.video.DEVICE_LOG.lstrip('/')
-    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root) as (owner, control, receive), \
+    with recovery_process(ctx, lease, running, fault, stream_receiver, root=root,
+                          service_fault=service_fault) as (owner, control, receive), \
             ExitStack() as cleanup:
+        network = None
+        if service_fault and os.getenv('N3_TEST_WATCHDOG_SESSION') == '1':
+            network = cleanup.enter_context(network_lab())
+            network.settimeout(5)
+            assert lab_request(network, b'check') == b'active'
         if loss:
             event, supervisor, receiver = receive()
             assert event == 'paused' and len({owner, supervisor, receiver}) == 3
@@ -1201,7 +1228,7 @@ def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None):
             else:
                 signal.pidfd_send_signal(parent_fd, signal.SIGSTOP if loss == 'frozen' else signal.SIGKILL)
         event, restored_by = receive()
-        assert event == 'restart' and running.value
+        assert event == 'restart'
         if loss and loss != 'receiver':
             assert restored_by == owner and len(select.select([child_fd, parent_fd], [], [], 0)[0]) == 2
         else:
@@ -1209,12 +1236,27 @@ def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None):
             if loss == 'receiver':
                 assert restored_by == supervisor
             assert receive() == ('bounded exit', 'receiver exited', code, 0), fault
+        attempts = {'restart failed': 3, 'status lost': 3, 'retry': 2}.get(service_fault, 1)
+        for _ in range(1, attempts):
+            assert receive() == ('restart', owner)
         assert receive() == 'awaiting rollback' and not lease.acquire(False)
+        assert bool(running.value) == (service_fault not in ('restart failed', 'late restart'))
+        if service_fault:
+            with recovery_process(ctx, lease, running, 'clean') as (_, _, competing):
+                assert competing() == 'display busy'
+        if network is not None:
+            assert lab_request(network, b'check') == b'active'
+            cleanup.close()  # Closing the lab verifies rollback before we acknowledge it.
         contents = log.read_bytes()
         log.unlink()
         log.parent.rmdir()
         control.send('restored')
-        assert receive() == 'receiver release unconfirmed'
+        if service_fault in ('late restart', 'late status'):
+            assert receive() == ('late reply', True) and running.value
+        if service_fault in ('restart failed', 'status lost', 'late restart', 'late status'):
+            assert receive() == 'display recovery unconfirmed'
+        else:
+            assert receive() == 'receiver release unconfirmed'
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
         assert retry() == 'display busy'
     return contents
@@ -1257,6 +1299,17 @@ def test_guard_burst_startup_death(stream_receiver, encoder, loss, tmp_path):
         assert contents.endswith(f'paused after startup step {step}\n'.encode())
         assert (b'VIDEO0 enabled' in contents) == (step >= 7)
         assert (b'vdec: started' in contents) == (step == 66)
+
+
+@pytest.mark.parametrize('encoder', ['x264'])
+@pytest.mark.parametrize('service_fault', ['restart failed', 'status lost', 'lost reply', 'retry',
+                                           'late restart', 'late status'])
+def test_guard_burst_restart_failure(stream_receiver, encoder, service_fault, tmp_path):
+    root = session_tree(tmp_path)
+    for step in (6, 58, 66):  # Blending, worker creation and final priming.
+        contents = check_burst_startup_failure(stream_receiver, root, f'burst-pause-{step}', -signal.SIGKILL,
+                                               'both', service_fault)
+        assert contents.endswith(f'paused after startup step {step}\n'.encode())
 
 
 def check_burst_log(contents, packets, fault, confirmed):

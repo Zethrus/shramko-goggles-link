@@ -371,8 +371,11 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
     stop_requested = markers.startswith(b'S')
     try:
         if stop_requested:
-            with display.lock:
+            display.lock.acquire()
+            try:
                 _recover(display, None)
+            finally:
+                _release_when_idle(display)
     finally:
         # Check rollback even if the display failed to restart.
         conflict = conflict or monitor.conflict()
@@ -423,17 +426,21 @@ def _launch(display, host, launch, created, deadline):
     return None
 
 
+def _release_when_idle(display):
+    # Returning a timeout cannot cancel a service operation already in progress.
+    pending = display.pending
+    if pending is not None and not pending.done():
+        pending.add_done_callback(lambda _: display.lock.release())
+    else:
+        display.lock.release()
+
+
 def _finish(display, created):
     try:
         if created is not None:
             _recover(display, None if created.cancelled() else created.result())
     finally:
-        # Returning a timeout cannot cancel a service operation already in progress.
-        pending = display.pending
-        if pending is not None and not pending.done():
-            pending.add_done_callback(lambda _: display.lock.release())
-        else:
-            display.lock.release()
+        _release_when_idle(display)
 
 
 def supervise(display, host, launch, *, startup, idle, on_progress=None, monitor=_monitor):
