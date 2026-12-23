@@ -76,9 +76,27 @@ _Static_assert(offsetof(duss_disp_blend_t, hoffset) == 16 && offsetof(duss_disp_
 _Static_assert(STRM_DESC_SZ == 456 && FRM_DESC_SZ == 816, "unexpected descriptor sizes");
 
 static rx_ctx_t *ctx;
-static void *blocks[16];
-static int allocated, submitted;
+enum { POOL_SLOTS = 16 };
+static void *blocks[POOL_SLOTS];
+static int pool_reserved, allocated, submitted;
 static size_t pool_bytes;
+
+static size_t pool_block_size(int slot)
+{
+    return slot < 8 ? 1048576 : 3346432;
+}
+
+static int free_buffers(void **buffers, int count)
+{
+    int freed = 0;
+    for (int i = 0; i < count; i++) {
+        if (!buffers[i]) continue;
+        free(buffers[i]);
+        buffers[i] = NULL;
+        freed++;
+    }
+    return freed;
+}
 
 static void *test_calloc(size_t count, size_t size)
 {
@@ -96,7 +114,7 @@ static int dev_open(const char *name, void *config, void **out)
         uint32_t expected[20] = {0, 1};
         void *callbacks[] = {cb_strm_empty, cb_frame_start, cb_frame_full, cb_vdec_error, ctx, ctx, ctx, ctx};
         memcpy(expected + 2, callbacks, sizeof callbacks);
-        assert(allocated == 16 && !memcmp(config, expected, sizeof expected));
+        assert(allocated == POOL_SLOTS && !memcmp(config, expected, sizeof expected));
         for (int i = 0; i < 8; i++)
             assert(ctx->strm_va[i] == blocks[i] && ctx->frm_va[i] == blocks[i + 8]);
     } else {
@@ -166,9 +184,9 @@ static int register_pop(void *dev, int8_t plane, void *cb, void *user)
 static int allocate(void *dev, void **handle, size_t bytes, uint32_t alignment, uint32_t heap_id, uint32_t flags)
 {
     assert(!strcmp(dev, "/dev/ion0") && alignment == 0x80 && !heap_id && !flags);
-    assert(allocated < 16 && bytes == (allocated < 8 ? 1048576 : 3346432));
+    assert(allocated < POOL_SLOTS && bytes == pool_block_size(allocated));
     if (fail()) return -1;
-    blocks[allocated] = malloc(bytes);
+    if (!pool_reserved) blocks[allocated] = malloc(bytes);
     assert(blocks[allocated]);
     pool_bytes += bytes;
     *handle = &blocks[allocated++];
@@ -259,7 +277,7 @@ static void run(int fault)
     };
     ctx = &c;
     fail_at = fault;
-    step = allocated = submitted = g_stop = 0;
+    step = pool_reserved = allocated = submitted = g_stop = 0;
     pool_bytes = 0;
 #ifdef N3_TEST_STREAM
     prepare_stream();
@@ -300,7 +318,8 @@ static void run(int fault)
     pthread_mutex_destroy(&c.strm_mtx);
     pthread_cond_destroy(&c.ret_cv);
     pthread_mutex_destroy(&c.ret_mtx);
-    for (int i = 0; i < allocated; i++) free(blocks[i]);
+    int freed = free_buffers(blocks, POOL_SLOTS);
+    assert(freed == allocated);
     for (int i = 0; i < 8; i++) {
         free(c.strm_desc[i]);
         free(c.frm_desc[i]);

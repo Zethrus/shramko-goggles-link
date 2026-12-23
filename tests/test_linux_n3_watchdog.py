@@ -1170,7 +1170,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
 
 
 @pytest.mark.parametrize('encoder', ['x264'])
-@pytest.mark.parametrize('slot', range(1, 11))
+@pytest.mark.parametrize('slot', range(1, 27))
 def test_guard_burst_allocation_failure(stream_receiver, encoder, slot, tmp_path):
     """No listener or sender. Reservation must fail before the first pipeline step."""
     ctx = multiprocessing.get_context('spawn')
@@ -1193,7 +1193,7 @@ def test_guard_burst_allocation_failure(stream_receiver, encoder, slot, tmp_path
 
 
 def check_burst_log(contents, packets, fault, confirmed):
-    assert contents.startswith(b'burst reserved 33177600 bytes\nion: open+start ok\n')
+    assert contents.startswith(b'burst reserved 68337664 bytes\nion: open+start ok\n')
     if confirmed:
         raw = reference_nv12(b''.join(packet[4:] for packet in packets[:10]))
         size = 1920 * 1080 * 3 // 2
