@@ -2262,6 +2262,24 @@ buffers to return and the test receiver to exit cleanly. The two requests
 share a 200 ms deadline. The single-picture and plane-release tests use
 this same check once the original receiver confirms release.
 
+The harness watches the decoder's process descriptor and the guard's
+control pipe together. It checks the exit status before forwarding the
+second sample. These four failures each leave the session locked and
+the local test listener closed.
+
+| Failure during the second picture | What the test verifies |
+|---|---|
+| Decoder stops after writing both pixels | The guard times out while the decoder still holds the buffer. The harness then kills and reaps the stopped decoder. |
+| Decoder dies after writing both pixels | The expected brightness values arrive, but the process dies before returning the buffer. The harness discards the sample. |
+| H.264 frame ends one byte early | The decoder receives only one complete picture, reports no second sample and exits with code 5. |
+| Pixel report ends one byte early | The decoder returns both buffers and exits successfully. The guard rejects the incomplete sample. |
+
+Run these four cases with both encoders on localhost.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_supervisor_loss and probe'
+```
+
 Tests without video still supply scripted observations to exercise missing
 and late replies. Screen visibility and button response are simulated in
 all cases. The test clip models recovery after
@@ -2294,6 +2312,10 @@ timeout to 120 seconds. The isolated network returned to its original
 state with no checkpoint remaining. The simulated display service stayed
 up and the buttons responded, but the repeated video sample kept the
 session locked.
+
+All four decoder failure cases also blocked retries before and after
+checkpoint renewal. In each run the isolated network returned to its
+original state and the test reaped the replacement decoder.
 
 The recovery process must survive. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the

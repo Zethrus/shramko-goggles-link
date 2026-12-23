@@ -13,7 +13,8 @@ static sem_t available[8];
 static int recovery, attempts, output_index;
 static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
-static int automatic, client, watchdog, sample_pattern;
+static int automatic, client, watchdog;
+static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
@@ -178,7 +179,12 @@ static int display(void *dev, int8_t plane, void *desc)
         const uint8_t *y = ctx->frm_va[i];
         y += 540 * ctx->stride;
         uint8_t pair[] = {y[480], y[1440]};
-        assert(write(STDOUT_FILENO, pair, sizeof pair) == sizeof pair);
+        int second = ctx->st_decoded == 2;
+        ssize_t count = second && !strcmp(sample_pattern, "probe short reply") ? 1 : 2;
+        assert(write(STDOUT_FILENO, pair, count) == count);
+        // Both pixels can arrive even if the last buffer never comes back.
+        if (second && !strcmp(sample_pattern, "probe stalled")) raise(SIGSTOP);
+        if (second && !strcmp(sample_pattern, "probe crashed")) raise(SIGKILL);
         return return_display_frame(dev, plane, desc);
     }
     if (callback_case != PINNED) {
@@ -531,7 +537,7 @@ static void check_stream(void)
 
     unsigned long clean = 0;
     automatic = getenv("N3_AUTO_RECOVERY") != NULL;
-    sample_pattern = getenv("N3_TEST_PATTERN") != NULL;
+    sample_pattern = getenv("N3_TEST_PATTERN");
     assert(!sample_pattern || (!automatic && !watchdog));
     const char *interval = getenv("N3_REFUSAL_INTERVAL");
     if (interval) {
@@ -585,6 +591,7 @@ static void check_stream(void)
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
             assert(!ctx->st_errors && !ctx->st_gated && !ctx->st_dropped && !ctx->st_skipped && !ctx->st_idr_req);
             if (sample_pattern) {
+                if (clean == 1) _Exit(5);  // EOF during the second picture.
                 assert(clean == 2);
                 return;
             }

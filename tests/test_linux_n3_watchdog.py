@@ -536,6 +536,13 @@ FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-ov
 FIRST_PICTURE = (True, True, b'\x10\xeb')
 NEXT_PICTURE = (True, True, b'\xeb\x10')
 BAD_PATTERNS = {'frozen picture': FIRST_PICTURE[2], 'wrong pattern': b'\xeb\xeb'}
+PROBE_FAILURES = {
+    'probe stalled': (-signal.SIGKILL, NEXT_PICTURE[2]),
+    'probe crashed': (-signal.SIGKILL, NEXT_PICTURE[2]),
+    'probe truncated frame': (5, b''),
+    'probe short reply': (0, NEXT_PICTURE[2][:1]),
+}
+VIDEO_FAILURES = (*BAD_PATTERNS, *PROBE_FAILURES)
 
 
 def check_recovery_video(receiver, encoder, fault, lease, control, receive):
@@ -547,35 +554,55 @@ def check_recovery_video(receiver, encoder, fault, lease, control, receive):
     elif fault != 'frozen picture':
         source += ",hflip=enable='eq(n,1)'"
     cmd[cmd.index('-i') + 1] = source + ',format=nv12'
-    units = n3.video.split_aus(bytearray(subprocess.check_output(cmd, timeout=20)), flush=True)
-    assert len(units) == 2
+    first, second = n3.video.split_aus(bytearray(subprocess.check_output(cmd, timeout=20)), flush=True)
     with socket.socket() as listener, socket.socket() as client:
         listener.bind(('127.0.0.1', 0))
         listener.listen(1)
+        address = listener.getsockname()
         client.bind(('127.0.0.1', 0))
         client.settimeout(2)
-        env = {'N3_FIRST': str(client.getsockname()[1]), 'N3_TEST_PATTERN': '1'}
+
+        def send_picture(unit, *, truncate=False):
+            assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
+            packet = n3.video.frame_au(unit)
+            client.sendall(packet[:-1] if truncate else packet)
+
+        env = {'N3_FIRST': str(client.getsockname()[1]), 'N3_TEST_PATTERN': fault}
         with subprocess.Popen([receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as probe:
             try:
-                client.connect(listener.getsockname())
+                listener.close()
+                client.connect(address)
                 assert n3.feedback(client) == b'N3H\x01'
                 control.send('restored')
-                for index, unit in enumerate(units):
-                    assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
-                    client.sendall(n3.video.frame_au(unit))
-                    if index == 0:
-                        assert select.select([probe.stdout], [], [], 2)[0]
-                        sample = os.read(probe.stdout.fileno(), 2)
-                        assert sample == FIRST_PICTURE[2]
-                    else:
-                        client.shutdown(socket.SHUT_WR)
-                        sample, _ = probe.communicate(timeout=2)
-                        assert probe.returncode == 0
-                        assert sample == BAD_PATTERNS.get(fault, NEXT_PICTURE[2])
-                    control.send((True, True, sample))
+                send_picture(first)
+                assert select.select([probe.stdout], [], [], 2)[0]
+                sample = os.read(probe.stdout.fileno(), 2)
+                assert sample == FIRST_PICTURE[2]
+                control.send((True, True, sample))
+
+                send_picture(second, truncate=fault == 'probe truncated frame')
+                client.shutdown(socket.SHUT_WR)
+                # A complete sample on stdout can precede buffer release. Wait for exit or guard timeout.
+                fd = os.pidfd_open(probe.pid)
+                try:
+                    ready = select.select([fd, control], [], [], 1)[0]
+                finally:
+                    os.close(fd)
+                assert ready and (control in ready) == (fault == 'probe stalled')
+                if control in ready:
+                    stopped = os.waitid(os.P_PID, probe.pid, os.WSTOPPED | os.WNOHANG | os.WNOWAIT)
+                    assert stopped and stopped.si_status == signal.SIGSTOP and not lease.acquire(False)
+                    probe.kill()
+                sample, _ = probe.communicate(timeout=2)
+                expected = (0, BAD_PATTERNS.get(fault, NEXT_PICTURE[2]))
+                assert (probe.returncode, sample) == PROBE_FAILURES.get(fault, expected)
+                if control not in ready:
+                    control.send((True, True, sample) if probe.returncode == 0 else None)
             finally:
                 if probe.poll() is None:
                     probe.kill()
+        with pytest.raises(ConnectionRefusedError):
+            socket.create_connection(address, timeout=1).close()
 
 
 def session_tree(root):
@@ -1044,7 +1071,7 @@ def test_guard_during_startup(fault):
 
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('fault', ('responsive', 'suspended', 'restart failed', 'status lost',
-                                   *BAD_PATTERNS) + FILE_CONFLICTS)
+                                   *VIDEO_FAILURES) + FILE_CONFLICTS)
 def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
     video = b''.join(five_packets(encoder))
     ctx = multiprocessing.get_context('spawn')
@@ -1112,7 +1139,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
         else:
             assert receive() == 'awaiting rollback' and running.value
             check_recovery_video(stream_receiver, encoder, fault, lease, control, receive)
-            if fault in BAD_PATTERNS:
+            if fault in VIDEO_FAILURES:
                 assert receive() == 'display recovery unconfirmed' and running.value
             else:
                 status, exits = receive()
@@ -1123,7 +1150,7 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             socket.create_connection(address, timeout=1).close()
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault in ('restart failed', 'status lost', *BAD_PATTERNS) or fault in FILE_CONFLICTS:
+        if fault in ('restart failed', 'status lost', *VIDEO_FAILURES) or fault in FILE_CONFLICTS:
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
@@ -1718,7 +1745,7 @@ def test_watchdog_session_sender_crash(stream_receiver, monkeypatch, frozen, bot
 
 @watchdog_session
 @pytest.mark.parametrize('encoder', ['pipewire'])
-@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'frozen picture'])
+@pytest.mark.parametrize('fault', ['responsive', 'suspended', 'frozen picture', *PROBE_FAILURES])
 def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
     from test_linux_n3_pipewire import generated_monitor
 
@@ -1762,7 +1789,7 @@ def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
                 sender.close()
         # Only a successful namespace exit confirms the original snapshot and no checkpoint.
         check_recovery_video(stream_receiver, 'nvenc', fault, lease, events, receive)
-        if fault == 'frozen picture':
+        if fault in VIDEO_FAILURES:
             assert receive() == 'display recovery unconfirmed' and running.value
         else:
             status, exits = receive()
@@ -1770,7 +1797,7 @@ def test_watchdog_session_supervisor_loss(stream_receiver, monkeypatch, fault):
             assert exits[receiver] == (-signal.SIGKILL if fault == 'suspended' else -signal.SIGTERM)
 
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
-        if fault == 'frozen picture':
+        if fault in VIDEO_FAILURES:
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
