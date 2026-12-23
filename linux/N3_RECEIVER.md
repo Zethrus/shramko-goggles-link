@@ -1449,6 +1449,40 @@ REA import and cleanup records are
 `ev_afcdd63dac931398382b3d3662135fc74d689daf00d08e1c7c26727ceb928339`
 and `ev_a6df7e9a9d5d507ac4a0b4141f10aae9adf8a2b42fd09400ba95719fad37b082`.
 
+### Does the camera library keep a second owner alive?
+
+**No second owner was identified.** The [camera library checks](../tests/test_linux_n3_hal.py)
+match the complete file hash and all 1,935 indexed function records for
+`libdcam_base.so` across 0600 and 0900. The 0600 archive contains a
+wrapper for importing a file descriptor. Its presence alone cannot show
+that a stock process calls it or retains an independent reference.
+
+| Path in the 0600 library | Static evidence at ELF addresses |
+|---|---|
+| Import | `vmem_import_fd_dbg` at `0xc0fd0` passes the supplied fd directly to `duss_hal_mem_import_fd` at `0xc1000`. A zero fd or a failed import reaches `abort` or `exit(1)` at `0xc12b4` or `0xc12bc`. |
+| Copy | `frame_buffer_cp` frees the destination's previous allocation at `0x7e1cc`, allocates another at `0x7e2cc`, maps both buffers and copies pixels at `0x7e728` between two memory sync calls. This gives the copy its own storage. |
+| Free | `frame_buffer_free_vmem` passes the handle at offset `0x20` to `vmem_free_dbg` at `0x7b1b4` and clears the field on success. The latter calls HAL free at `0xbfcbc` and increments a statistics counter. No display completion check was found. |
+| Shutdown | `vmem_uninit` reports allocation statistics, then calls memory device stop and close at `0xc09e4` and `0xc09f8`. These calls carry no picture identity. |
+
+The only two references REA found to the import wrapper are in unwind
+metadata. No direct branch targets it in the camera code. Both literal
+occurrences of its name in the [0600 system image](../tests/test_linux_n3_archive.py)
+are in this library. The vendor image has none. Neither index shows a
+caller stub. The library's `recvmsg` at `0x17f810` belongs to a netlink
+task with no control buffer for file descriptors. Indirect calls remain
+possible.
+
+Keep the [independent owner](#keeping-a-picture-after-receiver-death) in
+the PC test. The camera copy cannot protect the original pixels or
+descriptor after receiver loss, and the import wrapper's failure path
+can terminate its caller.
+
+REA records for ownership, references, copy and receive respectively are
+`ev_251feca20c22511ae3ed46dd6802b0309da25687b405c6fa04fb48d677f558a3`,
+`ev_5199cf7a16781f167c6b041e246c558e604b8b9b39df111a5c93344de5686c25`,
+`ev_95333bd4829d5a74307fea01066d65b2ec74af496b44edc88628130705381a99`
+and `ev_60a861bf2340a85ad42188a3a21c63466139db33a8ea6322c2a8809eb02de904`.
+
 ### Does 0600 expose a display fence?
 
 **No verified completion signal emerged from the stock display path.**

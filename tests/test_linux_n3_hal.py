@@ -598,6 +598,37 @@ def _check_stock_player(extract):
     assert {'ff_http_protocol', 'ff_mpegts_demuxer', 'ff_h264_mp4toannexb_bsf', 'ff_aac_decoder'} <= objects
 
 
+def _check_camera_memory(extract):
+    """Separate the exported camera fd wrapper from the ordinary frame copy and free paths."""
+    camera = extract('libdcam_base.so')
+    data = camera.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == 'bfd35fde9128133a535727a19bdc6a297ab33026333acc2ab0e552454fadcd75'
+    report, needed, _ = _elf(camera)
+    assert 'libduml_hal.so' in needed
+    assert {'vmem_import_fd_dbg', 'vmem_free_dbg', 'frame_buffer_free_vmem', 'frame_buffer_cp'} <= _exports(report)
+    imports = _imports(report)
+    assert {'duss_hal_mem_import_fd', 'duss_hal_mem_free', 'duss_hal_mem_map', 'duss_hal_mem_sync'} <= imports
+    assert not any(name.startswith('duss_hal_display_') for name in imports)
+    assert data.count(b'vmem_import_fd_dbg\0') == 2
+
+    # Direct AArch64 B/BL targets in this pinned .text only. Indirect calls remain possible.
+    branches = {}
+    for pc in range(0x4d2e0, 0x1b7b80, 4):
+        op, = struct.unpack_from('<I', data, pc - 0x1000)
+        if op & 0x7c000000 == 0x14000000:
+            displacement = op & 0x03ffffff
+            if displacement & 0x02000000:
+                displacement -= 0x04000000
+            branches[pc] = pc + 4 * displacement
+    assert 0xc0fd0 not in branches.values()  # vmem_import_fd_dbg
+    assert [pc for pc, target in branches.items() if target == 0x1b8e70] == [0xc1000]  # HAL import_fd
+    assert (branches[0xc12b4], branches[0xc12bc]) == (0x1b7c80, 0x1b7c90)  # abort, exit
+    assert (branches[0x7b1b4], branches[0xbfcbc]) == (0x1b8550, 0x1b8e30)  # vmem_free_dbg, HAL free
+    # frame_buffer_cp frees the destination, allocates, maps both, syncs, copies and syncs again.
+    assert [branches[pc] for pc in (0x7e1cc, 0x7e2cc, 0x7e3d4, 0x7e4b8, 0x7e660, 0x7e728, 0x7e734)] == [
+        0x1b8540, 0x1b8520, 0x1b8580, 0x1b8580, 0x1b85a0, 0x1b7d80, 0x1b85a0]
+
+
 def check_stock_interfaces(extract, version):
     """Compare stock examples and the task provider without running any of them."""
     osal = extract('libduml_osal.so')
@@ -650,7 +681,7 @@ def check_stock_interfaces(extract, version):
         imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_mem_(\w+)', report))
         assert {'register_free_cb', 'import', 'share', 'free'} <= imports
         assert 'unregister_free_cb' not in imports
-        assert 'duss_hal_mem_import_fd' in _imports(_elf(extract('libdcam_base.so'))[0])
+        _check_camera_memory(extract)
         for name, digest in [
             ('libdisp_eng.so', '6eb53a7d3398b901da21fe32c6cd953ccd5ecfb7cb573e140aafcc3baab32370'),
             ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
@@ -866,6 +897,8 @@ def _check_candidates(rows, data):
         next(reader)
         for binary, _, _, size, _, name in reader:
             binaries.add(binary)
+            if name == 'vmem_import_fd_dbg':
+                assert (binary, size) == ('libdcam_base.so', '756')
             if name == 'receiveFrame':
                 usb_receivers.append((binary, int(size)))
             if name in DISPLAY_CONTROLS and int(size) == 16:
@@ -946,7 +979,7 @@ def test_n3_hal_function_indexes():
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
                                              'libduml_fb.so', 'liblw_compositor.so', 'libdfb_utils.so', 'libbufferque.so',
-                                             DECODER, 'libdisp_eng.so', 'libffmpeg4.so')}
+                                             DECODER, 'libdisp_eng.so', 'libffmpeg4.so', 'libdcam_base.so')}
         large = {name: [] for name in (DECODER, 'vsi_h264_testdec', 'vsi_jpeg_testdec')}
         functions = {}
         with gzip.open(io.BytesIO(data), 'rt', encoding='utf-8') as stream:
@@ -980,7 +1013,7 @@ def test_n3_hal_function_indexes():
     for index in (old, new):
         assert [name for name, _, _ in (index[bridge] - common).elements()] == ['lt9611_bind']
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
-                           ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129),
+                           ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129), ('libdcam_base.so', 1935),
                            ('libewbsp_usbeng.so', 61), ('libmirror_control.so', 128),
                            ('librtpts_demuxer.so', 443), ('libWorkModeLocalPlayback.so', 27),
                            ('libduml_fb.so', 85), ('liblw_compositor.so', 476), ('libdfb_utils.so', 77), ('libbufferque.so', 90),

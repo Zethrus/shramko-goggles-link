@@ -518,8 +518,9 @@ def _check_image_paths(system, vendor):
             requests = re.findall(rb'dji\.glasses_service(.{0,2})', image)
             assert sorted(requests) == ([b' 0'] * 6 + [b' 1', b'=0', b'=1'] if path == system else [])
             assert image.find(b'init.svc.dji_glasses') == -1
-            # The MDC counts are accounted for inside the source and simulator libraries.
-            for symbol, count in ((b'gls_player_play_file', 2), (b'player_set_data_source', 10),
+            # Both occurrences of the camera wrapper name belong to libdcam_base.so.
+            for symbol, count in ((b'vmem_import_fd_dbg', 2),
+                                  (b'gls_player_play_file', 2), (b'player_set_data_source', 10),
                                   (b'_ZN8EwAddons9UsbEngine12receiveFrameEP17duss_frame_buffer', 1),
                                   (b'_ZN8EwAddons9UsbEngine9pushFrameEP17duss_frame_buffer', 2),
                                   (b'mirror_control_downward_get_entry', 1),
