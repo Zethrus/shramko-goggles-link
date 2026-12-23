@@ -118,6 +118,44 @@ def _system_image(package, target):
     return version
 
 
+def _check_display_irqs(hdmi):
+    """Distinguish controller, output and plane state in the 0600 bridge's DWARF."""
+    module = hdmi.read_bytes()
+    assert hashlib.sha256(module).hexdigest() == '193a66170fe367c64f30b2d1cbbe2bdcddfdd83f59ead151280142bd0db5e8de'
+    env = dict(os.environ, LC_ALL='C')
+    info = subprocess.check_output(['readelf', '-wi', hdmi], text=True, env=env)
+    # Scope each member to its parent type. The string table alone loses that distinction.
+    types = {}
+    for entry in re.split(r'\n +<1><', info):
+        if '(DW_TAG_structure_type)' in entry:
+            header, *members = entry.split('(DW_TAG_member)')
+            match = re.search(r'DW_AT_name\s+.*: (\w+)$', header, re.M)
+            if match:
+                types[match[1]] = members
+    for name, fields in {
+        'dji_lcdc_device': {'stop_next_frame_completion': 32},
+        'dji_vop_device': {'vop_planes': 3088, 'irq_cnt_rd_done': 10440},
+        'dji_plane_status_info': {'cfg_frame_node': 552, 'dma_frame_node': 560,
+                                  'plane_inout_queue': 568, 'frame_repeat': 588},
+        'dji_lcdc_reg_irq': {'all_rd_done': 80, 'plane_rd_done': 112, 'disp_vsync': 240},
+        'dji_lcdc_vop_plat_ops': {'bld_irq_handle': 0, 'nbld_irq_handle': 8},
+        'dji_output_ops': {'hpd_change_cb_register': 96, 'vblank_tick': 112},
+        'lt9611_dev': {'output_dev': 16, 'hdmi_hpd_callback': 200},
+    }.items():
+        for field, offset in fields.items():
+            member, = (m for m in types[name] if f': {field}\n' in m)
+            assert re.search(rf'DW_AT_data_member_location:\s+{offset}$', member, re.M), (name, field)
+
+    # lt9611_bind registers the GPIO handler. The output table has a hot-plug hook but no vblank hook.
+    relocations = subprocess.check_output(['readelf', '-Wr', hdmi], text=True, env=env)
+    assert re.search(r'^0+2d90\s+.*R_AARCH64_CALL26\s+.*request_threaded_irq \+ 0$', relocations, re.M)
+    data = relocations.split("Relocation section '.rela.data'", 1)[1].split('\n\n', 1)[0]
+    # lt9611_output_funcs begins at .data + 0x18 in this module.
+    assert re.search(r'^0+78\s+.*R_AARCH64_ABS64\s+.*\.text \+ 444$', data, re.M)
+    assert not re.search(r'^0+88\s', data, re.M)
+    assert module[0x71f8 + 0x88:0x71f8 + 0x90] == bytes(8)
+
+
 def _check_display_headers(extract):
     """Cross-check the 0600 kernel build and declarations without loading any modules."""
     kernel_headers = extract('kheaders.ko', 'lib/modules')
@@ -133,6 +171,7 @@ def _check_display_headers(extract):
     assert {line.split()[-1] for line in debug.splitlines() if 'buildin_frame' in line} == {
         'buildin_frame', 'dji_disp_buildin_frame'}
     assert 'buildin_frame' not in subprocess.check_output(['readelf', '-Ws', hdmi], text=True)
+    _check_display_irqs(hdmi)
     data = kernel_headers.read_bytes()
     assert hashlib.sha256(data).hexdigest() == 'e7ce123e87928c50f3484a966609f38a0b87922bc721902868ffdf99dd8aee4b'
     start = data.index(b'\xfd7zXZ\x00')
@@ -144,10 +183,12 @@ def _check_display_headers(extract):
     resv = './include/linux/dma-resv.h'
     release = './include/generated/utsrelease.h'
     config = './include/generated/autoconf.h'
+    e3t = './include/soc/dji/display/dji_lcdc_e3t.h'
+    registers = './include/soc/dji/display/dji_lcdc_reg.h'
     uapi = ('video/dji_display.h', 'video/dji_display_timing.h', 'video/dji_framebuffer.h', 'video/dji_panel.h',
             'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
             'linux/dma-buf.h', 'linux/sync_file.h')
-    wanted = {'./include/uapi/' + name for name in uapi} | {dss, eventpoll, dma, resv, release, config}
+    wanted = {'./include/uapi/' + name for name in uapi} | {dss, eventpoll, dma, resv, release, config, e3t, registers}
     headers = {}
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         for member in archive:
@@ -177,6 +218,11 @@ def _check_display_headers(extract):
         path = include / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(headers['./include/uapi/' + name], encoding='utf-8')
+    (include / 'dji_lcdc_e3t.h').write_text(headers[e3t], encoding='utf-8')
+    irq = headers[registers].split('struct dji_lcdc_reg_irq {', 1)[1].split('};', 1)[0]
+    assert 'struct dji_lcdc_reg plane_rd_done[DJI_DISP_PLANE_BLD_MAX];' in irq
+    assert 'struct dji_lcdc_reg all_rd_done;' in irq
+    assert 'read_done' not in headers[display].lower() and 'rd_done' not in headers[display].lower()
     subprocess.run(['cc', '-std=c11', '-fsyntax-only', '-I', include,
                     Path(__file__).with_name('n3_display_layout.c')], check=True)
     for name in (display, dss, frame, eventpoll):

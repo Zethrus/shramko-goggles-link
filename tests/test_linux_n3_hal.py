@@ -755,6 +755,13 @@ def test_n3_hal_function_indexes():
     modules = {k for k in old if k.endswith('.ko')}
     assert len(modules) == 54 and modules == {k for k in new if k.endswith('.ko')}
     assert {k for k in modules if old[k] != new[k]} == {'hdmi_lt9611.ko', 'kheaders.ko'}
+    bridge = 'hdmi_lt9611.ko'
+    common = old[bridge] & new[bridge]
+    assert common.total() == 80
+    assert {'lt9611_lcdc_cb_register', 'lt9611_irq_thread_handler', 'lt9611_handle_hpd_event'} <= {
+        name for name, _, _ in common}
+    for index in (old, new):
+        assert [name for name, _, _ in (index[bridge] - common).elements()] == ['lt9611_bind']
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
                            ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129),
                            ('librtpts_demuxer.so', 443), ('libWorkModeLocalPlayback.so', 27),

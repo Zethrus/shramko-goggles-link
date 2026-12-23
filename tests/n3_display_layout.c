@@ -5,8 +5,16 @@
 #include <sys/ioctl.h>
 #include <sys/types.h>
 #include <video/dji_display.h>
+#include <dji_lcdc_e3t.h>
 #include <linux/dma-buf.h>
 #include <linux/sync_file.h>
+
+/* E3T interrupt status bits describe events, not which submitted buffer has retired. */
+_Static_assert(DJI_DISP_PLANE_VIDEO == 4 && DJI_DISP_PLANE_BLD_MAX == 8, "video plane");
+_Static_assert(DJI_LCDC_IRQ_RD_DONE == LCDC_V4_INT_STATUS_ALL_READ_DONE, "aggregate read completion");
+_Static_assert(DJI_LCDC_IRQ_RD_DONE == 0x4 && LCDC_V4_INT_STATUS_VIDEO_READ_DONE == 0x200, "distinct reads");
+_Static_assert(DJI_LCDC_IRQ_VSYNC == 0x1 && DJI_LCDC_IRQ_CONFIG == 0x8 && DJI_LCDC_IRQ_WR_DONE == 0x400,
+               "refresh, configuration and writeback");
 
 _Static_assert(sizeof(struct dji_disp_parm) == 0x420, "HAL request size");
 _Static_assert(DISP_VOP_PUSH_FRAME == 0xc4204462U, "push ioctl");

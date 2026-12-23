@@ -1430,6 +1430,63 @@ found no separate kernel or display module. The archive test verifies
 the [recorded digest](../docs/research/n3/n3-0600-decoding-player-evidence.json)
 of the encrypted `normal.img` boot container and leaves it unopened.
 
+### Can a read-done interrupt identify the last use of a buffer?
+
+**The 0600 headers distinguish video reads from refresh and writeback.**
+They leave open whether the controller can read the same frame again.
+Keep waiting for a matching frame return in the PC model. A change in a
+read counter alone cannot justify freeing or reusing the pixels.
+
+The [archive test](../tests/test_linux_n3_archive.py) extracts the E3T
+definitions from `include/soc/dji/display/dji_lcdc_e3t.h` in the verified
+kernel headers. The [compile check](../tests/n3_display_layout.c) compares
+the main LCD controller's interrupt status bits without accessing hardware.
+
+| Status bit | Meaning in the header |
+|---|---|
+| `0x001` | Display vsync |
+| `0x004` | All reads done. The generic `DJI_LCDC_IRQ_RD_DONE` name selects this bit. |
+| `0x008` | Next configuration |
+| `0x200` | Video read done |
+| `0x400` | Writeback done |
+
+The following offsets are bytes within debug types in `hdmi_lt9611.ko`.
+They describe software structures. They do not establish which interrupts
+the running driver enables or how it assigns each plane.
+
+| Scope | Evidence from the 0600 build |
+|---|---|
+| Interrupt definitions | `dji_lcdc_reg_irq` separates `all_rd_done` at 80, eight `plane_rd_done` entries at 112 and `disp_vsync` at 240. These entries describe registers. The public plane enum assigns video ID 4. |
+| Output | `dji_vop_device` has nine plane records at 3088 and a single `irq_cnt_rd_done` at 10440. |
+| Plane | `dji_plane_status_info` has distinct configured and DMA frame nodes at 552 and 560, a queue at 568 and a repeat count at 588. |
+| Controller | `stop_next_frame_completion` belongs to `dji_lcdc_device` at 32. There is no submitted descriptor in that field. |
+
+**The HDMI bridge handles connection changes.** In the 0600 module,
+`lt9611_bind` registers a GPIO interrupt handler at `.text+0x2d90`.
+The handler at `0x3464` reads the bridge over I²C and calls
+`lt9611_handle_hpd_event` at `0x14f8`. The latter passes the output device
+and hot-plug state to a callback. The initial `lt9611_output_funcs` table
+has a relocation for hot-plug registration at `.data+0x78` targeting
+`lt9611_lcdc_cb_register` at `.text+0x444`. Its vertical blank slot at
+`.data+0x88` is zero with no relocation. Neither observation demonstrates
+a frame return. The [0600 and 0900 indexes](../tests/test_linux_n3_hal.py)
+match 80 of 81 normalized function records in this module, including all
+three callback routines. Only the `lt9611_bind` record differs.
+
+For a matching driver, trace `dji_lcdc_vop_plat_ops.bld_irq_handle` through
+the DMA frame change, repeat handling and queue removal. Check that the
+driver cannot select that frame again before returning its `user_ctx` on
+normal pop or explicit release. The available module describes the hook
+but lacks the implementation. The public display event list has no
+read-done event.
+
+REA records for binding, interrupt handling, hot-plug delivery and callback
+registration respectively are
+`ev_e6607d46037e2548f2a81b10035ad36766c4ea7e07f0d5bd45d1b51fa0f1c712`,
+`ev_385cfc10c5140b11f8b5bcd67afbe8c5075c5ebea23a676960c2cf8911c8e131`,
+`ev_f85c270fc005d5211a5fc524880b993d93a11f5e4555ac35e4506bca0c055878`
+and `ev_84b7851a9e26493a3a48ad0722bafb59721bdc09b04bee94d5e97aa5e37968fc`.
+
 ### Is there a matching public driver for 0600?
 
 The 2026-12-22 search found no matching implementation in
@@ -2547,6 +2604,8 @@ the [DMA-BUF interfaces](#does-0600-expose-a-display-fence),
 [display diagnostics](#can-display-diagnostics-confirm-a-frame-return)
 and [stock log messages](#can-a-stock-support-log-prove-a-frame-was-released)
 all leave the final hardware read unconfirmed.
+The [read-done interrupt definitions](#can-a-read-done-interrupt-identify-the-last-use-of-a-buffer)
+separate video reads from refresh but leave frame retirement unresolved.
 The [0600 kernel build](#which-kernel-contains-the-0600-display-driver)
 narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted
