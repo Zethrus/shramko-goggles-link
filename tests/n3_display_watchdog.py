@@ -93,20 +93,26 @@ def _monitor(host, frames, deadline, idle, on_progress):
             on_progress(count)
 
 
-def process_monitor(host, frames, deadline, idle, on_progress):
+def process_monitor(host, frames, deadline, idle, on_progress, *, owner=None):
     """Keep receiver ownership in the parent if the watchdog dies or hangs."""
     events, writer = socket.socketpair(type=socket.SOCK_SEQPACKET)
     cmd = [sys.executable, '-I', __file__, str(frames), str(deadline), str(idle)]
     with events, writer, subprocess.Popen(cmd, stdin=host, stdout=writer, pass_fds=(frames,)) as watchdog:
         writer.close()
+        poller = select.poll()
+        poller.register(events, select.POLLIN)
+        if owner is not None:
+            # Watch for peer death without consuming the receiver's acknowledgements.
+            poller.register(owner, select.POLLRDHUP)
         try:
             while True:
                 # Give the watchdog time to report its own timeout first.
-                events.settimeout(max(0, deadline - time.monotonic()) + 0.5)
-                try:
-                    event = events.recv(4096)
-                except TimeoutError:
+                ready = poller.poll(500 + max(0, int((deadline - time.monotonic()) * 1000)))
+                if not ready:
                     return 'watchdog stalled'
+                if owner is not None and any(fd == owner.fileno() for fd, _ in ready):
+                    return 'frame owner lost'
+                event = events.recv(4096)
                 if not event:
                     return 'watchdog lost'
                 if event.strip(b'.'):

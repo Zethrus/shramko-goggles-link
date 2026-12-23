@@ -3273,9 +3273,51 @@ All four decoder failure cases also blocked retries before and after
 checkpoint renewal. In each run the isolated network returned to its
 original state and the test reaped the replacement decoder.
 
-The recovery process must survive. These checks use a simulated display
+The recovery process must survive to verify the display and release the
+session lock. These checks use a simulated display
 and a shared lock on one Linux PC. They do not establish recovery on the
 N3 after physical USB loss or a visible return to the normal DJI screen.
+
+### What happens if the frame owner dies during playback?
+
+**The surviving supervisor stops playback and leaves retry blocked.**
+The [supervisor](../tests/n3_display_watchdog.py) watches the owner's
+Unix socket for a hangup alongside the watchdog's progress messages.
+It leaves acknowledgements for the receiver to read. Losing the owner
+ends monitoring even if no further picture arrives.
+
+The [owner-loss test](../tests/test_linux_n3_watchdog.py) sends eight
+complete pictures and part of the ninth. At that point the receiver
+has counted eight local returns and the [owner](#ten-pictures-without-reusing-display-memory)
+still holds all eight display descriptors. The test kills the owner
+with the video socket open. A separate observer adopts the supervisor
+to check its exit without helping it recover.
+
+| Condition | Observed result |
+|---|---|
+| Responsive receiver | The supervisor stopped the receiver with `SIGTERM` and closed the listener. |
+| Frozen receiver and watchdog | The supervisor stopped both processes. The receiver required `SIGKILL`. |
+| Simulated display restart fails | The supervisor attempted three restarts and exited with failure. |
+
+In all three cases the receiver and watchdog had exited before the first
+restart attempt, within the two-second test deadline. The ordinary idle
+timeout is five seconds. Even when the simulated service restarted, the
+supervisor reported failure. After network rollback the original lock
+blocked a second session in a clean tree. A new lock with the original
+tree also failed preflight and preserved the interrupted session's log.
+
+The six x264 and NVENC runs used isolated NetworkManager and virtual
+interfaces. Nine additional loopback runs replayed these cases from
+each of the three Liftoff keyframes.
+
+```bash
+N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py::test_guard_frame_owner_loss
+```
+
+The owner's descriptor addresses disappear when it dies. Stopping the
+remaining processes cannot confirm a final hardware read. These checks
+require a surviving supervisor and cannot block a new launcher that has
+neither the original lock nor the session directory.
 
 ### Can explicit plane release and close confirm shutdown?
 

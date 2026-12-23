@@ -15,12 +15,15 @@ import time
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 from linux import n3_linux as n3
-from n3_display_watchdog import FRAME_BYTES, FrameOwner, _FileWatch, guard_session, process_monitor, supervise
+from n3_display_watchdog import (
+    FRAME_BYTES, FrameOwner, _FileWatch, _reap_adopted, guard_session, process_monitor, supervise,
+)
 from n3_loopback import run_recovery
 from test_linux_n3_video import (
     build_receiver_test, reference_nv12, run_idr_trial, stream_receiver as stream_receiver, x264_command,
@@ -641,6 +644,10 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     display = Display()
     stop, restart = display.stop, display.restart
     service_fault = service_fault or fault
+    owner_loss = fault in ('owner lost', 'owner lost frozen')
+    freeze = fault in ('suspended', 'owner lost frozen')
+    if owner_loss:
+        fault = 'burst-stall'  # No further submissions to reveal a broken owner connection.
     resume = threading.Event() if service_fault in ('late restart', 'late status') else None
     release = fault in RELEASE_CASES
     pause_startup = fault.startswith('burst-pause-')
@@ -648,12 +655,15 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
     bounded = fault in BOUNDED_CASES or startup_failure
     frame_fd = None
 
-    def crash(watchdog=None):
+    def arm(watchdog):
         child = display.child
-        if child and fault == 'suspended':
+        if child and freeze:
             child.send_signal(signal.SIGSTOP)
             os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
         control.send(('armed', os.getpid(), child and child.pid, watchdog and watchdog.pid))
+
+    def crash(watchdog=None):
+        arm(watchdog)
         assert control.poll(5) and control.recv() == 'crash'
         os.kill(os.getpid(), signal.SIGKILL)
 
@@ -712,7 +722,10 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                 return
             if bounded:
                 if fault == 'burst-stall' and returned == 8:
-                    control.send('eight returns')
+                    if owner_loss:
+                        arm(watchdog)
+                    else:
+                        control.send('eight returns')
                 return  # The receiver must stop independently of the host and its control pipe.
             if release:
                 pc.write(b'S')
@@ -784,7 +797,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                 return
             if fault in ('clean', 'ui check'):
                 pc.write(b'S')
-            reason = supervise(display, host, launch, startup=10, idle=5, monitor=process_monitor,
+            monitor = partial(process_monitor, owner=display.frame.receiver) if display.frame else process_monitor
+            reason = supervise(display, host, launch, startup=10, idle=5, monitor=monitor,
                                on_progress=progress)
             if bounded:
                 control.send(('bounded exit', reason, display.child.returncode, returned))
@@ -878,7 +892,8 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
 
 
 @contextmanager
-def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *, root=None, service_fault=None):
+def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *, root=None, service_fault=None,
+                     expected_exit=0):
     local, remote = ctx.Pipe()
     guard = ctx.Process(target=guarded_run, args=(lease, running, remote, fault, receiver, renewal, root, service_fault))
     guard.start()
@@ -897,7 +912,7 @@ def recovery_process(ctx, lease, running, fault, receiver=None, renewal=None, *,
             if guard.is_alive():
                 guard.kill()
                 guard.join(2)
-            assert guard.exitcode == 0
+            assert guard.exitcode == expected_exit
             guard.close()
 
 
@@ -1264,6 +1279,86 @@ def test_guard_supervisor_loss(stream_receiver, encoder, fault, tmp_path):
             assert retry() == 'display busy'
         else:
             assert retry()[0] == 'restart' and retry() == (0, {})
+
+
+def _lose_frame_owner(lease, running, receiver, root, video, fault):
+    # Only this isolated observer may adopt the orphaned supervisor. It never restores the display.
+    assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0  # PR_SET_CHILD_SUBREAPER
+    ctx = multiprocessing.get_context('spawn')
+    service = 'restart failed' if fault == 'restart failed' else None
+    mode = 'owner lost frozen' if fault == 'frozen' else 'owner lost'
+    try:
+        with recovery_process(ctx, lease, running, mode, receiver, root=root, service_fault=service,
+                              expected_exit=-signal.SIGKILL) as (owner, control, receive), \
+                socket.socket() as client, ExitStack() as cleanup:
+            client.settimeout(3)
+            client.bind(('127.0.0.1', 0))
+            control.send(client.getsockname()[1])
+            phase, address = receive()
+            assert phase == 'listen'
+            client.connect(address)
+            assert n3.feedback(client) == b'N3H\x01'
+            client.sendall(video)
+            phase, supervisor, child, watchdog = receive()
+            assert phase == 'armed' and len({owner, supervisor, child, watchdog}) == 4
+            fds = {}
+            for pid in (owner, supervisor, child, watchdog):
+                fds[pid] = os.pidfd_open(pid)
+                cleanup.callback(os.close, fds[pid])
+            assert not select.select(list(fds.values()), [], [], 0)[0]
+            assert not running.value and not lease.acquire(False)
+            if fault == 'frozen':
+                signal.pidfd_send_signal(fds[watchdog], signal.SIGSTOP)
+            signal.pidfd_send_signal(fds[owner], signal.SIGKILL)
+            # Keep the video socket open. Neither a sender disconnect nor the five-second idle timer may help.
+            assert receive(2) == ('restart', supervisor)
+            assert len(select.select([fds[child], fds[watchdog]], [], [], 0)[0]) == 2
+            if service:
+                assert receive() == receive() == ('restart', supervisor)
+            else:
+                killed = signal.SIGKILL if fault == 'frozen' else signal.SIGTERM
+                assert receive() == ('bounded exit', 'frame owner lost', -killed, 8)
+            assert select.select([fds[supervisor]], [], [], 2)[0]
+            assert os.waitstatus_to_exitcode(os.waitpid(supervisor, 0)[1]) == 1
+            assert bool(running.value) == (service is None) and not lease.acquire(False)
+            with pytest.raises(ConnectionRefusedError):
+                socket.create_connection(address, timeout=1).close()
+    finally:
+        assert not _reap_adopted(), 'surviving playback process after owner loss'
+
+
+@pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
+@pytest.mark.parametrize('fault', ['responsive', 'frozen', 'restart failed'])
+def test_guard_frame_owner_loss(stream_receiver, encoder, fault, tmp_path):
+    packets = video_packets(encoder, 9)
+    video = b''.join(packets[:8]) + packets[8][:9]
+    ctx = multiprocessing.get_context('spawn')
+    lease, running = ctx.Lock(), ctx.RawValue('b', True)
+    root = session_tree(tmp_path)
+    lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
+    with lab as network:
+        if network is not None:
+            network.settimeout(5)
+            assert lab_request(network, b'check') == b'active'
+        observer = ctx.Process(target=_lose_frame_owner, args=(lease, running, stream_receiver, root, video, fault))
+        observer.start()
+        observer.join(20)
+        if observer.is_alive():
+            observer.kill()
+            observer.join(2)
+        assert observer.exitcode == 0
+        observer.close()
+        if network is not None:
+            assert lab_request(network, b'check') == b'active'
+    log = root / n3.video.DEVICE_LOG.lstrip('/')
+    contents = log.read_bytes()
+    assert b'vdec: started' in contents and b'mock plane 4 released' not in contents
+    # Test the surviving lock and leftover session directory independently.
+    with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
+        assert retry() == 'display busy'
+    with recovery_process(ctx, ctx.Lock(), running, 'clean', root=root) as (_, _, retry):
+        assert retry() == 'file preflight conflict: shramko-n3'
+    assert log.read_bytes() == contents
 
 
 def check_burst_startup_failure(stream_receiver, root, fault, code, loss=None, service_fault=None):
