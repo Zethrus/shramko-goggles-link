@@ -58,12 +58,13 @@ Only Goggles 3 are supported by this launcher. Integra and Goggles 2 go through 
 assessment was reported by the owner. Linux identifies the headset model from USB metadata.
 It does not read the installed firmware version.
 
-| Check on the Omarchy PC | Result | What remains unknown |
+| Check | Result | What remains unknown |
 |---|---|---|
 | Hyprland capture, RTX 3060 NVENC and N3 framing | Two [five-minute Liftoff flights](#liftoff-endurance-results) each delivered all 18,000 1080p frames to localhost without a restart. [Four deliberate resets](#liftoff-reset-comparison) each reproduced pauses at the PipeWire source. | Exact origin of the source pauses, Uncrashed recovery, headset decoding, visible frame rate and motion-to-display latency |
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 answered 12 of 12 pings in each of [two five-minute Liftoff tests](#check-n3-connectivity-during-a-simulator-flight). The revised helper verified restoration after DHCP retries. | Video receiver availability and display recovery after a stream |
-| [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether the N3 decoder and display work on `0600` |
+| [Stock N3 Album](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4) | With USB disconnected, the N3 played the entire six-second 1080p60 H.264 test MP4 from microSD. Menu controls worked afterward. | Displayed frame rate, live input and stream recovery |
+| [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether this receiver can decode and display live video on `0600` |
 | [0600 Assistant cache](N3_RECEIVER.md#verified-0600-assistant-cache) | The reconstructed system image matched the recorded hash. Its libraries export all 17 DJI functions and match all 56 versioned Android imports. | Runtime loading, buffer and callback compatibility, visible video and recovery |
 
 Two separate constraints apply. The [firmware table](../orchestrator/n3_firmware.py) marks
@@ -626,8 +627,8 @@ captures the desktop, connects to goggles or copies anything to a card.
 It refuses an existing `work/n3-album`. Move that folder aside to repeat
 the test, or remove just the generated folder to undo it.
 
-The [0600 Album review](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4)
-explains why this is a playback candidate. For a later physical test use
+The [0600 Album test](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4)
+confirmed playback on one N3 with USB disconnected. For a repeat test use
 an empty spare card. The filename can collide with a real recording and
 the firmware can run file recovery during scanning.
 

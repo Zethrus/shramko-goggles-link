@@ -6,8 +6,9 @@ image. Its libraries export all 17 DJI functions requested by the receiver
 and match all 56 versioned Android imports. The codec wrapper declares
 `lib_vc_decoder.so` as a dependency. The [0600 decoder and display review](#0600-decoder-and-display-interfaces)
 supports the current layout. A delayed display callback after buffer reuse
-can release a newer picture in simulation. The headset's callback ordering,
-runtime loading, visible playback and display recovery remain unverified.
+can release a newer picture in simulation. [Stock Album playback](#can-album-index-a-pc-generated-mp4)
+worked on the owner's N3. The bundled receiver's callback ordering, runtime
+loading, live playback and display recovery remain unverified.
 
 This offline review covers the [OpenN3Display v0.4.2 receiver](../goggles-mods/dist-n3-video0/README.md)
 in Linux branch revision `ee9cc617` on 2026-12-21. The owner reported `01.00.0600`.
@@ -16,7 +17,7 @@ label. It did not authenticate the archive or compare its files with this headse
 
 ## Omarchy integration decision after the Liftoff tests
 
-**The PC can sustain the local flight test. Headset playback remains blocked.**
+**The PC can sustain the local flight test. Live streaming to the headset remains blocked.**
 This follow-up covers the checkout at `9c5ad58f`. The pinned receiver sources and
 Android binary are unchanged since the original review. The source and binary
 checksums match the [build pins](../tests/test_n3_receiver_separation.py).
@@ -264,8 +265,9 @@ and `ev_281803e31cfc1b1f6039870edc808ec30c505115b5717fd7f6a6dbee96e721dd`.
 
 ### Can Album index a PC-generated MP4?
 
-**A six-second [test clip](README.md#prepare-an-n3-album-test-clip-on-the-pc)
-passes the PC checks.** Listing and playback on the N3 remain untested.
+**Yes. The owner found the six-second [test clip](README.md#prepare-an-n3-album-test-clip-on-the-pc)
+in Album on an N3 running 01.00.0600.** The pattern moved through the
+end of the clip and the menu controls worked after playback.
 The clip uses the sender's synthetic source and H.264 encoder settings.
 FFmpeg puts the resulting stream into an MP4 without re-encoding it.
 
@@ -295,13 +297,19 @@ for every frame before and after remuxing. The movie duration was
 6,000 ticks at 1,000 Hz and the video duration was 92,160 ticks at
 15,360 Hz. The timing table specifies 360 samples of 256 ticks each.
 
-For a physical check, use an empty spare card with the goggles powered
-off during card changes. Keep the normal recording card separate. With
-[USB disconnected](#why-did-album-stay-grey-after-unmounting-on-linux),
-check whether the clip appears, whether the pattern moves for six seconds
-and whether the menu responds after playback. A missing entry leaves
-decoder compatibility unknown. Even successful playback tests the stock
-file player only. Live transport and recovery remain unverified.
+For the physical test, the owner swapped the recording card for a spare.
+The spare already contained media. After the owner approved the copy,
+we verified that no related name existed in `100MEDIA` and created only
+`DJI_0001.MP4` with overwriting disabled. The 9,074,279-byte file read
+back with the same SHA-256 as the PC original,
+`a68f7d51404c88a87f4f1580622be8cf14e521a389e44b595915addec5c9bd24`.
+We unmounted the exFAT volume and the owner
+[disconnected USB](#why-did-album-stay-grey-after-unmounting-on-linux)
+before opening Album.
+
+This confirms stock playback of this MP4. The visual check did not measure
+the displayed frame rate or count dropped frames. It did not exercise
+the bundled receiver, live USB transport or recovery after a stream.
 
 ### Can stock live view receive video from the PC without Album?
 
@@ -2782,7 +2790,7 @@ uses the same display shutdown path.
 The [stock playback test](#stock-playback-on-the-owners-n3) established
 normal playback and menu response on the owner's N3 before and after a
 power cycle. [Gallery can exit on timeout](#does-leaving-gallery-confirm-that-live-view-recovered)
-without confirming a new frame. Keep the firmware restriction until there is evidence for PC-sent H.264 playback
+without confirming a new frame. Keep the firmware restriction until there is evidence for live H.264 playback from the PC
 and return of the normal DJI display after a clean stop, failed startup, USB
 interruption and restart on 0600.
 
