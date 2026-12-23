@@ -207,7 +207,15 @@ def _check_display_queue(extract, engine, needed):
     queue = library('libbufferque.so', '67afaa9659b39b64988a646f3140bf761bf690e1a999159335d6c130ef23c25e',
                     {'libdfb_utils.so'})
     compositor = library('liblw_compositor.so', '0d92b52161a3998c155335022b0d57f0c6366e2a05a28d551a62e7d188379317',
-                         {'libdisp_eng.so', 'libbufferque.so', 'libc2d_eng.so', 'libfast2d_utils.so'})
+                         {'libdisp_eng.so', 'libbufferque.so', 'libc2d_eng.so', 'libfast2d_utils.so', 'libewbsp_usbeng.so'})
+    usb = library('libewbsp_usbeng.so', 'f83d95e3645dc9c9255bb616c999db9a9b3160fc835fcddf06dc54f313b921f1',
+                  {'libduml_frwk.so', 'libdfb_utils.so'})
+    # The engine implements both directions. The compositor links only the sender.
+    push = '_ZN8EwAddons9UsbEngine9pushFrameEP17duss_frame_buffer'
+    receive = '_ZN8EwAddons9UsbEngine12receiveFrameEP17duss_frame_buffer'
+    assert {push, receive} <= _exports(usb)
+    assert {push, receive} & _imports(compositor) == {push}
+    assert {'usbpri2_send', 'usbpri2_recv', 'dfb_calc_size', 'duss_hal_mem_sync'} <= _imports(usb)
     assert 'libduml_fb.so' in needed
     assert _imports(engine) & _exports(fb) == {'fb_disp_get_timing'}
     assert {'duss_hal_mem_alloc', 'duss_hal_mem_map', 'duss_hal_mem_unmap', 'duss_hal_mem_free'} <= _imports(fb)
@@ -229,7 +237,13 @@ def _check_display_queue(extract, engine, needed):
     sender = library('libewbsp_gfx_sender.so', '04d0111a58a2c688f3bd1e8f1213649905c9935f7117ba9cee8d5224492bb755',
                      {'liblw_compositor_wrapper.so'})
     gui = library('libewplatform_unity.so', '26a494388eeed668dffd9ffe5dd2e0d4dec5d0b1cada2f3e00543f104ed75fa5',
-                  {'liblw_compositor_wrapper.so', 'libewbsp_gfx_sender.so'})
+                  {'liblw_compositor_wrapper.so', 'libewbsp_gfx_sender.so', 'libmirror_control.so'})
+    mirror = library('libmirror_control.so', '0a2d483122648ce2901ef00089619cccbf089bf960236746e98a5b5167e5bea9',
+                     {'libdisp_eng.so', 'libbufferque.so', 'libc2d_eng.so'})
+    assert _imports(gui) & _exports(mirror) == {
+        'mirror_control_upward_import_sender_ref', 'mirror_control_sender_subscribe_msg'}
+    assert {'_ZN8EwAddons13DisplayEngine23openDisplayEngineMirrorEv',
+            '_ZN8EwAddons13DisplayEngine12displayFrameEP17duss_frame_buffer'} <= _imports(mirror) & _exports(engine)
     assert '_Z31create_compositor_client_senderPv' in _imports(gui) & _exports(sender)
     assert {'compositor_client_create', 'compositor_client_register_callback',
             'compositor_client_destroy', 'compositor_close'} <= _imports(gui) & _exports(wrapper)
@@ -481,7 +495,7 @@ def _check_stock_player(extract):
     assert modes['default_workmode'] == 'liveview'
     assert {name for name, mode in modes.items() if name != 'default_workmode' and mode['supportable']} == {
         'liveview', 'local_playback'}
-    for name in ('remote_playback', 'simulator', 'dmp'):
+    for name in ('remote_playback', 'simulator', 'dmp', 'uvc_only'):
         assert modes[name]['supportable'] is False
     config = json.loads(extract('player_cfg.json', 'etc').read_bytes())
     assert config['MaxInstances'] == 1 and config['IsVideoOnly'] is False
@@ -490,6 +504,10 @@ def _check_stock_player(extract):
     components = json.loads(extract('omx_config.json', 'etc').read_bytes())['component']
     names = {c['name'] for c in components}
     assert 'libOmxFFNetDemuxer.so' in names
+    assert 'libOmxUvcSink.so' not in names
+    uvc = extract('libOmxUvcSink.so')
+    assert 'duss_hal_uvc_xfer' in _imports(_elf(uvc)[0])
+    assert b'push uvc framebuffer size' in uvc.read_bytes()
     _check_liveview_source(extract, modes, names)
     _check_mdc_interfaces(extract)
     _check_rtpts_pipeline(extract, names)
@@ -762,7 +780,8 @@ def test_n3_video_inventories():
     assert all(old[p][1] != new[p][1] for p in modules)
     assert sum(old[p][0] == new[p][0] for p in modules) == 52
     for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so',
-                 'lib64/libbufferque.so', 'lib64/libdfb_utils.so'):
+                 'lib64/libbufferque.so', 'lib64/libdfb_utils.so', 'lib64/libewbsp_usbeng.so',
+                 'lib64/libmirror_control.so', 'lib64/libWorkModeUvcOnly.so'):
         assert old[path] == new[path]
     for path in ('etc/init/init.e3t.rc', 'bin/product_config.sh', 'etc/init/dji_glasses.rc'):
         assert old[path] == new[path]
@@ -795,6 +814,7 @@ def _check_candidates(rows, data):
     providers = {n: set() for n in candidates}
     memory_stubs = set()
     display_stubs = set()
+    usb_receivers = []
     frame_clients = {f'duss_hal_display_{op}': set() for op in (
         'push_frame', 'register_frame_cycle_callback', 'release_plane')}
     binaries = set()
@@ -803,6 +823,8 @@ def _check_candidates(rows, data):
         next(reader)
         for binary, _, _, size, _, name in reader:
             binaries.add(binary)
+            if name == 'receiveFrame':
+                usb_receivers.append((binary, int(size)))
             if name in DISPLAY_CONTROLS and int(size) == 16:
                 display_stubs.add((binary, name))
             if name in frame_clients and int(size) == 16 and binary != 'libduml_hal.so':
@@ -813,6 +835,7 @@ def _check_candidates(rows, data):
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
     assert len(binaries) == 587
+    assert usb_receivers == [('libewbsp_usbeng.so', 232)]
     for name, clients in frame_clients.items():
         assert clients == {'test_disp', 'libdisp_eng.so', 'libOmxDispSink.so', 'libOmxLiveDispSink.so',
                            'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so'}, name
@@ -873,6 +896,7 @@ def test_n3_hal_function_indexes():
                                              'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so',
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so', 'libOmxVC8000DCodec.so',
                                              'libOmxCore.so', 'libOmxRtptsDemuxer.so',
+                                             'libewbsp_usbeng.so', 'libmirror_control.so', 'libOmxUvcSink.so',
                                              'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
                                              'libdl.so', 'linker64', 'test_disp', 'test_vdec', 'libion.so',
@@ -912,10 +936,16 @@ def test_n3_hal_function_indexes():
         assert [name for name, _, _ in (index[bridge] - common).elements()] == ['lt9611_bind']
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
                            ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129),
+                           ('libewbsp_usbeng.so', 61), ('libmirror_control.so', 128),
                            ('librtpts_demuxer.so', 443), ('libWorkModeLocalPlayback.so', 27),
                            ('libduml_fb.so', 85), ('liblw_compositor.so', 476), ('libdfb_utils.so', 77), ('libbufferque.so', 90),
                            ('vc_decoder.ko', 118), ('test_vdec', 160), ('test_disp', 1382)]:
         assert sum(old[library].values()) == count and old[library] == new[library]
+    uvc = 'libOmxUvcSink.so'
+    common = old[uvc] & new[uvc]
+    assert common.total() == 136
+    for index in (old, new):
+        assert [(n, s) for n, s, _ in (index[uvc] - common).elements()] == [('getComponentFactory', 168)]
     symbols, required = _loader()
     for index in (old, new):
         display = {name for name, _, _ in index['test_disp']}

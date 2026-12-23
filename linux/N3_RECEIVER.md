@@ -371,6 +371,40 @@ the [stock network player](#can-djis-stock-0600-player-take-the-simulator-stream
 without a known user-selectable PC source. No USB traffic or changes to
 the goggles were needed.
 
+### Can the stock USB compositor or mirror accept a PC picture?
+
+**No selectable PC input was found.** The [working 0900 receiver](#runtime-evidence)
+uses [TCP, hardware H.264 decoding and direct VIDEO0 presentation](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L3-L10).
+It [tracks the submitted frame descriptors itself](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L301-L339).
+Its success does not show that the stock USB compositor accepts video or that
+the 0600 display has finished reading a buffer on shutdown.
+
+The [0600 Assistant cache](#verified-0600-assistant-cache) contains three
+possible sources of confusion. Addresses below are ELF-relative.
+
+| Component | Direction and ownership on 0600 |
+|---|---|
+| USB engine | The display thread in `liblw_compositor.so` acquires a queued frame and calls `UsbEngine::pushFrame` at `0x13ad8`. That method calls `usbpri2_send` at `0x3044` in `libewbsp_usbeng.so`. The USB branch returns the buffer to the queue. |
+| Mirror | The UI library `libewplatform_unity.so` imports only two sender functions from `libmirror_control.so`. The latter's downward entry at `0x5bf0` expects an existing frame pointer. The push routine at `0x5540` uses a local queue, rotation and the [same display engine](#does-the-stock-display-engine-confirm-frame-release). We found no USB source feeding that entry. |
+| USB Video Class | `libOmxUvcSink.so` consumes queued buffers in `processBuffer` at `0x5300` and pushes AVC configuration and frame data through `duss_hal_uvc_xfer`. The default OMX list omits this sink. The [mode records](../docs/research/n3/n3-stock-followup-evidence.json) disable `uvc_only` on both releases. |
+
+The USB engine **does** implement `receiveFrame` at `0x3720`. It calculates
+the expected byte count from a caller-supplied frame, calls `usbpri2_recv`
+at `0x37a8` and checks the length. It does no H.264 decoding or presentation.
+The only two static references found in that library were in unwind metadata.
+The [image check](../tests/test_linux_n3_archive.py) finds the exact receive
+symbol once in the system image, inside the engine itself, and zero times
+in vendor. The send symbol occurs in both the engine and compositor.
+
+The [inventory and function checks](../tests/test_linux_n3_hal.py) match
+the complete USB engine and mirror library hashes between 0600 and 0900.
+Across 587 binaries per [index](#function-comparison-for-0600-and-0900),
+each has just one `receiveFrame` row, the 232-byte implementation. All
+476 compositor rows match despite different file hashes. The UVC sink
+matches on 136 of 137 rows, with a difference in `getComponentFactory`.
+This comparison cannot exclude indirect callers or establish runtime
+activation. We sent no USB video and left the stock configuration intact.
+
 ### Can MDC carry a simulator picture to the stock display?
 
 **No usable PC input was found on 0600 build 24631.** The configured live
