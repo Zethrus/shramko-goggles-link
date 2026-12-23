@@ -258,6 +258,51 @@ Add `N3_TEST_NVENC=1` for NVIDIA and `N3_TEST_LIFTOFF=1` for the existing
 The test never starts screen sharing. The normal archive tests and Linux
 launcher do not run this client. Keep the cache and recording outside Git.
 
+### What recovers after a broken HTTP connection?
+
+On 2026-12-23 the [offline client](../tests/n3_stock_http.c) recovered
+in the same process by opening a new H.264 decoder on each connection.
+The [test](../tests/test_linux_n3_android.py) drops the first connection
+after one payload byte and checks that startup fails without a picture.
+The next two connections close after half the MPEG-TS packets in each
+group. The client reopens the same loopback URL each time. The test resumes
+at the next independent keyframe, skipping unsent video. The counts below
+exclude damaged pictures and can vary with the encoder.
+
+| Source | Start frames (zero-based) | Matching pictures before each cut | Matching final pictures |
+|---|---|---|---|
+| Generated x264 | 0, 60, 120 | 30, 30 | 60/60 |
+| Generated NVENC | 0, 120, 240 | 57, 59 | 120/120 |
+| Saved Liftoff recording | 0, 120, 240 | 58, 60 | 120/120 |
+
+Each cut during playback left a damaged picture. The client reports and
+discards pictures with [FFmpeg decode error flags](https://ffmpeg.org/doxygen/4.2/structAVFrame.html).
+The test allows that marker only at the end of an interrupted response.
+It checks the pixels of every accepted picture, including the first one
+after each restart, against an uninterrupted decode.
+
+**A decoder flush alone failed for x264.** After the first mid-picture cut,
+all 30 unflagged pictures in the next partial response and all 60 in the
+final response differed from the reference. Omitting the drain before
+flushing gave the same mismatches. With whole picture groups, the same
+decoder matched all 180. Recreating the decoder restored correct pixels
+after both interruptions. This observation applies to the archived software
+codec. The test controls the cuts and retries and does not measure automatic
+fault detection or recovery time on the goggles.
+
+**Physical display recovery remains open.** On the owner's N3, [unplugging USB
+restored Album playback](#stock-playback-on-the-owners-n3) after an ordinary
+storage connection. The [community 0600 report](https://github.com/AndriiShramko/shramko-goggles-link/issues/7#issuecomment-7412006100)
+used a custom receiver and described a reboot. Neither case shows the
+stock display returning after loss of a live PC source. The [PC watchdog](#recovery-after-supervisor-death)
+checks a simulated display. A [Gallery acknowledgement](#does-leaving-gallery-confirm-that-live-view-recovered)
+can occur without a new picture.
+
+Before a live trial, identify a supported [stock PC input](README.md#which-receiver-would-be-needed)
+and its documented stop behavior. A physical recovery result needs a
+normal DJI screen, responsive controls and fresh moving imagery after
+disconnection while the N3 stays powered. Record reboot recovery separately.
+
 ### Can the stock file readers open a live USB or network stream?
 
 The 0600 launcher contains names for USB, UVC and UDP readers. In the

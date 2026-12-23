@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from test_linux_n3_archive import _system_image
-from test_linux_n3_video import FF, decoded_hashes, liftoff_clip, stock_mux, stock_transport, x264_command
+from test_linux_n3_video import FF, decoded_hashes, h264_replay, liftoff_clip, stock_mux, stock_transport, x264_command
 
 from linux import n3_linux as n3
 
@@ -80,11 +80,6 @@ def test_0600_http_decode(android_reader, source):
     expected = decoded_hashes(video, 'h264', 'yuv420p')
     assert len(expected) == frames
     cut = len(ts) // (2 * 188) * 188
-    if source == 'x264':
-        # The pinned decoder can return normal EOF on a broken connection. Compare every frame on retry.
-        broken = subprocess.run([*android_reader, '--interrupt'], input=ts[:cut], capture_output=True, check=True)
-        partial = broken.stdout.splitlines()
-        assert 0 < len(partial) < frames and partial[0] == expected[0]
     ready = threading.Event()
 
     def feed():
@@ -105,6 +100,45 @@ def test_0600_http_decode(android_reader, source):
         writer.result()
         assert client.wait() == 0
     assert received == expected
+
+
+@pytest.mark.parametrize('source', ['x264', 'nvenc', 'liftoff'])
+def test_0600_reopen_same_process(android_reader, source):
+    if source == 'liftoff':
+        if os.getenv('N3_TEST_LIFTOFF') != '1':
+            pytest.skip('requires the saved six-second Liftoff clip')
+        cmd, frames = h264_replay()
+    elif source == 'nvenc':
+        if os.getenv('N3_TEST_NVENC') != '1':
+            pytest.skip('requires the NVIDIA encoder')
+        frames = 3 * n3.video.DEFAULT_GOP
+        cmd = n3.command(frames=frames)
+    else:
+        frames = 3 * n3.FPS
+        cmd = x264_command(frames)
+        cmd[cmd.index('aud=1')] += f':keyint={n3.FPS}:scenecut=0'
+    video = subprocess.check_output(cmd, timeout=25)
+    expected = decoded_hashes(video, 'h264', 'yuv420p')
+    units = n3.video.split_aus(bytearray(video), flush=True)
+    assert len(expected) == len(units) == frames and b''.join(units) == video
+    starts = [i for i, au in enumerate(units) if n3.video.analyze_au(au)[1]]
+    assert len(starts) == 3 and starts[0] == 0 and len({expected[i] for i in starts}) == 3
+    streams = [stock_transport(b''.join(units[a:b]), 'h264', b - a)
+               for a, b in zip(starts, starts[1:] + [frames], strict=True)]
+    # First lose the connection during format detection, then twice during video.
+    cuts = [streams[0][:1]] + [s[:len(s) // (2 * 188) * 188] for s in streams[:-1]]
+    command = [*android_reader, *(f'--interrupt-after={len(s)}' for s in cuts)]
+    result = subprocess.check_output(command, input=b''.join([*cuts, streams[-1]]))
+    startup, first, second, last = [part.splitlines() for part in result.split(b'reopen\n')]
+    assert startup == [b'failed 3']
+    for partial, start, end in zip((first, second), starts[:2], starts[1:], strict=True):
+        # Only the picture cut by the connection loss may carry a decoder error flag.
+        if partial and partial[-1] == b'damaged':
+            partial.pop()
+        assert 0 < len(partial) < end - start
+        assert partial == expected[start:start + len(partial)]
+    assert last == expected[starts[-1]:]
+    print(source, 'keyframes', starts, 'pictures before each cut', len(first), len(second), 'final', len(last))
 
 
 @pytest.mark.skipif(os.getenv('N3_TEST_LIFTOFF') != '1', reason='requires the saved six-second Liftoff clip')

@@ -90,12 +90,16 @@ does not establish that Assistant 2 will offer 0600 after an upgrade.
 **No supported live PC input was found for stock 0600.**
 [DJI's N3 support page](https://www.dji.com/support/product/goggles-n3)
 explicitly excludes flight simulators. It gives no firmware-specific exception.
+The [N3 0600 release notes](https://dl.djicdn.com/downloads/DJI_Goggles_N3/20251030/DJI_Goggles_N3_Release_Notes_EN.pdf)
+list Neo 2 support and fixes. The restart advice covers firmware updates.
+There is no PC video input or recovery procedure for a lost stream in that entry.
 
 | Candidate | What it carries |
 |---|---|
 | USB-C, HDMI | [DJI's N3 FAQ](https://www.dji.com/goggles-n3/faq) describes live sharing from the goggles to a phone and rules out direct HDMI input. |
 | DJI Virtual Flight | [DJI's supported devices](https://support.dji.com/help/content?customId=01700008917&lang=en&re=US&spaceId=17) exclude goggles on Windows and omit the N3 on mobile. |
 | DLNA casting | [GoggleCast](https://github.com/beaver-fpv/GoggleCast) excludes the N3 from its compatibility list. The 0600 cache has the DLNA player mode disabled. |
+| Audience mode | The [N3 manual, sections 5.4–5.5](https://dl.djicdn.com/downloads/DJI_Goggles_N3/DJI_Goggles_N3_User_Manual_en.pdf#page=20) describes receiving a nearby pilot's broadcast for the same aircraft model. The PC connection is for exporting recordings. |
 | HTTP over USB networking | The [archived decoder test](N3_RECEIVER.md#can-the-0600-library-decode-http-before-the-sender-finishes) used a client that requested video. The stock menus have no known way to make that request. A working IP address alone cannot start playback. |
 | O4 Air Unit or O4 Air Unit Pro | [N3 firmware 0300](https://dl.djicdn.com/downloads/DJI_Goggles_N3/20250109/DJI_Goggles_N3_Release_Notes_EN.pdf) added support for these camera links. [DJI's O4 documentation](https://www.dji.com/support/product/o4-air-unit) excludes other camera brands and provides no PC video input procedure. |
 | Album | A completed Liftoff MP4 played from microSD after USB disconnection. The [0600 media configuration check](N3_RECEIVER.md#which-stock-media-configurations-did-we-check) found no selectable live PC source. |
@@ -103,6 +107,9 @@ explicitly excludes flight simulators. It gives no firmware-specific exception.
 Keep the current firmware and avoid buying an O4 unit as a PC video adapter.
 For a direct live test we need a receiver that accepts the PC's video on
 0600 and a verified way to return control to the DJI display after a disconnect.
+The [disconnect test](N3_RECEIVER.md#what-recovers-after-a-broken-http-connection)
+verified new video frames in an isolated decoder. It cannot confirm a
+picture or working controls on the physical N3.
 
 This project bundles [OpenN3Display v0.4.2's receiver](../goggles-mods/dist-n3-video0/README.md).
 That program has to be running on the goggles before the sender can
