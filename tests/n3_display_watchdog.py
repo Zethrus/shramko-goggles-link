@@ -16,6 +16,7 @@ from contextlib import ExitStack
 
 
 SERVICE_TIMEOUT = 0.2
+DISPLAY_SAMPLE = struct.Struct('=Q2s')  # CLOCK_MONOTONIC nanoseconds and two NV12 luma samples.
 # Linux fcntl.h values missing from the project's portable CPython 3.11 build.
 F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_GROW, F_SEAL_WRITE = 1033, 2, 4, 8
 FRAME_BYTES = 3346432  # One padded output slot in n3_receiver_pipeline.c.
@@ -435,6 +436,21 @@ def guard_session(display, lease, run, *, root, stage=None, confirm_cleanup=None
     return result
 
 
+def _read_picture(display):
+    requested_ns = time.monotonic_ns()
+    reply = display.observe_ui()
+    received_ns = time.monotonic_ns()
+    if not isinstance(reply, tuple) or len(reply) != 3:
+        return None
+    screen, buttons, sample = reply
+    if screen is not True or buttons is not True:
+        return None
+    if not isinstance(sample, bytes) or len(sample) != DISPLAY_SAMPLE.size:
+        return None
+    sampled_ns, pixels = DISPLAY_SAMPLE.unpack(sample)
+    return pixels if requested_ns <= sampled_ns <= received_ns else None
+
+
 def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_timeout, monitor):
     # PR_SET_CHILD_SUBREAPER also covers death between process creation and registration.
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
@@ -513,7 +529,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
         deadline = time.monotonic() + SERVICE_TIMEOUT
         try:
             for patch in (b'\x10\xeb', b'\xeb\x10'):
-                if _request(display, display.observe_ui, deadline) != (True, True, patch):
+                if _request(display, lambda: _read_picture(display), deadline) != patch:
                     raise RuntimeError('display recovery unconfirmed')
             if _request(display, display.status) != 'running':
                 raise RuntimeError('display recovery unconfirmed')

@@ -23,8 +23,8 @@ import pytest
 
 from linux import n3_linux as n3
 from n3_display_watchdog import (
-    BURST_BYTES, FRAME_BYTES, F_ADD_SEALS, F_SEAL_GROW, F_SEAL_SHRINK, F_SEAL_WRITE,
-    FrameOwner, _FileWatch, _reap_adopted, guard_session, process_monitor, recover_orphaned_display, supervise,
+    BURST_BYTES, DISPLAY_SAMPLE, FRAME_BYTES, F_ADD_SEALS, F_SEAL_GROW, F_SEAL_SHRINK, F_SEAL_WRITE,
+    FrameOwner, _FileWatch, _read_picture, _reap_adopted, guard_session, process_monitor, recover_orphaned_display, supervise,
 )
 from n3_loopback import run_recovery
 from test_linux_n3_video import (
@@ -570,8 +570,14 @@ PROBE_FAILURES = {
     'probe crashed': (-signal.SIGKILL, NEXT_PICTURE[2]),
     'probe truncated frame': (5, b''),
     'probe short reply': (0, NEXT_PICTURE[2][:1]),
+    'probe early second picture': (0, NEXT_PICTURE[2]),
 }
 VIDEO_FAILURES = (*BAD_PATTERNS, *PROBE_FAILURES)
+
+
+def screen_reply(picture, sampled_ns):
+    screen, buttons, pixels = picture
+    return screen, buttons, DISPLAY_SAMPLE.pack(sampled_ns, pixels)
 
 
 def check_recovery_video(receiver, encoder, fault, lease, control, receive):
@@ -591,11 +597,6 @@ def check_recovery_video(receiver, encoder, fault, lease, control, receive):
         client.bind(('127.0.0.1', 0))
         client.settimeout(2)
 
-        def send_picture(unit, *, truncate=False):
-            assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
-            packet = n3.video.frame_au(unit)
-            client.sendall(packet[:-1] if truncate else packet)
-
         env = {'N3_FIRST': str(client.getsockname()[1]), 'N3_TEST_PATTERN': fault}
         with subprocess.Popen([receiver], stdin=listener, stdout=subprocess.PIPE, env=env) as probe:
             try:
@@ -603,13 +604,21 @@ def check_recovery_video(receiver, encoder, fault, lease, control, receive):
                 client.connect(address)
                 assert n3.feedback(client) == b'N3H\x01'
                 control.send('restored')
-                send_picture(first)
+                assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
+                client.sendall(n3.video.frame_au(first))
                 assert select.select([probe.stdout], [], [], 2)[0]
-                sample = os.read(probe.stdout.fileno(), 2)
-                assert sample == FIRST_PICTURE[2]
+                sample = os.read(probe.stdout.fileno(), DISPLAY_SAMPLE.size)
+                assert DISPLAY_SAMPLE.unpack(sample)[1] == FIRST_PICTURE[2]
+                packet = n3.video.frame_au(second)
+                if fault == 'probe early second picture':
+                    # Queue the correct pixels before the guard can request them.
+                    client.sendall(packet)
+                    assert select.select([probe.stdout], [], [], 2)[0]
                 control.send((True, True, sample))
 
-                send_picture(second, truncate=fault == 'probe truncated frame')
+                assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
+                if fault != 'probe early second picture':
+                    client.sendall(packet[:-1] if fault == 'probe truncated frame' else packet)
                 client.shutdown(socket.SHUT_WR)
                 # A complete sample on stdout can precede buffer release. Wait for exit or guard timeout.
                 fd = os.pidfd_open(probe.pid)
@@ -624,7 +633,8 @@ def check_recovery_video(receiver, encoder, fault, lease, control, receive):
                     probe.kill()
                 sample, _ = probe.communicate(timeout=2)
                 expected = (0, BAD_PATTERNS.get(fault, NEXT_PICTURE[2]))
-                assert (probe.returncode, sample) == PROBE_FAILURES.get(fault, expected)
+                pixels = sample[DISPLAY_SAMPLE.size - 2:]
+                assert (probe.returncode, pixels) == PROBE_FAILURES.get(fault, expected)
                 if control not in ready:
                     control.send((True, True, sample) if probe.returncode == 0 else None)
             finally:
@@ -704,7 +714,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if external_ui:
             control.send('awaiting screen, buttons and video')
             return control.recv()
-        return next(pictures)
+        return screen_reply(next(pictures), time.monotonic_ns())
 
     display.status = status
     display.observe_ui = observe_ui
@@ -1011,10 +1021,23 @@ def test_guard_file_cleanup_after_crash(tmp_path, fault):
             assert retry() == 'display busy'
 
 
+@pytest.mark.parametrize('sampled_ns', [1000, 1001, 1002, 1003, 1004])
+def test_picture_freshness_within_one_microsecond(monkeypatch, sampled_ns):
+    display = Display()
+    display.observe_ui = lambda: screen_reply(FIRST_PICTURE, sampled_ns)
+    monkeypatch.setattr(time, 'monotonic_ns', iter((1001, 1003)).__next__)
+    expected = FIRST_PICTURE[2] if 1001 <= sampled_ns <= 1003 else None
+    assert _read_picture(display) == expected
+
+
 @pytest.mark.parametrize('fault, observations', [
     ('blank', [(False, True, b'\x10\xeb')]),
     ('buttons frozen', [(True, False, b'\x10\xeb')]),
+    ('numeric flags', [(1, 1, b'\x10\xeb')]),
     ('missing video', [(True, True)]),
+    ('before rollback', [FIRST_PICTURE]),
+    ('future timestamp', [FIRST_PICTURE]),
+    ('replayed timestamp', [FIRST_PICTURE, NEXT_PICTURE]),
     ('no reply', [None]),
     ('one picture', [FIRST_PICTURE, None]),
     ('frozen picture', [FIRST_PICTURE, FIRST_PICTURE]),
@@ -1032,11 +1055,23 @@ def test_guard_requires_responsive_ui_after_rollback(fault, observations):
         assert receive() == 'awaiting rollback' and running.value
         if fault == 'service exited':
             running.value = False
+        before_rollback = time.monotonic_ns()
         control.send('restored')
+        sampled = None
         for observation in observations:
             assert receive() == 'awaiting screen, buttons and video' and not lease.acquire(False)
-            if observation is not None:
-                control.send(observation)
+            if observation is None:
+                continue
+            if len(observation) == 3:
+                now = time.monotonic_ns()
+                if fault == 'before rollback':
+                    sampled = before_rollback
+                elif fault == 'future timestamp':
+                    sampled = now + 1_000_000_000
+                elif fault != 'replayed timestamp' or sampled is None:
+                    sampled = now
+                observation = screen_reply(observation, sampled)
+            control.send(observation)
         assert receive() == ((0, {}) if fault == 'healthy' else 'display recovery unconfirmed')
     with recovery_process(ctx, lease, running, 'clean') as (_, _, retry):
         if fault == 'healthy':

@@ -397,10 +397,17 @@ static int display(void *dev, int8_t plane, void *desc)
         // Sample the two halves of the submitted NV12 picture before returning its buffer.
         const uint8_t *y = ctx->frm_va[i];
         y += 540 * ctx->stride;
-        uint8_t pair[] = {y[480], y[1440]};
+        // Stamp at submission so a queued sample cannot pass as a later observation.
+        struct timespec ts;
+        assert(clock_gettime(CLOCK_MONOTONIC, &ts) == 0);
+        uint64_t sampled_ns = (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
+        uint8_t sample[sizeof(sampled_ns) + 2];
+        memcpy(sample, &sampled_ns, sizeof(sampled_ns));
+        sample[sizeof(sampled_ns)] = y[480];
+        sample[sizeof(sampled_ns) + 1] = y[1440];
         int second = ctx->st_decoded == 2;
-        ssize_t count = second && !strcmp(sample_pattern, "probe short reply") ? 1 : 2;
-        assert(write(STDOUT_FILENO, pair, count) == count);
+        ssize_t count = sizeof(sample) - (second && !strcmp(sample_pattern, "probe short reply"));
+        assert(write(STDOUT_FILENO, sample, count) == count);
         // Both pixels can arrive even if the last buffer never comes back.
         if (second && !strcmp(sample_pattern, "probe stalled")) raise(SIGSTOP);
         if (second && !strcmp(sample_pattern, "probe crashed")) raise(SIGKILL);

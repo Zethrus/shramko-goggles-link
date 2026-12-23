@@ -3779,15 +3779,18 @@ In the video tests a fresh [loopback receiver](../tests/n3_receiver_stream.h)
 plays a two-frame 1080p H.264 test clip after the original receiver exits.
 The harness prepares the encoder and decoder before acknowledging rollback.
 Only then does the guard request each frame. At display submission the
-receiver reads the brightness at (480, 540) and (1440, 540) from the decoded
-NV12 image using the padded row stride. The second reply waits for both
-buffers to return and the test receiver to exit cleanly. The two requests
-share a 200 ms deadline. The single-picture and plane-release tests use
-this same check once the original receiver confirms release.
+receiver records the PC's monotonic clock in nanoseconds and reads the
+brightness at (480, 540) and (1440, 540) from the decoded NV12 image using
+the padded row stride. Each sample must fall between its own request and
+reply. This check relies on the guard and receiver sharing the same clock
+on one PC. The second reply waits for both buffers to return and the test
+receiver to exit cleanly. The two requests share a 200 ms deadline. The
+single-picture and plane-release tests use this same check once the
+original receiver confirms release.
 
 The harness watches the decoder's process descriptor and the guard's
 control pipe together. It checks the exit status before forwarding the
-second sample. These four failures each leave the session locked and
+second sample. These failures each leave the session locked and
 the local test listener closed.
 
 | Failure during the second picture | What the test verifies |
@@ -3796,8 +3799,9 @@ the local test listener closed.
 | Decoder dies after writing both pixels | The expected brightness values arrive, but the process dies before returning the buffer. The harness discards the sample. |
 | H.264 frame ends one byte early | The decoder receives only one complete picture, reports no second sample and exits with code 5. |
 | Pixel report ends one byte early | The decoder returns both buffers and exits successfully. The guard rejects the incomplete sample. |
+| Correct picture arrives before the second request | The decoder submits both pictures before the first reply. Even if the second reply arrives on time, its timestamp identifies an old picture. |
 
-Run these four cases with both encoders on localhost.
+Run these five cases with both encoders on localhost.
 
 ```bash
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_watchdog.py -k 'guard_supervisor_loss and probe'
@@ -3836,9 +3840,11 @@ state with no checkpoint remaining. The simulated display service stayed
 up and the buttons responded, but the repeated video sample kept the
 session locked.
 
-All four decoder failure cases also blocked retries before and after
+All five failures in the table also blocked retries before and after
 checkpoint renewal. In each run the isolated network returned to its
-original state and the test reaped the replacement decoder.
+original state and the test reaped the replacement decoder. In the early
+picture case, both buffers returned and the decoder exited successfully.
+Only the time of the second sample showed that it was stale.
 
 The recovery process must survive to verify the display and release the
 session lock. These checks use a simulated display
