@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Offline supervisor for a simulated display, separate from both test processes."""
 import ctypes
+import hashlib
 import os
 import select
 import signal
@@ -15,6 +16,7 @@ from contextlib import ExitStack
 
 
 SERVICE_TIMEOUT = 0.2
+FRAME_BYTES = 3346432  # One padded output slot in n3_receiver_pipeline.c.
 
 
 def _background(operation):
@@ -293,6 +295,57 @@ class _FileWatch:
         return not only_log or self._log_changed()
 
 
+class OwnedFrame:
+    """One PC-only display submission. No receiver address is valid in this process."""
+
+    def __init__(self, fd):
+        self.fd = fd
+        self.owner, self.receiver = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        self.user_ctx = None
+        self.returned = False
+
+    def submit(self, packet):
+        # Require the exact 1080p NV12 layout with padding, reserved fields and handle cleared.
+        expected = bytearray(816)
+        for offset, value in [(0x28, 2), (0x38, 1920), (0x3c, 1080), (0x40, 2048),
+                              (0x4c, 1080), (0x50, 2048 * 1080), (0x5c, 2048), (0x60, 2048 * 1080),
+                              (0x68, 540), (0x6c, 2048 * 540), (0xb0, 2)]:
+            struct.pack_into('<I', expected, offset, value)
+        if self.user_ctx is not None or packet != expected:
+            return False
+        self.handle = ctypes.c_int(self.fd)
+        self.desc = ctypes.create_string_buffer(packet, len(packet))
+        struct.pack_into('<Q', self.desc, 0x20, ctypes.addressof(self.handle))
+        self.user_ctx = ctypes.addressof(self.desc)
+        self.snapshot = self.desc.raw
+        self.digest = hashlib.sha256(os.pread(self.fd, FRAME_BYTES, 0)).digest()
+        return True
+
+    def read(self):
+        assert ctypes.addressof(self.desc) == self.user_ctx and self.desc.raw == self.snapshot
+        assert struct.unpack_from('<Q', self.desc, 0x20) == (ctypes.addressof(self.handle),)
+        data = os.pread(self.handle.value, FRAME_BYTES, 0)
+        assert hashlib.sha256(data).digest() == self.digest
+        return data
+
+    def pop(self, address):
+        if not address or address != self.user_ctx or self.returned:
+            return False
+        self.returned = True
+        return True
+
+    def respond(self):
+        try:
+            packet = self.owner.recv(817)  # Detect oversized records too.
+            if not packet:
+                return False
+            ok = self.pop(self.user_ctx) if packet == b'R' else self.submit(packet)
+            self.owner.sendall(b'Y' if ok else b'N')
+            return ok and not self.returned
+        except OSError:
+            return False
+
+
 def guard_session(display, lease, run, *, root, stage=None, confirm_cleanup=None, require_release=False,
                   supervisor_timeout=None):
     """Run in a fresh, single-threaded test process, never in the pytest runner."""
@@ -322,8 +375,11 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
     if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
         raise RuntimeError('cannot adopt receiver processes')
     changed, marker = os.pipe()
+    frame = display.frame
     pid = os.fork()
     if not pid:
+        if frame is not None:
+            frame.owner.close()
         os.close(monitor.fd)
         os.close(changed)
         stop = display.stop
@@ -342,6 +398,10 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             os._exit(1)
         os._exit(0)
     os.close(marker)
+    readers = [monitor.fd]
+    if frame is not None:
+        frame.receiver.close()
+        readers.append(frame.owner)
     expired = conflict = False
     with os.fdopen(changed, 'rb') as handoff:
         deadline = time.monotonic() + supervisor_timeout if supervisor_timeout is not None else None
@@ -349,7 +409,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
         try:
             while True:
                 timeout = None if deadline is None else max(0, deadline - time.monotonic())
-                ready = select.select([fd, monitor.fd], [], [], timeout)[0]
+                ready = select.select([fd, *readers], [], [], timeout)[0]
                 conflict = monitor.conflict(playing=True)
                 if fd in ready:
                     break
@@ -362,6 +422,8 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
                     if not select.select([fd], [], [], 1)[0]:
                         raise RuntimeError('supervisor exit unconfirmed')
                     break
+                if frame is not None and frame.owner in ready and not frame.respond():
+                    readers.remove(frame.owner)
         finally:
             os.close(fd)
         status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
@@ -383,7 +445,7 @@ def _run_supervisor(display, run, confirm_cleanup, require_release, supervisor_t
             confirm_cleanup()
     if conflict:
         raise RuntimeError('file conflict during playback')
-    if expired or (require_release and (status != 0 or markers != b'SR')):
+    if expired or (require_release and (status != 0 or markers != b'SR')) or (frame is not None and not frame.returned):
         raise RuntimeError('receiver release unconfirmed')
     if stop_requested:
         # Read the simulated video layer separately from the responsive menu overlay.

@@ -16,10 +16,11 @@ static int recovery, attempts, output_index;
 static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
 static int automatic, client, watchdog;
+static int frame_owner = -1;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
               BURST, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
-              SINGLE, SINGLE_MISSING, SINGLE_FROZEN, SINGLE_BLOCKED,
+              SINGLE, SINGLE_MISSING, SINGLE_FROZEN, SINGLE_BLOCKED, SINGLE_LOCAL_RETURN, SINGLE_BAD_HANDLE,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
@@ -135,6 +136,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
     if (!strcmp(progress, "single-frozen")) callback_case = SINGLE_FROZEN;
+    if (!strcmp(progress, "single-local-return")) callback_case = SINGLE_LOCAL_RETURN;
+    if (!strcmp(progress, "single-bad-handle")) callback_case = SINGLE_BAD_HANDLE;
     if (!strcmp(progress, "single-copy")) callback_case = COPY;
     if (!strcmp(progress, "single-copy-alloc")) callback_case = COPY_ALLOC;
     if (!strcmp(progress, "single-copy-push")) callback_case = COPY_PUSH;
@@ -161,6 +164,11 @@ static void prepare_stream(void)
         shared_frame = mmap(NULL, pool_block_size(8), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
         if (close(fd) || shared_frame == MAP_FAILED) {
             fprintf(stderr, "shared frame mapping failed\n");
+            _Exit(4);
+        }
+        const char *owner = getenv("N3_TEST_OWNER_FD");
+        if (!owner || parse_int_range(owner, 3, INT_MAX, &frame_owner)) {
+            fprintf(stderr, "missing frame owner\n");
             _Exit(4);
         }
     }
@@ -298,6 +306,16 @@ static int display_burst(int i, void *original)
     return 0;
 }
 
+static void owner_request(const void *message, size_t size)
+{
+    char ack;
+    if (send(frame_owner, message, size, MSG_NOSIGNAL) != (ssize_t)size ||
+        recv(frame_owner, &ack, 1, MSG_TRUNC) != 1 || ack != 'Y') {
+        fprintf(stderr, "frame owner unconfirmed\n");
+        _Exit(4);
+    }
+}
+
 static int display(void *dev, int8_t plane, void *desc)
 {
     if (desc == last.desc.bytes) {
@@ -328,6 +346,14 @@ static int display(void *dev, int8_t plane, void *desc)
         if (single_test()) {
             assert(i == 0 && ctx->st_decoded == 1);
             first_sums[0] = nv12_sum(ctx->frm_va[i]);
+            if (frame_owner >= 0) {
+                // Only the owner can bind a handle in its own address space.
+                display_desc_t copy;
+                memcpy(copy.bytes, desc, FRM_DESC_SZ);
+                memset(copy.bytes + 0x20, 0, sizeof(void *));
+                if (callback_case == SINGLE_BAD_HANDLE) copy.bytes[0x20] = 1;
+                owner_request(copy.bytes, FRM_DESC_SZ);
+            }
             assert(write(STDOUT_FILENO, "0", 1) == 1);
             if (callback_case == SINGLE_FROZEN) raise(SIGSTOP);
             return 0;
@@ -808,6 +834,8 @@ static void check_stream(void)
             if (callback_case >= COPY) replace_last_frame(original);
             else pixel_reader = start_reader(pending_pixels);
             int missing = callback_case == SINGLE_MISSING || callback_case == COPY_NO_SOURCE;
+            // A local callback alone must never release the owner's descriptor.
+            if (frame_owner >= 0 && !missing && callback_case != SINGLE_LOCAL_RETURN) owner_request("R", 1);
             return_batch_t batch = {missing ? 0 : 2, {original, original}};
             if (!dispatch_batch(batch, 0)) {
                 assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);

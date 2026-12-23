@@ -2690,10 +2690,25 @@ The [recovery process](../tests/test_linux_n3_watchdog.py) reserves one
 3,346,432-byte Linux memfd before simulated display handoff and prevents
 resizing. The [PC receiver](../tests/n3_receiver_stream.h) maps it directly
 as decoder output slot 0 and closes its fd. Undersized, resizable and
-write-sealed allocations fail before pipeline startup.
+write-sealed allocations fail before pipeline startup, as does a missing
+owner socket for a shared frame.
+
+At the first simulated push, the receiver clears its process-local handle
+from a copy of the 816-byte descriptor and sends the copy over a private
+Unix socket. The [owner](../tests/n3_display_watchdog.py) checks every byte
+against the fixed 1080p NV12 layout, binds its own mock handle at `+0x20`
+and records the new descriptor address as `user_ctx`. It hashes the full
+allocation before acknowledging the push. The crash tests stop the receiver
+only after that acknowledgement.
+
+The receiver can request a simulated return. The owner counts it once
+at the submitted address. A byte-identical copy at a different address
+cannot release the frame. Even if the receiver counts a local return and
+exits successfully, a missing owner return blocks retry.
 
 After reaping the playback processes, the owner seals the allocation
-against writes and reads it through its own fd. It hashes 1,920 visible
+against writes. For submitted pictures it rechecks the descriptor address,
+contents, handle and full allocation hash. It also hashes 1,920 visible
 bytes in each of 1,620 NV12 rows, skipping stride padding. The checksum
 matches a separate FFmpeg decode for both x264 and NVENC. The truncated
 input control instead preserves the slot's initial fill pattern.
@@ -2703,12 +2718,15 @@ input control instead preserves the slot's initial fill pattern.
 | Clean stop with simulated driver confirmation | Match | Allowed after screen and controls checks |
 | Receiver killed at first submission | Match | Refused |
 | Frozen receiver and supervisor both terminated | Match | Refused |
+| No return, or only the receiver counted a return | Match | Refused |
+| Foreign handle rejected before submission | Match | Refused |
 | All returns counted, driver close unconfirmed | Match | Refused |
 | EOF halfway through the picture | Initial fill | Refused |
 
-On uncertain shutdown the owner holds the fd until the test runner ends
-the simulation. This requires the owner to survive. The Linux write seal
-checks for writable mappings, and cannot detect a hardware reader.
+On uncertain shutdown the owner holds the fd and any submitted descriptor
+through rollback and rechecks them when the test runner ends the simulation.
+This requires the owner to survive. The Linux write seal checks for writable
+mappings and cannot detect a hardware reader. The return is scripted.
 The [0600 import paths](#can-another-process-hold-the-same-allocation)
 give no guarantee for the lifetime of ION tokens or pending callbacks.
 

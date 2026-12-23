@@ -1,4 +1,5 @@
 """Exercise the N3 watchdog on the PC. Loopback only, no desktop capture or device commands."""
+import ctypes
 import hashlib
 import multiprocessing
 import os
@@ -19,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from linux import n3_linux as n3
-from n3_display_watchdog import _FileWatch, guard_session, process_monitor, supervise
+from n3_display_watchdog import FRAME_BYTES, OwnedFrame, _FileWatch, guard_session, process_monitor, supervise
 from n3_loopback import run_recovery
 from test_linux_n3_video import (
     build_receiver_test, reference_nv12, run_idr_trial, stream_receiver as stream_receiver, x264_command,
@@ -35,6 +36,7 @@ class Display:
         self.state = 'running'
         self.attempts = 0
         self.child = None
+        self.frame = None
         self.started = threading.Event()
 
     def status(self):
@@ -540,7 +542,7 @@ BOUNDED_RESULTS = {
     'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
     'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
-    'single-killed': (-signal.SIGKILL, 0),
+    'single-killed': (-signal.SIGKILL, 0), 'single-local-return': (0, 1), 'single-bad-handle': (4, 0),
     'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
     'single-copy-no-source': (4, 0), 'single-copy-missing': (4, 1), 'single-copy-error': (4, 1),
     'single-copy-delayed': (0, 1), 'single-copy-reader': (0, 1), 'single-copy-blocked': (4, 1),
@@ -548,8 +550,8 @@ BOUNDED_RESULTS = {
 }
 COPY_LINK_LOSS = ('single-copy-link', 'single-copy-link-blocked', 'single-copy-reset')
 BOUNDED_CASES = (*BOUNDED_RESULTS, 'single-frozen', 'single-partial', 'burst-stall')
-SHARED_FRAME_CASES = ('single', 'single-killed', 'single-frozen', 'single-close-unverified', 'single-eof')
-FRAME_BYTES = 3346432  # One padded output slot in n3_receiver_pipeline.c.
+SHARED_FRAME_CASES = ('single', 'single-killed', 'single-frozen', 'single-missing', 'single-local-return',
+                      'single-close-unverified', 'single-bad-handle', 'single-eof')
 # Linux fcntl.h values. The project's portable CPython 3.11 build omits these names.
 F_ADD_SEALS, F_SEAL_SHRINK, F_SEAL_GROW, F_SEAL_WRITE = 1033, 2, 4, 8
 FILE_CONFLICTS = ('active', 'log-append', 'log-truncate', 'log-replace', 'log-overwrite')
@@ -735,8 +737,13 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                         listener.listen(1)
                         env = dict(os.environ, N3_FIRST=str(control.recv()), N3_WATCHDOG_PROGRESS='1')
                         env.pop('N3_TEST_FRAME_FD', None)
+                        env.pop('N3_TEST_OWNER_FD', None)
+                        fds = ()
                         if frame_fd is not None:
                             env['N3_TEST_FRAME_FD'] = str(frame_fd)
+                            owner_fd = display.frame.receiver.fileno()
+                            env['N3_TEST_OWNER_FD'] = str(owner_fd)
+                            fds = (frame_fd, owner_fd)
                         if release:
                             env['N3_WATCHDOG_PROGRESS'] = 'release' if fault == 'lost confirmation' else fault
                         if bounded:
@@ -747,8 +754,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
                             if fault == 'single-killed':
                                 env['N3_WATCHDOG_PROGRESS'] = 'single-frozen'
                         env.pop('N3_AUTO_RECOVERY', None)
-                        child = spawn(receiver, stdin=listener, env=env, stderr=log_fd,
-                                      pass_fds=() if frame_fd is None else (frame_fd,))
+                        child = spawn(receiver, stdin=listener, env=env, stderr=log_fd, pass_fds=fds)
                         control.send(('listen', listener.getsockname()))
                         if fault in ('single-frozen', 'single-killed'):
                             stopped = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOWAIT)
@@ -793,10 +799,18 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if frame_fd is not None:
             # After reaping, a write seal also checks that no writable shared mapping survived.
             fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_WRITE)
-            data = os.pread(frame_fd, FRAME_BYTES, 0)
+            frame = display.frame
+            submitted = frame.user_ctx is not None
+            if submitted:
+                # A byte-identical descriptor at another address cannot complete a held picture.
+                other = ctypes.create_string_buffer(frame.snapshot)
+                assert not frame.pop(ctypes.addressof(other))
+                if frame.returned:
+                    assert not frame.pop(frame.user_ctx)
+            data = frame.read() if submitted else os.pread(frame_fd, FRAME_BYTES, 0)
             assert len(data) == FRAME_BYTES
             visible = b''.join(data[row * 2048:row * 2048 + 1920] for row in range(1620))
-            control.send(('retained frame', os.getpid(), hashlib.sha256(visible).digest()))
+            control.send(('retained frame', os.getpid(), submitted, frame.returned, hashlib.sha256(visible).digest()))
         control.send('awaiting rollback')
         if not control.poll(20) or control.recv() != 'restored':
             raise RuntimeError('network recovery unconfirmed')
@@ -833,6 +847,7 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
             frame_fd = os.memfd_create('n3-test-frame', os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
             os.posix_fallocate(frame_fd, 0, FRAME_BYTES)
             fcntl.fcntl(frame_fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK)
+            display.frame = OwnedFrame(frame_fd)
         with (tempfile.TemporaryDirectory() if root is None else nullcontext()) as folder:
             if root is None:
                 root = session_tree(Path(folder))
@@ -845,7 +860,12 @@ def guarded_run(lease, running, control, fault, receiver=None, renewal=None, roo
         if frame_fd is not None:
             # Only the test runner can end an uncertain simulation.
             assert control.poll(10) and control.recv() == 'end simulation'
+            if display.frame.user_ctx is not None:
+                display.frame.read()
     finally:
+        if display.frame is not None:
+            display.frame.owner.close()
+            display.frame.receiver.close()
         if frame_fd is not None:
             os.close(frame_fd)
         control.close()
@@ -1386,12 +1406,14 @@ def test_reject_invalid_shared_frame_before_startup(stream_receiver, encoder):
     fixed = F_SEAL_GROW | F_SEAL_SHRINK
     for size, seals, error in [(FRAME_BYTES - 1, fixed, b'invalid shared frame'),
                                (FRAME_BYTES, 0, b'invalid shared frame'),
+                               (FRAME_BYTES, fixed, b'missing frame owner'),
                                (FRAME_BYTES, fixed | F_SEAL_WRITE, b'shared frame mapping failed')]:
         with os.fdopen(os.memfd_create('n3-invalid', os.MFD_ALLOW_SEALING | os.MFD_CLOEXEC), 'wb') as frame:
             fd = frame.fileno()
             os.ftruncate(fd, size)
             fcntl.fcntl(fd, F_ADD_SEALS, seals)
             env = dict(os.environ, N3_TEST_FRAME_FD=str(fd), N3_WATCHDOG_PROGRESS='single')
+            env.pop('N3_TEST_OWNER_FD', None)
             result = subprocess.run([stream_receiver], env=env, pass_fds=(fd,), capture_output=True, timeout=5)
             assert result.returncode == 4 and result.stderr.strip() == error
 
@@ -1415,7 +1437,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
         expected = b'\x08' * (1920 * 1620) if fault == 'single-eof' else reference_nv12(packets[0][4:])
         assert len(expected) == 1920 * 1620
     confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop', 'burst', 'burst-extra') or (
-        fault not in COPY_LINK_LOSS and BOUNDED_RESULTS.get(fault) == (0, 1))
+        fault not in COPY_LINK_LOSS and fault != 'single-local-return' and BOUNDED_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
     lab = network_lab() if os.getenv('N3_TEST_WATCHDOG_SESSION') == '1' else nullcontext()
@@ -1468,7 +1490,9 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 else:
                     assert receive() == ('receiver exit', 0 if confirmed or fault == 'lost confirmation' else 4)
             if fault in SHARED_FRAME_CASES:
-                assert receive() == ('retained frame', owner, hashlib.sha256(expected).digest())
+                returned = fault in ('single', 'single-close-unverified')
+                submitted = fault not in ('single-eof', 'single-bad-handle')
+                assert receive() == ('retained frame', owner, submitted, returned, hashlib.sha256(expected).digest())
             assert receive() == 'awaiting rollback' and running.value and not lease.acquire(False)
             if network is not None:
                 network.settimeout(5)
@@ -1488,6 +1512,8 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
                 check_burst_log(contents, packets, fault, confirmed)
             elif fault == 'guarded-error':
                 assert b'release unconfirmed: push failed during read' in contents[startup.st_size:]
+            elif fault == 'single-bad-handle':
+                assert b'frame owner unconfirmed' in contents[startup.st_size:]
             elif fault in BOUNDED_RESULTS and fault not in ('single-eof', 'single-killed'):
                 assert b'single NV12 checksum' in contents[startup.st_size:]
             if fault in COPY_LINK_LOSS:
