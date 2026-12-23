@@ -309,6 +309,56 @@ the [stock network player](#can-djis-stock-0600-player-take-the-simulator-stream
 without a known user-selectable PC source. No USB traffic or changes to
 the goggles were needed.
 
+### Can MDC carry a simulator picture to the stock display?
+
+**No usable PC input was found on 0600 build 24631.** The configured live
+view routes a splitter output toward the recorder. The only direct
+MDC-to-display graph found in the top-level `/system/etc` JSON files
+belongs to a disabled camera mode. These are static results from the
+[Assistant cache](#verified-0600-assistant-cache). We did not start any
+goggles services or change the work mode.
+
+| Stock configuration | Direction of video |
+|---|---|
+| `latency_first_lvpipe.json` | The WL decoder feeds splitter 1. One branch goes to display 3. The other goes through 4 to MDC sender 5 on `zv900_liveview_pigeon_chn`. |
+| `lcdcwb_pipe.json` and `recorder_cfg.json` | LCD writeback feeds a 2D processor and a YUV sender. The recorder lists `zv900_liveview_lcdc_chn` and `zv900_liveview_pigeon_chn` on `local_mdc`, then encodes H.264. Its enabled stream sink is an AVC sender. The writeback JSON alone does not name its destination. |
+| `app_liveview_pipe.json` and `wifi_share_pipe.json` | Both read the local LCD channel. The app graph encodes AVC for `zv900_app_liveview_chn`. The Wi-Fi graph feeds a wireless encoder. The [live-view settings](#can-stock-live-view-receive-video-from-the-pc-without-album) select the recorder for app sharing and disable Wi-Fi sharing. |
+| `vst_left_eye_pipe.json` | The camera reader uses `dev_zv902`, channel 0, and feeds 1280×720 YUV420SP directly to the live renderer. The N3 configuration disables VST. |
+
+**A simulator sender exists.** In `libMediaSimulatorLinker.so` the constructor
+at `0x8790` selects `simulator_mdc_channel` on `local_mdc`. The stream handler
+at `0x8e30` passes data to `MbPipeLinker::sendBuffer`, which calls
+`mdc_sender_send` at `0x8468`. The only linker functions imported by
+`dji_sys` are `stop_simulator_linker` and `destory_simulator_linker`
+(spelling in the binary). The [simulator work mode](../docs/research/n3/N3_STOCK_FOLLOWUP.md#the-simulator-obstacle-is-unchanged)
+is disabled and its library exports no factory.
+
+The [image checks](../tests/test_linux_n3_archive.py) and
+[library checks](../tests/test_linux_n3_hal.py) account for every
+null-terminated occurrence of the channel name and the create/start
+function names inside the linker itself. The two matches for each
+of `video_reader.avc.mdc` and `video_reader.hevc.mdc` are inside
+`libOmxMdcSource.so`. The vendor image has none of these names. A
+dynamically constructed name would escape this check.
+
+**The service flag alone is inconclusive.** The media service sets
+`mdc_server.loadable` to false, but the OMX resource provider can call
+`mdc_service_start` at `0x1c9c` in `libOmxMdc.so`. The client and server
+use Android Binder. `libmdcbuffer.so` imports and shares memory handles.
+These interfaces provide local data exchange. They do not establish
+a USB or network source selectable from the N3.
+
+**Shutdown can abort the process.** On a successful channel reconfiguration,
+`triggerAndWaitBufferReturn` in `libOmxMdcSenderSink.so` polls the pending
+buffers up to 50 times with 20 ms sleeps. If entries remain after the
+final check, it calls `__android_log_assert` at `0xdc50`.
+`libOmxMdcSource.so` clears its filled queue and releases the receiver.
+A failed deinitialization reaches the same assertion at `0x10028`
+before service disconnect. The shipped `liblog.so` calls `abort` at
+`0xaca4`. The server's `Receiver::releaseBuffer` at `0x236a0` removes
+a reference by ID. It gives no evidence that the display finished
+reading the frame or that the DJI screen recovered.
+
 ### Which stock clients can select a player source?
 
 The [image check](../tests/test_linux_n3_archive.py) counts three

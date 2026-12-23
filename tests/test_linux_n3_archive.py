@@ -457,10 +457,13 @@ def _check_image_paths(system, vendor):
             requests = re.findall(rb'dji\.glasses_service(.{0,2})', image)
             assert sorted(requests) == ([b' 0'] * 6 + [b' 1', b'=0', b'=1'] if path == system else [])
             assert image.find(b'init.svc.dji_glasses') == -1
-            # Count literal names, including duplicate strings in both C player libraries.
+            # The MDC counts are accounted for inside the source and simulator libraries.
             for symbol, count in ((b'gls_player_play_file', 2), (b'player_set_data_source', 10),
-                                  (b'_ZN14DjiMediaPlayer13setDataSourceEPKc', 3)):
-                assert len(re.findall(symbol + b'\0', image)) == (count if path == system else 0), symbol
+                                  (b'_ZN14DjiMediaPlayer13setDataSourceEPKc', 3),
+                                  (b'video_reader.avc.mdc', 2), (b'video_reader.hevc.mdc', 2),
+                                  (b'simulator_mdc_channel', 1), (b'create_simulator_linker', 2),
+                                  (b'start_simulator_linker', 2)):
+                assert len(re.findall(re.escape(symbol) + b'\0', image)) == (count if path == system else 0), symbol
             # Only directory entries contain these names. Computed paths remain possible.
             for name in (b'rtp_player_pipe', b'simulator_test.sh', b'player_test_script.sh',
                          b'zv900_timing_switch_test.sh'):

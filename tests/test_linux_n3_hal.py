@@ -261,7 +261,7 @@ def _check_liveview_source(extract, modes, configured):
     assert [i for i, n in nodes.items() if n['role'] == 'source'] == [0]
     assert [nodes[i]['name'] for i in (0, 1, 3)] == [
         'OMX.dji.video_reader.wlvdec', 'OMX.dji.video_splitter.yuv', 'OMX.dji.iv_renderer.yuv.liveview']
-    assert {(0, 1), (1, 3)} <= {(e['fromNode'], e['toNode']) for e in graph['Edges']}
+    assert sorted((e['fromNode'], e['toNode']) for e in graph['Edges']) == [(0, 1), (1, 3), (1, 4), (4, 5)]
     source = json.loads(nodes[0]['parameter']['url'])
     assert (source['usb_vid'], source['usb_pid'], source['usb_interface']) == (0x2ca3, 0x1020, 3)
     assert source['input_fmt'] == 'h265'
@@ -292,10 +292,100 @@ def _check_liveview_source(extract, modes, configured):
     # The two descriptions differ on the output endpoint. Keep that distinction explicit.
     assert (source['usb_ep_out'], usb['ep_out']) == (4, '3')
 
-    app = json.loads(extract('app_liveview_pipe.json', 'etc').read_bytes())
-    assert [n['name'] for n in app['Nodes']] == [
-        'OMX.dji.video_reader.mdc', 'OMX.dji.video_encoder.avc.vc8000e', 'OMX.dji.iv_renderer.avc.mdc_sender']
-    assert json.loads(app['Nodes'][0]['parameter']['url'])['device'] == 'local_mdc'
+    # The other splitter output goes to MDC. It does not feed display node 3.
+    assert nodes[5]['name'] == 'OMX.dji.iv_renderer.yuv.mdc_sender' and nodes[5]['role'] == 'sink'
+    _check_mdc_graphs(extract, json.loads(nodes[5]['parameter']['url']))
+    assert {'libOmxMdcSource.so', 'libOmxMdcSenderSink.so'} <= configured
+
+
+def _check_mdc_graphs(extract, live_output):
+    """Distinguish the recorder and app outputs from the disabled camera display graph."""
+    def chain(filename, names):
+        graph = json.loads(extract(filename, 'etc').read_bytes())
+        nodes = graph['Nodes']
+        assert [(n['nodeId'], n['name']) for n in nodes] == list(enumerate(names)), filename
+        edges = sorted((e['fromNode'], e['toNode']) for e in graph['Edges'])
+        assert edges == [(i, i + 1) for i in range(len(names) - 1)], filename
+        return [n['parameter'] for n in nodes]
+
+    recorder = json.loads(extract('recorder_cfg.json', 'etc').read_bytes())
+    pipe, = recorder['MediaPipes']
+    source = pipe['RecSrc']
+    assert source['Name'] == 'video_reader.mdc' and source['DefaultRecvChlID'] == 0
+    lcdc, pigeon = source['MdcChannelList']
+    assert (lcdc['ChlName'], pigeon['ChlName']) == ('zv900_liveview_lcdc_chn', 'zv900_liveview_pigeon_chn')
+    assert pipe['Encoder']['Codec'] == 'h264'
+    sink = recorder['RecSink']['RecStreamSink']
+    assert sink == {'Name': 'OMX.dji.iv_renderer.avc.mdc_sender', 'IsEnable': True}
+    assert live_output == {'device': 'local_mdc', 'channel_id': 1, 'type': 0, 'name': pigeon['ChlName']}
+    for channel in (lcdc, pigeon):
+        assert (channel['ChlDev'], channel['ChlId'], channel['ChlType']) == ('local_mdc', 1, 0)
+
+    reader = 'OMX.dji.video_reader.mdc'
+    app, encoder, output = chain('app_liveview_pipe.json', [reader, 'OMX.dji.video_encoder.avc.vc8000e', sink['Name']])
+    wifi, _ = chain('wifi_share_pipe.json', [reader, 'OMX.dji.iv_renderer.yuv.wl_encode'])
+    assert json.loads(app['url']) == json.loads(wifi['url']) == dict(live_output, name=lcdc['ChlName'])
+    assert app['portDef'][0]['colorFormat'] == 'YUV420SP' and encoder['portDef'][1]['codec'] == 'avc'
+    assert json.loads(output['url']) == dict(live_output, name='zv900_app_liveview_chn')
+    chain('lcdcwb_pipe.json', ['OMX.dji.video_reader.lcdc', 'OMX.dji.camera_2d.yuv',
+                               'OMX.dji.iv_renderer.yuv.mdc_sender'])
+
+    camera, display = chain('vst_left_eye_pipe.json', ['OMX.dji.video_reader.dcfb.mdc',
+                                                       'OMX.dji.iv_renderer.yuv.liveview'])
+    url = json.loads(camera['url'])
+    assert (url['device'], url['name'], url['channel_id']) == ('dev_zv902', 'channel_zv902', 0)
+    for node in (camera, display):
+        port, = node['portDef']
+        assert (port['colorFormat'], port['width'], port['height']) == ('YUV420SP', 1280, 720)
+
+
+def _check_mdc_interfaces(extract):
+    """Check the 0600 local transport, sender cleanup and simulator linkage."""
+    client, deps, _ = _elf(extract('libmdcclient.so'))
+    server, server_deps, _ = _elf(extract('libmdcserver.so'))
+    assert {'libbinder.so', 'libmdcbuffer.so'} <= set(deps) & set(server_deps)
+    assert '_ZN7android21defaultServiceManagerEv' in _imports(client) & _imports(server)
+    assert {'duss_hal_mem_share', 'duss_hal_mem_import'} <= _imports(_elf(extract('libmdcbuffer.so'))[0])
+    provider = _elf(extract('libOmxMdc.so'))[0]
+    assert 'mdc_service_start' in _imports(provider) & _exports(server)
+    assert 'mdc_service_stop' not in _imports(provider)
+
+    source = extract('libOmxMdcSource.so')
+    sender = extract('libOmxMdcSenderSink.so')
+    read, write = _imports(_elf(source)[0]), _imports(_elf(sender)[0])
+    assert '_ZN3dji18MdcServiceProviderC1Ev' in write & _exports(provider)
+    assert {'mdc_service_create_receiver', 'mdc_buffer_retain', 'mdc_receiver_release'} <= read & _exports(client)
+    assert {'mdc_service_create_sender', 'mdc_sender_send', 'mdc_sender_release'} <= write & _exports(client)
+    assert {'mdc_buffer_release', 'mdc_service_disconnect'} <= read & write & _exports(client)
+    source_data, sender_data = source.read_bytes(), sender.read_bytes()
+    for codec in ('avc', 'hevc'):
+        assert source_data.count(f'video_reader.{codec}.mdc\0'.encode()) == 2
+
+    # Pinned 0600 text segments have a 0x1000 VA to file offset difference.
+    log = extract('liblog.so')
+    report, _, _ = _elf(log)
+    assert '__android_log_assert' in read & write & _exports(report) and 'abort@LIBC' in _imports(report)
+    assert struct.unpack_from('<I', log.read_bytes(), 0xaca4 - 0x1000) == (0x94003083,)  # abort in __android_log_assert
+    assert struct.unpack_from('<5I', sender_data, 0xd6a4 - 0x1000) == (
+        0x5289c400, 0x94003156, 0x1100077b, 0x7100cb7f, 0x54000aa0)  # usleep(20000), increment, compare to 50
+    assert struct.unpack_from('<I', sender_data, 0xdc50 - 0x1000) == (0x94002ff8,)  # assert if still pending
+    assert struct.unpack_from('<I', source_data, 0x10028 - 0x1000) == (0x94003f92,)  # assert on deInit error
+
+    linker = extract('libMediaSimulatorLinker.so')
+    api = _elf(linker)[0]
+    assert {'mdc_buffer_create_from_dusssb', 'mdc_service_create_sender', 'mdc_sender_send'} <= (
+        _imports(api) & _exports(client))
+    data = linker.read_bytes()
+    assert data.count(b'simulator_mdc_channel\0') == 1
+    for symbol in ('create_simulator_linker', 'start_simulator_linker'):
+        assert symbol in _exports(api) and data.count(symbol.encode() + b'\0') == 2
+    system, deps, _ = _elf(extract('dji_sys', 'bin'))
+    assert 'libMediaSimulatorLinker.so' in deps
+    assert _imports(system) & _exports(api) == {'stop_simulator_linker', 'destory_simulator_linker'}
+    stub = extract('libWorkModeSimulator.so')
+    digest = hashlib.sha256(stub.read_bytes()).hexdigest()
+    assert digest == '2278a70ffe5161f9ced09c0efec2b6c5c6a90c844a40ad838590b8ff191e5fc5'
+    assert not _exports(_elf(stub)[0])
 
 
 def _check_rtpts_pipeline(extract, configured):
@@ -361,7 +451,9 @@ def _check_video_profiles(extract, config, names, player):
 
 def _check_stock_player(extract):
     """Pin the inspected 0600 player path without loading any device libraries."""
-    modes = json.loads(extract('dji_media_service.json', 'etc').read_bytes())['modes']
+    service = json.loads(extract('dji_media_service.json', 'etc').read_bytes())
+    assert service['modules']['mdc_server']['loadable'] is False
+    modes = service['modes']
     assert modes['default_workmode'] == 'liveview'
     assert {name for name, mode in modes.items() if name != 'default_workmode' and mode['supportable']} == {
         'liveview', 'local_playback'}
@@ -375,6 +467,7 @@ def _check_stock_player(extract):
     names = {c['name'] for c in components}
     assert 'libOmxFFNetDemuxer.so' in names
     _check_liveview_source(extract, modes, names)
+    _check_mdc_interfaces(extract)
     _check_rtpts_pipeline(extract, names)
 
     ui, needed, _ = _elf(extract('dji_glasses', 'bin'))
