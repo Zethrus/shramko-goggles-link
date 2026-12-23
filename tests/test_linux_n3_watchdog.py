@@ -523,9 +523,10 @@ def five_packets(encoder):
 
 
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'drained-close',
-                 'drained-ok', 'lost confirmation')
+                 'drained-ok', 'lost confirmation', 'guarded-stop', 'guarded-blocked')
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 SINGLE_RESULTS = {
+    'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
     'single-copy': (0, 1), 'single-copy-alloc': (4, 0), 'single-copy-push': (4, 0),
     'single-copy-no-source': (4, 0), 'single-copy-missing': (4, 1), 'single-copy-error': (4, 1),
@@ -1166,7 +1167,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     video = packets[0] if fault in SINGLE_CASES else b''.join(packets)
     if fault in ('single-partial', 'single-eof'):
         video = video[:len(video) // 2]
-    confirmed = fault in ('late-reader', 'drained-ok') or (
+    confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop') or (
         fault not in COPY_LINK_LOSS and SINGLE_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
@@ -1225,7 +1226,9 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             assert os.path.samestat(startup, log.stat())
             contents = log.read_bytes()
             assert b'vdec: started' in contents
-            if fault in SINGLE_RESULTS and fault != 'single-eof':
+            if fault == 'guarded-error':
+                assert b'release unconfirmed: push failed during read' in contents[startup.st_size:]
+            elif fault in SINGLE_RESULTS and fault != 'single-eof':
                 assert b'single NV12 checksum' in contents[startup.st_size:]
             if fault in COPY_LINK_LOSS:
                 state = 'reset' if fault == 'single-copy-reset' else 'silent'
@@ -1263,9 +1266,11 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
     ('drained-ok', b'DBC', None),
     ('close-only', b'', 'frame 1 still held'),
     ('blocked-reader', b'DBC', 'pop reader still active'),
+    ('guarded-stop', b'DBC', None), ('guarded-blocked', b'DB', 'pop reader still active'),
 ])
 def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, failure, capfd):
-    video = b''.join(five_packets(encoder))
+    packets = five_packets(encoder)
+    video = b''.join(packets)
     display = Display()
     with ExitStack() as pipes, ThreadPoolExecutor(1) as pool:
         late = None
@@ -1307,6 +1312,11 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
                 assert display.attempts == attempt and display.state == 'running'
         assert late.read() == completions
     log = capfd.readouterr().err
+    if fault == 'guarded-stop':
+        raw = reference_nv12(b''.join(packet[4:] for packet in packets))
+        size = 1920 * 1080 * 3 // 2
+        checksum = zlib.adler32(raw[2 * size:3 * size])
+        assert log.count(f'late NV12 shared {checksum} retained {checksum}\n') == 1
     assert log.count('late pop read three handles') == int(fault == 'late-reader')
     assert log.count('display close returned zero') == int(fault in ('close-only', 'drained-close'))
     assert log.count('release unconfirmed') == int(failure is not None)
@@ -1321,14 +1331,14 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
     ('held display', 'frames stalled'), ('reconnect', 'stop'),
     ('no reconnect', 'frames stalled'), ('steady', 'stop'),
     ('delayed', 'stop'), ('missing', 'callback timeout'), ('blocked', 'frames stalled'),
-    ('stale', 'stop'), ('stale-only', 'callback timeout'),
+    ('stale', 'stop'), ('stale-only', 'callback timeout'), ('guarded-reuse', 'stop'),
 ])
 def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
     packets = five_packets(encoder)
     display = Display()
     returned = threading.Semaphore(0)
     idle = 4 if fault in ('reconnect', 'no reconnect') else 0.8
-    ownership = fault in ('delayed', 'missing', 'blocked', 'stale', 'stale-only')
+    ownership = fault in ('delayed', 'missing', 'blocked', 'stale', 'stale-only', 'guarded-reuse')
 
     def expect_frames(count):
         for _ in range(count):
@@ -1361,11 +1371,11 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
             assert n3.feedback(first) == b'N3H\x01'
             if ownership:
                 first.sendall(b''.join(packets))
-                expect_frames(4 if fault == 'missing' else 5)
+                expect_frames(4 if fault in ('missing', 'guarded-reuse') else 5)
                 # A second IDR starts another five pictures, crossing the eight-buffer boundary.
                 first.sendall(b''.join(packets))
-                if fault in ('delayed', 'stale'):
-                    expect_frames(5)
+                if fault in ('delayed', 'stale', 'guarded-reuse'):
+                    expect_frames(6 if fault == 'guarded-reuse' else 5)
                     pc.write(b'S')
                 elif fault == 'stale-only':
                     expect_frames(4)  # Picture ten completes while nine stays outstanding.
@@ -1415,7 +1425,7 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
         assert not returned.acquire(blocking=False)
         if fault in ('held display', 'reconnect'):
             assert 'dec=10 push=9 pop=6' in capfd.readouterr().err
-        if fault in ('stale', 'stale-only'):
+        if fault in ('stale', 'stale-only', 'guarded-reuse'):
             # Picture nine is picture four of the replayed five-packet sequence.
             raw = reference_nv12(b''.join(packet[4:] for packet in packets))
             y = 1920 * 1080
@@ -1424,6 +1434,8 @@ def test_watchdog_h264(stream_receiver, encoder, fault, expected, capfd):
             shared = zlib.adler32(raw[:y] + raw[3 * size + y:4 * size])
             retained = zlib.adler32(raw[:size])
             assert shared != retained
+            if fault == 'guarded-reuse':
+                shared = retained
             assert capfd.readouterr().err.count(f'late NV12 shared {shared} retained {retained}\n') == 1
         if fault in ('missing', 'blocked'):
             log = capfd.readouterr().err

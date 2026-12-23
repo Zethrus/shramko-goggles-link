@@ -974,6 +974,7 @@ the frame once and the error path queues it again. The test stops before
 the worker can return either entry to the decoder. We have no evidence
 that 0600 produces this combination. A receiver that must tolerate it
 needs to reconcile the callback with the submission result before recycling.
+The [guarded PC model](#when-can-the-simulator-return-a-buffer) does this.
 
 **Release and shutdown.** The stock decoder test has explicit stop, memory
 release and close calls. The display example includes plane release on a
@@ -1035,8 +1036,9 @@ descriptors still point to the [same pixels](#can-a-late-reader-see-the-next-pic
 The [ownership test](../tests/n3_receiver_ownership.c) ran 18,000 submissions
 in groups of three, completing each group in reverse order. It replayed the
 first and previous callbacks for each reused buffer and tried the decoder
-address itself. None released the current picture. The pool used 14,688,000
-bytes for five minutes' worth of submissions at 60 fps. Submission 18,001
+address itself. None released the current picture. The 816-byte descriptors
+use 14,688,000 bytes. Including the pending events and alignment, the PC
+pool uses 14,832,000 bytes for five minutes at 60 fps. Submission 18,001
 was rejected before display. The model never wraps or recycles a display
 descriptor within that session.
 
@@ -1083,6 +1085,44 @@ The test deliberately permits a read after a return. Whether the 0600
 driver does this is unknown. Retaining one 3,317,760-byte copy protects
 that picture only. Reusing a pool of such copies would still require
 evidence that each reader has finished. The bundled receiver is unchanged.
+
+### When can the simulator return a buffer?
+
+The [PC completion handler](../tests/n3_receiver_completion.h) now tracks
+three events for each copied descriptor under the same lock. The display
+must accept the submission, return that exact descriptor and finish any
+registered pixel read. Each event clears one bit. Duplicates cannot clear
+another event's bit. Only the last event releases the slot and queues one
+decoder return. The test registers at most one pixel reader per submission
+and confirms its exit by joining the thread.
+
+The [ownership test](../tests/n3_receiver_ownership.c) covers all six event
+orders. If submission fails after the reader finishes, the handler removes
+the slot and leaves the single return to the pinned error path. Both orders
+of reader completion and an early callback passed. A separate local stress
+run raced duplicate callbacks against 9,000 accepted and 9,000 rejected
+submissions. Each queued exactly one return. A repeat under ThreadSanitizer
+reported no races.
+
+| Loopback test with x264 and NVENC | Result |
+|---|---|
+| Picture nine needs slot 0 while picture one's reader is paused | Seven other pictures completed. Slot 0 stayed unavailable until the reader finished. Its checksum matched picture one and all ten pictures completed. |
+| A reader holds picture three during plane release | Slots 3 and 1 returned first. Slot 2 returned only after the reader finished with the expected picture. The session guard allowed a retry. |
+| The reader stays blocked during shutdown | Slot 2 stayed held. The 80 ms test deadline expired, the receiver exited with code 4 and the guard refused a retry. |
+| Submission fails after duplicate callbacks while the reader is active | The receiver exited with code 4 before returning any buffer. The guard refused a retry. |
+
+We also replayed the four cases and both unguarded controls from all
+three keyframes of the local Liftoff recording. All 18 runs matched the
+expected completion order and exit behavior. Independent FFmpeg decodes
+confirmed the pixels in the cases where the reader finished.
+
+The simulator knows when its reader exits. **No equivalent signal has
+been verified for the 0600 display driver.** The [library's close result](#does-display-close-wait-for-callbacks)
+cannot provide that guarantee. This change is confined to PC tests.
+
+```bash
+N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k 'receiver_frame_ownership or guarded or stale'
+```
 
 ### Descriptor identity through the 0600 display library
 

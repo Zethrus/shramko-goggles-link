@@ -20,7 +20,7 @@ static int complete(void *inst, int8_t plane, void *desc, void *user)
 {
     display_t *d = user;
     if (d && d->state != TIMED_OUT && d->state != STOPPED)
-        complete_frame(&d->rx, inst, plane, desc, d->copies != NULL);
+        complete_frame(&d->rx, inst, plane, desc, d->copies ? COPY_RETURN : ORIGINAL_RETURN);
     return 0;
 }
 
@@ -34,7 +34,9 @@ static int submit(void *inst, int8_t plane, void *desc)
         int queued = d->rx.ret_count;
         complete(d, plane, desc, d);
         assert(d->rx.ret_count == queued);
-        if (!display_copy(&d->rx, desc, d->copies, SUBMISSIONS)) return -1;
+        void *copy = display_copy(&d->rx, desc, d->copies, SUBMISSIONS, 0);
+        if (!copy) return -1;
+        assert(!complete_frame(&d->rx, inst, plane, copy, PUSH_OK));
     }
     d->deadline[i] = d->now + LIMIT_TICKS;
     return 0;
@@ -126,6 +128,44 @@ static void check_inline(void)
     }
     assert(d.state == STOPPED && d.rx.st_errors == MAX_HELD_SLOTS);
     assert(d.rx.st_popped == (FRAMES - 1) * MAX_HELD_SLOTS);
+}
+
+static int guarded_push(void *inst, int8_t plane, void *desc)
+{
+    display_t *d = inst;
+    rx_ctx_t *c = &d->rx;
+    void *copy = display_copy(c, desc, d->copies, FRAMES, 1);
+    assert(copy);
+    // Exercise all orders of successful submission, callback and reader completion.
+    static const enum frame_event orders[][3] = {
+        {PUSH_OK, COPY_RETURN, READER_DONE}, {PUSH_OK, READER_DONE, COPY_RETURN},
+        {COPY_RETURN, PUSH_OK, READER_DONE}, {COPY_RETURN, READER_DONE, PUSH_OK},
+        {READER_DONE, PUSH_OK, COPY_RETURN}, {READER_DONE, COPY_RETURN, PUSH_OK},
+        {COPY_RETURN, READER_DONE, PUSH_ERROR}, {READER_DONE, COPY_RETURN, PUSH_ERROR},
+    };
+    const enum frame_event *events = orders[find_frm_idx(c, desc)];
+    for (int i = 0; i < 3; i++) {
+        int queued = complete_frame(c, inst, plane, copy, events[i]);
+        assert(queued == (i == 2 && events[i] != PUSH_ERROR));
+        if (events[i] == COPY_RETURN) complete(inst, plane, copy, d);
+    }
+    complete(inst, plane, copy, d);
+    return events[2] == PUSH_ERROR ? -1 : 0;
+}
+
+static void check_guarded_push(void)
+{
+    display_desc_t copies[FRAMES] = {0};
+    display_t d = {.copies = copies};
+    start(&d);
+    d.rx.sym.disp_push = guarded_push;
+    for (int i = 0; i < FRAMES; i++) {
+        assert(offer(&d, i));
+        assert(d.rx.ret_count == i + 1 && d.rx.ret_q[i] == i);
+    }
+    assert(d.rx.st_popped == 6 && d.rx.st_pushed == 6 && d.rx.st_errors == 2);
+    service(&d, 1, 1);
+    assert(d.state == STOPPED && d.free_mask == ALL_FREE);
 }
 
 static void check_reordering(void)
@@ -257,6 +297,7 @@ static void check_missing_and_restart(void)
 int main(void)
 {
     check_inline();
+    check_guarded_push();
     check_reordering();
     check_duplicate_after_reuse();
     check_exhaustion();

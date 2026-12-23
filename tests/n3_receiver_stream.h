@@ -15,11 +15,12 @@ static unsigned long refusal_interval, refusals;
 static uint64_t refused_at;
 static int automatic, client, watchdog;
 static const char *sample_pattern;
-static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
+static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
+              SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
-              CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK } callback_case;
+              CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED } callback_case;
 static display_desc_t copies[10];
 static struct { display_desc_t desc; void *pixels; int held; } last;
 static sigset_t stop_signal;
@@ -35,9 +36,15 @@ static int release_test(void)
     return callback_case >= RELEASE;
 }
 
+static int guarded_shutdown(void)
+{
+    return callback_case == GUARDED_STOP || callback_case == GUARDED_BLOCKED;
+}
+
 static int copied_descriptors(void)
 {
-    return release_test() || callback_case == STALE || callback_case == STALE_ONLY;
+    return release_test() || callback_case == STALE || callback_case == STALE_ONLY ||
+           callback_case == GUARDED_REUSE || callback_case == GUARDED_ERROR;
 }
 
 static int copy_link_loss(void)
@@ -55,6 +62,10 @@ static void prepare_stream(void)
     if (!strcmp(progress, "blocked")) callback_case = BLOCKED;
     if (!strcmp(progress, "stale")) callback_case = STALE;
     if (!strcmp(progress, "stale-only")) callback_case = STALE_ONLY;
+    if (!strcmp(progress, "guarded-reuse")) callback_case = GUARDED_REUSE;
+    if (!strcmp(progress, "guarded-error")) callback_case = GUARDED_ERROR;
+    if (!strcmp(progress, "guarded-stop")) callback_case = GUARDED_STOP;
+    if (!strcmp(progress, "guarded-blocked")) callback_case = GUARDED_BLOCKED;
     if (!strcmp(progress, "single")) callback_case = SINGLE;
     if (!strcmp(progress, "single-missing")) callback_case = SINGLE_MISSING;
     if (!strcmp(progress, "single-frozen")) callback_case = SINGLE_FROZEN;
@@ -127,7 +138,8 @@ static int dispatch_batch(return_batch_t batch, int failed)
             if (batch.frames[n] == last.desc.bytes) last.held = 0;
             continue;
         }
-        if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n], copied_descriptors())) continue;
+        enum frame_event event = copied_descriptors() ? COPY_RETURN : ORIGINAL_RETURN;
+        if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n], event)) continue;
         accepted++;
         // Delay the first progress report until the scripted shutdown point.
         if (indices[n] != 0 || (!release_test() && !copy_link_loss())) notify_completion(indices[n]);
@@ -166,7 +178,9 @@ static int return_display_frame(void *dev, int8_t plane, void *desc)
     return rc;
 }
 
-static void check_reuse(void);
+static struct timespec release_deadline(void);
+static void begin_pixel_read(void);
+static void end_pixel_read(struct timespec limit);
 
 static int display(void *dev, int8_t plane, void *desc)
 {
@@ -206,19 +220,29 @@ static int display(void *dev, int8_t plane, void *desc)
         if (copied_descriptors()) {
             if (ctx->st_decoded == 9)
                 assert(dispatch_batch((return_batch_t){2, {desc, copies[0].bytes}}, 0) == 0);
-            desc = display_copy(ctx, desc, copies, 10);
+            int guarded = callback_case == GUARDED_ERROR || (callback_case == GUARDED_REUSE && ctx->st_decoded == 1) ||
+                          (guarded_shutdown() && i == 2);
+            desc = display_copy(ctx, desc, copies, 10, guarded);
             assert(desc && !memcmp(desc, ctx->frm_desc[i], FRM_DESC_SZ));
-            if (release_test() && i != 0) return 0;
-            if (!release_test() && i == 0) check_reuse();
+            if (guarded || (!release_test() && ctx->st_decoded == 1)) begin_pixel_read();
             if (ctx->st_decoded == 9) {
+                if (callback_case != GUARDED_REUSE) end_pixel_read(release_deadline());
                 assert(i == 0 && sem_trywait(&available[i]) == -1 && errno == EAGAIN);
-                if (callback_case == STALE_ONLY) return 0;
             }
-            assert(dispatch_batch((return_batch_t){1, {desc}}, 0) == 1);
+            int inline_pop = !(release_test() && i != 0) && !(ctx->st_decoded == 9 && callback_case == STALE_ONLY);
+            if (inline_pop || guarded)
+                assert(dispatch_batch((return_batch_t){2, {desc, desc}}, 0) == 0);
+            if (callback_case == GUARDED_ERROR) {
+                complete_frame(ctx, dev, plane, desc, PUSH_ERROR);
+                abort(); // The error path must stop before the pinned queue can recycle the slot.
+            }
+            int queued = complete_frame(ctx, dev, plane, desc, PUSH_OK);
+            assert(queued == (inline_pop && !guarded));
+            if (queued && !release_test()) notify_completion(i);
             return 0;
         }
         if (ctx->st_decoded == 1 && callback_case != BLOCKED) return 0;
-        assert(complete_frame(ctx, dev, plane, desc, 0));
+        assert(complete_frame(ctx, dev, plane, desc, ORIGINAL_RETURN));
         notify_completion(i);
         return 0;
     }
@@ -255,7 +279,7 @@ static int decode(void *dev, void *req[2])
         // Only the return thread executes this branch.
         static int released;
         if (callback_case == DELAYED && i == 4 && !released) {
-            assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0], 0));
+            assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0], ORIGINAL_RETURN));
             notify_completion(0);
             released = 1;
         }
@@ -305,6 +329,7 @@ static int decode(void *dev, void *req[2])
     assert(!picture->decode_error_flags);
 
     int i = output_index++ % 8;
+    if (callback_case == GUARDED_REUSE && output_index == 9) end_pixel_read(release_deadline());
     if ((callback_case == MISSING || callback_case == BLOCKED) && output_index == 9) {
         assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
         fprintf(stderr, "decoder waiting for frame 0\n");
@@ -396,15 +421,19 @@ static void finish_reader(pthread_t reader, int blocked, struct timespec limit)
     assert(sem_destroy(&reader_ready) == 0 && sem_destroy(&resume_reader) == 0);
 }
 
+static pthread_t pixel_reader;
+static int pixel_slot;
+
 static void *read_across_reuse(void *unused)
 {
     // Force a late read without racing the decoder's writes. Keep an independent copy as a control.
+    uint8_t *desc = copies[pixel_slot].bytes;
     void **handle;
-    memcpy(&handle, copies[0].bytes + 0x20, sizeof handle);
+    memcpy(&handle, desc + 0x20, sizeof handle);
     const uint8_t *pixels = *handle;
-    assert(pixels == ctx->frm_va[0]);
-    size_t uv = GET_U32(copies[0].bytes, 0x60);
-    size_t bytes = uv + GET_U32(copies[0].bytes, 0x6c);
+    assert(pixels == ctx->frm_va[pixel_slot]);
+    size_t uv = GET_U32(desc, 0x60);
+    size_t bytes = uv + GET_U32(desc, 0x6c);
     uint8_t *snapshot = malloc(bytes);
     assert(snapshot);
     memcpy(snapshot, pixels, bytes);
@@ -414,20 +443,26 @@ static void *read_across_reuse(void *unused)
     uint32_t shared = row_sum(y, pixels + uv, 540);
     uint32_t retained = nv12_sum(snapshot);
     free(snapshot);
-    assert(shared != retained);
-    assert(dispatch_batch((return_batch_t){1, {copies[0].bytes}}, 0) == 0);
+    assert((shared != retained) == (callback_case == STALE || callback_case == STALE_ONLY));
+    assert(dispatch_batch((return_batch_t){1, {desc}}, 0) == 0);
     fprintf(stderr, "late NV12 shared %u retained %u\n", shared, retained);
     return NULL;
 }
 
-static void check_reuse(void)
+static void begin_pixel_read(void)
 {
-    static pthread_t reader;
-    if (ctx->st_decoded == 1) {
-        reader = start_reader(read_across_reuse);
-    } else {
-        assert(ctx->st_decoded == 9);
-        finish_reader(reader, 0, release_deadline());
+    pixel_slot = release_test() ? 2 : 0;
+    pixel_reader = start_reader(read_across_reuse);
+}
+
+static void end_pixel_read(struct timespec limit)
+{
+    int i = pixel_slot;
+    assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
+    finish_reader(pixel_reader, callback_case == GUARDED_BLOCKED, limit);
+    if (callback_case != STALE && callback_case != STALE_ONLY) {
+        assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, copies[i].bytes, READER_DONE));
+        notify_completion(i);
     }
 }
 
@@ -464,11 +499,15 @@ static void release_plane(void)
     } else {
         returned = dispatch_batch(batch, callback_case == RELEASE_ERROR || callback_case == DRAINED_ERROR);
         assert(returned == (callback_case == DRAINED_OK ? 0 : callback_case == RELEASE || reading ? 3 :
-                            callback_case == INCOMPLETE || callback_case == REWRITTEN ? 2 : -1));
+                            callback_case == INCOMPLETE || callback_case == REWRITTEN || guarded_shutdown() ? 2 : -1));
     }
-    assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked], 1));
+    assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked], COPY_RETURN));
 
     struct timespec limit = release_deadline();
+    if (guarded_shutdown()) {
+        assert(returned == 2 && ctx->st_popped == 3);
+        end_pixel_read(limit);
+    }
     for (int i = 0; i < 8; i++) {
         if (sem_clockwait(&available[i], CLOCK_MONOTONIC, &limit) != 0) {
             assert(errno == ETIMEDOUT && returned != 3);
