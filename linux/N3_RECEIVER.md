@@ -1215,6 +1215,57 @@ framebuffer library are
 `ev_b71ffda90a92a8a2a3a8b5d0d2b2c6c4a8a6b35ae4644f077da21e7507a9fc08`
 and `ev_01a02191c5d3c7f3553232fca063bd6ac3b405d672ce776a4ed21776b2a71ba2`.
 
+### Can the stock compositor own a copy of each frame?
+
+**Keep live output disabled.** The 0600 compositor can allocate separate
+output buffers, but its client queues the caller's descriptor address.
+Neither submitting a frame nor queuing an output proves that a copy took
+place. These are static observations from build 24631. Addresses below
+are relative to each ELF image.
+
+The stock GUI library references `/system/etc/gui/zv90x_gui_disp.json`.
+That file selects LCDC, GRAP0 and 1920×1080 ARGB for both input and
+display. The [receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c)
+produces NV12 for VIDEO0. The GUI configuration alone cannot tell us
+which path is active at runtime.
+
+| Step | What happens on 0600 |
+|---|---|
+| GUI submission | In `libewplatform_unity.so`, `ds_send_gfx_buffer` checks the address against the free queue at `0x12b48`, removes the matching frame, synchronizes memory and calls `pushFrame` at `0x12b8c`. The callback registered at `0x19cac` looks up one of two descriptors at agent offsets `0x1a0` and `0x4e8`, requeues the context and signals an event. `EwBspDisplayWaitForCompletion` at `0x23b60` immediately returns. |
+| Client handoff | The compositor sender in `libewbsp_gfx_sender.so` branches at `0xb594` to `compositor_client_push_frame` in `liblw_compositor_wrapper.so`. The wrapper calls `pushBuffer` at `0x4454`. In `liblw_compositor.so`, `pushBack` stores the original pointer in a 24-byte list node at `0x1121c`. The caller sets the result register to zero at `0x10d64` even if the peer is stopping and the push failed. |
+| LCDC | The constructor at `0xcef0` selects direct submission for matching formats with configuration field `+0x34` equal to `0x100`. The conversion branch maps both buffers and calls RGBA-to-RGB conversion routines. Equal formats in that branch skip conversion at `0xdad8`. Neither branch guarantees an NV12 copy. |
+| C2D | `ComposerC2D` allocates an output queue at construction. It dequeues a destination at `0x133b4`, passes it to `transferOperations` at `0x134a4`, then releases it on error or queues it on zero. The LCD display thread acquires the queued output at `0x13a38` and submits it at `0x13bdc`. |
+
+**One input can produce a successful no-op.** With one parcel at z-order
+0 or 1, no second parcel and no scale, crop, flip or rotation flags,
+the first handler is `ScaleHandler::process` (virtual dispatch at
+`0x13860`, relocation at `0x176b8`). The zero-flags branch at `0x14558`
+sets the result to zero. The first input is present, so `0x1458c` jumps
+to the return path without drawing. The destination can then be queued
+at `0x134c4` with its previous contents. A lone z-order 2 parcel takes
+a different path through `doRotate` at `0x145a4`. The two-input blend
+calls `doComposing` at `0x155c8`, which returns the result of
+`duss_hal_2d_draw` in `libc2d_eng.so`. These calls alone do not establish
+when the source is safe to reuse.
+
+**Shutdown still depends on the display engine.** The GUI stop path calls
+`compositor_close` before client destruction. The wrapper returns zero
+regardless of the close result. C2D calls `closeDisplayEngine` at
+`0x1313c`, destroys the queue users and returns one at `0x131d0`.
+Neither resolves the [plane release failure](#does-the-stock-display-engine-confirm-frame-release).
+The reviewed interfaces provide no verified way for a separate receiver
+to supply pixels to the running GUI and leave the entire buffer lifetime
+under its control.
+
+The [archive checks](../tests/test_linux_n3_archive.py) pin the GUI
+configuration and key instructions. The [ELF checks](../tests/test_linux_n3_hal.py)
+verify the libraries and their links. REA records for the GUI, wrapper,
+compositor and 2D engine are
+`ev_9f4c7d4529651f785711030ee97fcede9e5047d6d791e2e77d07b52cbee24030`,
+`ev_775ef3cd51a8e254e7590836b4e867802a31d7a22cafe4c03dabe373e0033e01`,
+`ev_d4ab7d81372f036b6e438552eb2074f7a8dcd336461e78aeef217dd65487ca96` and
+`ev_50bf0f68404be1f2c635028f1ccaf1dc1792a9e7271386fb4c9dbd0a7b8357b6`.
+
 ### What happens to the last frame in DJI's 0600 software?
 
 **One stock component expects the same descriptor address back.** This
@@ -1497,6 +1548,27 @@ repositories. Search terms included the kernel revision `3dd1c5c18648`,
 [OpenDJI display analysis](https://github.com/LAP87/OpenDJI/blob/9f1336329bc4e6b7a1765a67520030c008d27800/findings/root-and-security/dji-kernel-subsystems.md#L117-L139)
 covers [0900 build 29024](https://github.com/LAP87/OpenDJI/blob/9f1336329bc4e6b7a1765a67520030c008d27800/findings/root-and-security/dji-kernel-subsystems.md#L11-L15).
 Its inferred behavior cannot establish the return order on 0600 build 24631.
+
+The follow-up search used 41 distinct GitHub code queries, including
+`bld_irq_handle`, `plane_rd_done`, `dji_lcdc_vop_plat_ops`, `irq_cnt_rd_done`
+and `dji_fb_frame_node`. None of the returned files implemented the 0600
+driver. This search covered indexed default branches. It cannot rule out
+other branches or unindexed source archives.
+
+| Candidate | Why it cannot confirm 0600 buffer release |
+|---|---|
+| [Ambarella Linux](https://github.com/sin5678/DJI_Ambarella_Linux/blob/e27b678e50fcd5836c072365815288ae03e4d6e1/Makefile#L1-L4) and [Manifold](https://github.com/summershrimp/manifold_kernel/blob/82e4e650dc53a8e7544e70c276de1fd706b47a2d/Makefile#L1-L4) | Their Makefiles identify Linux 3.10.71 and 3.10.40 respectively. |
+| [OpenDJI kernel comparison](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/root-and-security/kernel-export-matrix.md#L11) | N3 0900 shares the `5.4.123-rt59` prefix but ends in `g9f5c230d0af7-ab29024`. The 0600 suffix is `g3dd1c5c18648-ab24631`. |
+| [OpenDJI display observations](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/mods-and-ui/n3-display-vsync-input-dvr.md#L42-L61) | VOP0 at 1080p60 on 0900 describes output timing. It gives no per-buffer completion guarantee. |
+
+The [consumer wait path on 0900](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/root-and-security/dji-kernel-subsystems.md#L135-L150)
+led to a separate check of `include/video/dji_disp_consumer.h` on 0600.
+`dji_display_wait_vsync` accepts only a consumer pointer. Both stop and
+deinit return void. None of these declarations identifies a submitted
+frame or returns a list of released buffers. The [archive test](../tests/test_linux_n3_archive.py)
+also checks that the three literal function names are absent from the
+reconstructed system and vendor images outside the compressed headers.
+This leaves the built-in kernel implementation unverified.
 
 The [0600 archive check](../tests/test_linux_n3_archive.py) confirms
 `CONFIG_ARCH_E3T` and the HDMI bridge source path
@@ -2611,7 +2683,10 @@ narrows the missing evidence to the matching display driver or a documented
 driver contract. Does each normal or release return preserve the submitted
 `user_ctx` address? What guarantees the last access to each descriptor and
 its memory handle, including on a failed release? Until those questions are
-answered, keep descriptor copies confined to the PC model.
+answered, keep descriptor copies confined to the PC model. The
+[stock compositor](#can-the-stock-compositor-own-a-copy-of-each-frame)
+can queue an output without drawing the submitted picture and still
+uses the same display shutdown path.
 
 The [stock playback test](#stock-playback-on-the-owners-n3) established
 normal playback and menu response on the owner's N3 before and after a

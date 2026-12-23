@@ -177,6 +177,7 @@ def _check_display_headers(extract):
     start = data.index(b'\xfd7zXZ\x00')
     display = './include/uapi/video/dji_display.h'
     dss = './include/video/dji_dss.h'
+    consumer = './include/video/dji_disp_consumer.h'
     frame = './include/uapi/dji/display/dji_framebuffer_base.h'
     eventpoll = './include/uapi/linux/eventpoll.h'
     dma = './include/linux/dma-buf.h'
@@ -188,7 +189,8 @@ def _check_display_headers(extract):
     uapi = ('video/dji_display.h', 'video/dji_display_timing.h', 'video/dji_framebuffer.h', 'video/dji_panel.h',
             'dji/display/dji_framebuffer_base.h', 'dji/display/dji_lcdc_common_uapi.h',
             'linux/dma-buf.h', 'linux/sync_file.h')
-    wanted = {'./include/uapi/' + name for name in uapi} | {dss, eventpoll, dma, resv, release, config, e3t, registers}
+    wanted = {'./include/uapi/' + name for name in uapi} | {
+        dss, consumer, eventpoll, dma, resv, release, config, e3t, registers}
     headers = {}
     with tarfile.open(fileobj=io.BytesIO(data[start:]), mode='r|xz') as archive:
         for member in archive:
@@ -199,6 +201,8 @@ def _check_display_headers(extract):
             assert b'stop_next_frame_completion' not in body, member.name
             if b'dji_fb_frame_node' in body or b'dji_fb_inout_queue' in body:
                 assert member.name == dss, member.name
+            if b'dji_disp_consumer' in body or b'dji_display_wait_vsync' in body:
+                assert member.name == consumer, member.name
             if member.name in wanted:
                 headers[member.name] = body.decode()
     assert headers[release].strip() == f'#define UTS_RELEASE "{KERNEL_0600}"'
@@ -251,6 +255,11 @@ def _check_display_headers(extract):
                        ('POP_FRAME', '63'), ('PEEK_DISPLAYING_FRAME', '65')]:
         assert f'#define DISP_VOP_{name} _IOWR(DISP_IOC_MAGIC, 0x{code}, struct dji_disp_parm)' in headers[display]
     assert 'int (*get_vsync)(struct dji_vop_info *vop_info);' in headers[dss]
+    # The kernel consumer API takes an opaque display handle. Only pop below takes a recycle group.
+    assert 'struct dji_disp_consumer;' in headers[consumer]
+    assert 'extern int dji_display_wait_vsync(struct dji_disp_consumer *disp_con);' in headers[consumer]
+    for action in ('stop', 'deinit'):
+        assert f'extern void dji_display_{action}(struct dji_disp_consumer *disp_con);' in headers[consumer]
     assert ('int (*peek_displaying_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, '
             'struct dji_frame_buffer_info *frame_info);' in headers[dss])
     assert ('int (*pop_frame)(struct dji_vop_info *vop_info, enum dji_display_plane_id plane_id, '
@@ -303,6 +312,24 @@ def _check_display_logs(extract):
     assert any(entry['module'] == 'log_exporter' for entry in config['application'])
 
 
+def _check_compositor(extract):
+    config = json.loads(extract('zv90x_gui_disp.json', 'etc/gui').read_bytes())
+    assert (config['gui_width'], config['gui_height']) == (1920, 1080)
+    assert config['composer'] == 'lcdc' and config['plane'] == 'DUSS_DISP_PLANE_GRAP0'
+    assert config['pixel_format'] == config['lcd_display_format'] == 'DUSS_PIXFMT_ARGB8_I32'
+
+    # Text offsets are 0x1000 below the ELF addresses in both pinned 0600 libraries.
+    gui = extract('libewplatform_unity.so').read_bytes()
+    assert struct.unpack_from('<I', gui, 0x23b60 - 0x1000) == (0xd65f03c0,)  # WaitForCompletion: ret
+    compositor = extract('liblw_compositor.so').read_bytes()
+    assert struct.unpack_from('<I', compositor, 0x10d64 - 0x1000) == (0x2a1f03e0,)  # pushBuffer ignores pushBack
+    # ScaleHandler::process with no operations and a first input skips the draw and returns zero.
+    assert struct.unpack_from('<I', compositor, 0x14558 - 0x1000) == (0x34000188,)  # cbz w8, 0x14588
+    assert struct.unpack_from('<2I', compositor, 0x14588 - 0x1000) == (
+        0x2a1f03f9, 0xb5001156)  # mov w25, wzr then cbnz x22, 0x147b4
+    assert struct.unpack_from('<I', compositor, 0x147c4 - 0x1000) == (0x2a1903e0,)  # mov w0, w25
+
+
 def _check_usb_and_album(extract):
     """Check the stock USB configuration, Album availability and Gallery exit on 0600."""
     rules = extract('init.e3t.usb.rc', 'etc/init').read_text(encoding='utf-8')
@@ -348,6 +375,8 @@ def _check_usb_and_album(extract):
 
     gallery = extract('libew_gls.so').read_bytes()
     assert hashlib.sha256(gallery).hexdigest() == '4fe586f78ab9c4d4411b1f217d826189cbc19e840b67c93c39f4193d0729eb5c'
+    assert b'/system/etc/gui/zv90x_gui_disp.json\0' in gallery
+    assert b'libewplatform_unity.so\0' in gallery
     # DuGalleryMenuG_Init passes each comparison value in w2 immediately before the call.
     status_eq = {0x5547590: 0, 0x55475d0: 3, 0x5547634: 8, 0x5547674: 9}
     recording_neq = {0x5547730: 3, 0x5547780: 2, 0x55477c0: 4}
@@ -442,6 +471,7 @@ def _check_image_paths(system, vendor):
                     assert first == -1, name
             assert image.find(b'/data/local/tmp') >= 0
             for name in (b'shramko-n3', b'n3_video0_rx', b'stop_revert.sh', b'/odji', b'mod_n3_menu.so',
+                         b'dji_display_wait_vsync', b'dji_display_stop', b'dji_display_deinit',
                          b'/proc/display/irqs', b'extra_blending'):
                 assert image.find(name) == -1, (path.name, name)
 
@@ -467,6 +497,7 @@ def test_n3_archive():
             _check_display_headers(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
+            _check_compositor(extract)
             _check_usb_and_album(extract)
             _check_display_boot(extract)
             _check_image_paths(system, system.with_name('vendor.img'))

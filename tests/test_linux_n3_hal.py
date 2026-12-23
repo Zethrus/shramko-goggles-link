@@ -207,7 +207,7 @@ def _check_display_queue(extract, engine, needed):
     queue = library('libbufferque.so', '67afaa9659b39b64988a646f3140bf761bf690e1a999159335d6c130ef23c25e',
                     {'libdfb_utils.so'})
     compositor = library('liblw_compositor.so', '0d92b52161a3998c155335022b0d57f0c6366e2a05a28d551a62e7d188379317',
-                         {'libdisp_eng.so', 'libbufferque.so'})
+                         {'libdisp_eng.so', 'libbufferque.so', 'libc2d_eng.so', 'libfast2d_utils.so'})
     assert 'libduml_fb.so' in needed
     assert _imports(engine) & _exports(fb) == {'fb_disp_get_timing'}
     assert {'duss_hal_mem_alloc', 'duss_hal_mem_map', 'duss_hal_mem_unmap', 'duss_hal_mem_free'} <= _imports(fb)
@@ -216,11 +216,32 @@ def _check_display_queue(extract, engine, needed):
     assert _imports(queue) & _exports(utils) == {'dfb_alloc_buffer_alignment', 'dfb_free_buffer'}
     assert '_ZN8EwAddons9BufferQue14getBufferIndexEP17duss_frame_buffer' in _exports(queue)
     imports = _imports(compositor)
-    assert '_ZN8EwAddons13BufferQueUser13releaseBufferEP17duss_frame_buffer' in imports & _exports(queue)
+    assert {'_ZN8EwAddons13BufferQueUser' + suffix for suffix in (
+        '13dequeueBufferEj', '11queueBufferEP17duss_frame_buffer',
+        '13acquireBufferEj', '13releaseBufferEP17duss_frame_buffer')} <= imports & _exports(queue)
     assert {'_ZN8EwAddons13DisplayEngine' + suffix for suffix in (
         '12displayFrameEP17duss_frame_buffer', '21displayFrameWithVsyncEP17duss_frame_buffer',
         '16registerCallbackEPFiP25duss_disp_instance_info_taP17duss_frame_bufferPvES5_',
         '12releasePlaneEa', '18closeDisplayEngineEv')} <= imports & _exports(engine)
+
+    wrapper = library('liblw_compositor_wrapper.so', '66534db0bdcb1df248fd7ca87dc10bf94ec0dd71003d49987564e6d3240a9cfc',
+                      {'liblw_compositor.so'})
+    sender = library('libewbsp_gfx_sender.so', '04d0111a58a2c688f3bd1e8f1213649905c9935f7117ba9cee8d5224492bb755',
+                     {'liblw_compositor_wrapper.so'})
+    gui = library('libewplatform_unity.so', '26a494388eeed668dffd9ffe5dd2e0d4dec5d0b1cada2f3e00543f104ed75fa5',
+                  {'liblw_compositor_wrapper.so', 'libewbsp_gfx_sender.so'})
+    assert '_Z31create_compositor_client_senderPv' in _imports(gui) & _exports(sender)
+    assert {'compositor_client_create', 'compositor_client_register_callback',
+            'compositor_client_destroy', 'compositor_close'} <= _imports(gui) & _exports(wrapper)
+    assert 'compositor_client_push_frame' in _imports(sender) & _exports(wrapper)
+    assert {'_ZN14DJI_COMPOSITOR16CompositorClient' + suffix for suffix in (
+        '10pushBufferEP17duss_frame_buffer', '24registerOnBufferReleasedEPFvPvP17duss_frame_bufferES1_'
+    )} <= _imports(wrapper) & _exports(compositor)
+    assert {'f2d_rgba8888_to_rgb888_neon', 'f2d_rgba8888_to_bgr565_soft', 'f2d_rgba8888_to_rgb565_soft'} <= imports
+    c2d = library('libc2d_eng.so', '982ba2f37e0c40aaf00aa6c58c9d7ce9bcddd08d4a8673ec88ccbbf967e1a502',
+                  {'libduml_hal.so'})
+    assert '_ZN8EwAddons9C2dEngine11doComposingEP17duss_frame_bufferS2_S2_' in imports & _exports(c2d)
+    assert 'duss_hal_2d_draw' in _imports(c2d)
 
 
 def _check_liveview_source(extract, modes, configured):
