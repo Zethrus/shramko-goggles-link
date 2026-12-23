@@ -12,6 +12,9 @@ The [three-buffer PC test](#can-three-display-buffers-sustain-a-local-replay)
 also passed. On 0600 the owner saw both pattern restarts in the
 [reconnect clip](#replaying-a-recovered-h264-stream-in-album) and could
 exit early and replay it in Album.
+The [archived HTTP reader](#can-the-0600-library-decode-http-before-the-sender-finishes)
+decoded the same Liftoff recording under emulation. No stock control for
+opening a PC stream was found.
 The bundled receiver's callback ordering, runtime
 loading, live playback and display recovery remain unverified.
 
@@ -142,10 +145,30 @@ establishes a stock USB input for a live PC simulator. A [community comparison](
 reported different hashes for the UI and two other decoder components. It did not compare
 the two DJI libraries above, so those differences cannot establish a change in their interfaces.
 
+### Which stock media configurations did we check?
+
+The [offline archive test](#verified-0600-assistant-cache) walks the system
+and vendor filesystems by inode without mounting either image or following
+symlinks. It parsed 339 regular JSON files on system and found none on vendor.
+Ten files use the top-level media definitions below. The test checks that
+the stock player tests read every file discovered this way.
+
+| JSON keys | Files | What we checked |
+|---|---:|---|
+| `modes`, `component` | 2 | The enabled media modes and registered component list |
+| `MediaPipes` | 2 | The file player and recorder |
+| Both `Nodes` and `Edges` | 6 | Live view, LCD writeback, app sharing, Wi-Fi sharing, the camera preview and the [RTP player](#can-an-enabled-0600-mode-start-the-rtp-pipeline) |
+
+Only live view and local playback are enabled in the archived mode list.
+The [live-view source](#can-stock-live-view-receive-video-from-the-pc-without-album)
+expects a different USB role from the one observed on the PC. A graph in
+the archive alone does not establish a selectable input. This check cannot
+see graphs assembled at runtime or configurations stored outside these images.
+
 ### Can DJI's stock 0600 player take the simulator stream?
 
-**There is a plausible stream format. How to select it from the goggles
-remains unresolved.** The [stock UI study](../docs/research/n3/N3_STOCK_FOLLOWUP.md)
+**The 0600 FFmpeg library can decode a stream. How to select it from the
+goggles remains unresolved.** The [stock UI study](../docs/research/n3/N3_STOCK_FOLLOWUP.md)
 traces an SD-card selection to the player. The 0600 archive has local
 playback enabled and remote playback, simulator and DLNA (`dmp`) disabled.
 The [player ownership study](../docs/research/n3/N3_0600_DECODING_PLAYER.md)
@@ -179,7 +202,7 @@ With x264 and RTX 3060 NVENC, host FFmpeg decoded a picture before the
 last transport packet was sent. All 24 NV12 hashes matched the direct
 decode in each of three runs per encoder. This finite, pre-encoded sample
 uses host probe settings. It measures neither live latency nor recovery.
-No DJI code ran, and the test never contacts the headset.
+This host-only test runs no DJI code and never contacts the headset.
 
 ```bash
 N3_TEST_NVENC=1 .venv/bin/python -m pytest -q tests/test_linux_n3_video.py::test_stock_player_http_candidate
@@ -190,6 +213,50 @@ are `ev_6df7a0134a413da73e9c34b06f13fc3dc3cfddbdf2e16839da234d5cacbff5b0`,
 `ev_9700874cb07a1e9ee4c43c1566906d9dc5f7c20e796635ecd8751c3c12abd450`,
 `ev_88f4c81f11c52fa0d7383f955278e3021125af69fec9620cd67f0fe4ca93b90a`
 and `ev_e27768c99ddbeb828dc3b9d9ac3f8c63237c5bd048fa09f8b983e267f06b8c65`.
+
+### Can the 0600 library decode HTTP before the sender finishes?
+
+**Yes, in isolation on the PC.** On 2026-12-23 an [ARM64 test client](../tests/n3_stock_http.c)
+ran under QEMU with the original loader and `libffmpeg4.so` from the
+[0600 cache](#verified-0600-assistant-cache). It uses the public FFmpeg 4.2.2
+[packet](https://github.com/FFmpeg/FFmpeg/blob/n4.2.2/libavcodec/avcodec.h) and
+[frame](https://github.com/FFmpeg/FFmpeg/blob/n4.2.2/libavutil/frame.h) fields.
+The client opened a chunked HTTP response over private loopback with
+default probing. The sender copied
+1080p60 H.264 into MPEG-TS and added silent stereo AAC. We compared SHA-256
+over the active YUV420P pixels of each picture with an independent PC decode.
+
+| Input | Result |
+|---|---|
+| Generated video with x264 and RTX 3060 NVENC | 60/60 pictures matched per encoder. The sender withheld half the stream until the first picture matched. |
+| Saved Liftoff flight | The first picture matched while FFmpeg was still sending. All 360 pictures matched the original MP4. Decoding and hashing six seconds took about 30 seconds in emulation. |
+| Connection cut halfway through the x264 sample | The library returned ordinary end of stream after 31 pictures and concealed errors in a damaged frame. A fresh process matched all 60. A successful exit alone cannot verify delivery. |
+| Video without audio | The test client rejected the missing track. This is a test requirement. The stock player's response remains unknown. |
+
+The library found H.264 and AAC decoders. Its software registry returned no
+HEVC decoder by name or ID. The [hardware decoder](#what-can-0600-decode-and-display-with-hevc)
+is separate. We did not run the DJI player, OMX network component, display
+or bundled receiver. These results establish neither real-time performance
+nor a way for the [stock UI](#which-stock-clients-can-select-a-player-source)
+to open a URL and restore the display after a disconnect.
+
+The [opt-in test](../tests/test_linux_n3_android.py) checks the archive,
+images and eight runtime files before building the client. It uses a
+temporary read-only guest root and private loopback with no USB access.
+Run as an unprivileged user on x86-64 Linux with user namespaces, Bubblewrap,
+`qemu-aarch64-static`, Android NDK r26b, `debugfs`, Brotli, GNU `timeout`
+and FFmpeg with libx264 and AAC. Set `ANDROID_NDK_HOME` if the NDK lives
+outside `~/Android/Sdk/ndk/26.1.10909125`.
+
+```bash
+N3_FIRMWARE_ARCHIVE="$HOME/Downloads/N3-0600.cache" N3_TEST_ANDROID_0600=1 \
+  .venv/bin/python -m pytest -q -s tests/test_linux_n3_android.py
+```
+
+Add `N3_TEST_NVENC=1` for NVIDIA and `N3_TEST_LIFTOFF=1` for the existing
+`work/n3-desktop-clip/DCIM/100MEDIA/DJI_0002.MP4` and FFprobe.
+The test never starts screen sharing. The normal archive tests and Linux
+launcher do not run this client. Keep the cache and recording outside Git.
 
 ### Can the stock file readers open a live USB or network stream?
 

@@ -1047,12 +1047,16 @@ def reference_nv12(encoded, codec='h264'):
 
 
 FF = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
-HASHES = ['-map', '0:v:0', '-pix_fmt', 'nv12', '-fps_mode', 'passthrough',
-          '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
 
 
-def decoded_hashes(video, codec):
-    reference = subprocess.check_output([*FF, '-f', codec, '-i', 'pipe:0', *HASHES], input=video, timeout=25)
+def framehash_output(pixel_format='nv12'):
+    return ['-map', '0:v:0', '-pix_fmt', pixel_format, '-fps_mode', 'passthrough',
+            '-flush_packets', '1', '-f', 'framehash', 'pipe:1']
+
+
+def decoded_hashes(video, codec, pixel_format='nv12'):
+    reference = subprocess.check_output([*FF, '-f', codec, '-i', 'pipe:0', *framehash_output(pixel_format)],
+                                        input=video, timeout=25)
     return [line.split()[-1] for line in reference.splitlines() if line.startswith(b'0,')]
 
 
@@ -1461,6 +1465,20 @@ def run_idr_trial(tmp_path, stream_receiver, encoder, respond, frames, *, portal
     return decoded
 
 
+def stock_mux(frames):
+    # The 0600 network component signals a missing audio stream. Add silence without capturing audio.
+    return ['-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={frames / n3.FPS}',
+            '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac',
+            '-muxdelay', '0', '-flush_packets', '1', '-f', 'mpegts', 'pipe:1']
+
+
+def stock_transport(video, codec, frames):
+    ts = subprocess.check_output([*FF, '-r', str(n3.FPS), '-f', codec, '-i', 'pipe:0', *stock_mux(frames)],
+                                 input=video, timeout=15)
+    assert len(ts) > 188 and len(ts) % 188 == 0
+    return ts
+
+
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc', 'libx265', 'hevc_nvenc'])
 def test_stock_player_http_candidate(encoder):
     """Host FFmpeg only. Require decoded video while the HTTP response is still open."""
@@ -1479,12 +1497,7 @@ def test_stock_player_http_candidate(encoder):
     video = subprocess.check_output(cmd, timeout=25)
     if codec == 'hevc':
         n3.decode(video, frames, codec)
-    # The 0600 network component signals a missing audio stream. Add silence without capturing audio.
-    ts = subprocess.check_output([*FF, '-r', str(n3.FPS), '-f', codec, '-i', 'pipe:0',
-                                  '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={frames / n3.FPS}',
-                                  '-c:v', 'copy', '-c:a', 'aac', '-muxdelay', '0', '-f', 'mpegts', 'pipe:1'],
-                                 input=video, timeout=15)
-    assert len(ts) > 188 and len(ts) % 188 == 0
+    ts = stock_transport(video, codec, frames)
     expected = decoded_hashes(video, codec)
     assert len(expected) == frames
     received = []
@@ -1511,7 +1524,7 @@ def test_stock_player_http_candidate(encoder):
     with http.server.HTTPServer(('127.0.0.1', 0), Stream) as server:
         server.timeout = 10
         cmd = ['timeout', '-k', '2', '15', *FF, '-threads', '2', '-probesize', '32768', '-analyzeduration', '100000',
-               '-seekable', '0', '-i', f'http://127.0.0.1:{server.server_port}/video', *HASHES,
+               '-seekable', '0', '-i', f'http://127.0.0.1:{server.server_port}/video', *framehash_output(),
                '-map', '0:a:0', '-f', 'null', '-']
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, env={**os.environ, 'no_proxy': '127.0.0.1'}) as client:
             server.handle_request()

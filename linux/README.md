@@ -64,6 +64,7 @@ It does not read the installed firmware version.
 | N3 USB identification | Linux recognized the N3 and bound the RNDIS driver. | Whether the headset accepts this video stream |
 | USB networking with temporary IPv4 | The N3 answered 12 of 12 pings in each of [two five-minute Liftoff tests](#check-n3-connectivity-during-a-simulator-flight). The revised helper verified restoration after DHCP retries. | Video receiver availability and display recovery after a stream |
 | [Stock N3 Album](N3_RECEIVER.md#can-album-index-a-pc-generated-mp4) | With USB disconnected, the N3 played three six-second 1080p60 H.264 clips from microSD. The pattern, Liftoff flight and [reconnect clip](N3_RECEIVER.md#replaying-a-recovered-h264-stream-in-album) all played through. Early exit, immediate replay and menu controls worked on the third clip. | Displayed frame rate, live input and stream recovery |
+| [0600 HTTP reader under QEMU](N3_RECEIVER.md#can-the-0600-library-decode-http-before-the-sender-finishes) | The archived FFmpeg library decoded the first picture while the sender was running. All 360 Liftoff pictures matched the saved flight. | A way to select a live PC source, display performance and recovery on the headset |
 | [Bundled C receiver](#simulate-liftoff-resets-through-the-c-receiver) | All 1,800 generated PipeWire frames reached the simulated display on the PC through four clusters of pauses. | Whether this receiver can decode and display live video on `0600` |
 | [0600 Assistant cache](N3_RECEIVER.md#verified-0600-assistant-cache) | The reconstructed system image matched the recorded hash. Its libraries export all 17 DJI functions and match all 56 versioned Android imports. | Runtime loading, buffer and callback compatibility, visible video and recovery |
 
@@ -86,9 +87,22 @@ does not establish that Assistant 2 will offer 0600 after an upgrade.
 
 ### Which receiver would be needed?
 
-[DJI's N3 FAQ](https://www.dji.com/goggles-n3/faq) rules out direct HDMI input and
-describes USB-C live sharing from the goggles to a phone. It gives no procedure for
-feeding a PC simulator into the goggles over USB.
+**No supported live PC input was found for stock 0600.**
+[DJI's N3 support page](https://www.dji.com/support/product/goggles-n3)
+explicitly excludes flight simulators. It gives no firmware-specific exception.
+
+| Candidate | What it carries |
+|---|---|
+| USB-C, HDMI | [DJI's N3 FAQ](https://www.dji.com/goggles-n3/faq) describes live sharing from the goggles to a phone and rules out direct HDMI input. |
+| DJI Virtual Flight | [DJI's supported devices](https://support.dji.com/help/content?customId=01700008917&lang=en&re=US&spaceId=17) exclude goggles on Windows and omit the N3 on mobile. |
+| DLNA casting | [GoggleCast](https://github.com/beaver-fpv/GoggleCast) excludes the N3 from its compatibility list. The 0600 cache has the DLNA player mode disabled. |
+| HTTP over USB networking | The [archived decoder test](N3_RECEIVER.md#can-the-0600-library-decode-http-before-the-sender-finishes) used a client that requested video. The stock menus have no known way to make that request. A working IP address alone cannot start playback. |
+| O4 Air Unit or O4 Air Unit Pro | [N3 firmware 0300](https://dl.djicdn.com/downloads/DJI_Goggles_N3/20250109/DJI_Goggles_N3_Release_Notes_EN.pdf) added support for these camera links. [DJI's O4 documentation](https://www.dji.com/support/product/o4-air-unit) excludes other camera brands and provides no PC video input procedure. |
+| Album | A completed Liftoff MP4 played from microSD after USB disconnection. The [0600 media configuration check](N3_RECEIVER.md#which-stock-media-configurations-did-we-check) found no selectable live PC source. |
+
+Keep the current firmware and avoid buying an O4 unit as a PC video adapter.
+For a direct live test we need a receiver that accepts the PC's video on
+0600 and a verified way to return control to the DJI display after a disconnect.
 
 This project bundles [OpenN3Display v0.4.2's receiver](../goggles-mods/dist-n3-video0/README.md).
 That program has to be running on the goggles before the sender can

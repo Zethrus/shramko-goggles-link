@@ -895,6 +895,61 @@ def _check_image_paths(system, vendor):
                 assert image.find(name) == -1, (path.name, name)
 
 
+def _media_configs(image):
+    """Find media definitions independently of the filenames in the stock player checks."""
+    def read(command, inode):
+        return subprocess.check_output(['debugfs', '-R', f'{command} <{inode}>', image],
+                                       stderr=subprocess.DEVNULL)
+
+    pending = [(2, '')]  # ext4 root inode
+    seen = set()
+    media = set()
+    count = 0
+    while pending:
+        inode, directory = pending.pop()
+        assert inode not in seen
+        seen.add(inode)
+        # debugfs can report an unreadable directory on stderr and still exit zero.
+        listing = read('ls -p', inode).decode()
+        assert listing.startswith(f'/{inode}/04'), f'Cannot list {image}:{directory}/'
+        for row in listing.splitlines():
+            if not row:
+                continue
+            _, index, mode, _, _, name, size, _ = row.split('/')
+            if not int(index) or name in ('.', '..'):
+                continue
+            path = f'{directory}/{name}'
+            if mode.startswith('04'):
+                pending.append((int(index), path))
+            elif mode.startswith('10') and name.lower().endswith('.json'):
+                data = read('cat', int(index))
+                assert len(data) == int(size), path
+                config = json.loads(data)
+                count += 1
+                if not isinstance(config, dict):
+                    continue
+                keys = config.keys()
+                if {'Nodes', 'Edges'} <= keys or keys & {'MediaPipes', 'modes', 'component'}:
+                    media.add(path)
+    return count, media
+
+
+def test_n3_media_config_discovery(monkeypatch):
+    graph = b'{"Nodes": [], "Edges": []}'
+    listing = {
+        'ls -p <2>': b'/2/040755/0/0/.//\n/3/040755/0/0/sub//\n/4/120777/0/0/link/3/\n',
+        'ls -p <3>': (f'/3/040755/0/0/.//\n/2/040755/0/0/..//\n/5/100644/0/0/other.JSON/{len(graph)}/\n'
+                      '/6/100644/0/0/powerhint.json/12/\n').encode(),
+        'cat <5>': graph,
+        'cat <6>': b'{"Nodes":[]}',
+    }
+    monkeypatch.setattr(subprocess, 'check_output', lambda cmd, **kw: listing[cmd[2]])
+    assert _media_configs('test.img') == (2, {'/sub/other.JSON'})
+    listing['ls -p <3>'] = b''
+    with pytest.raises(AssertionError, match='Cannot list test.img:/sub/'):
+        _media_configs('test.img')
+
+
 def test_n3_archive():
     filename = os.getenv('N3_FIRMWARE_ARCHIVE')
     if not filename:
@@ -902,16 +957,23 @@ def test_n3_archive():
     with tempfile.TemporaryDirectory() as folder:
         system = Path(folder) / 'system.img'
         version = _system_image(Path(filename), system)
+        inspected = set()
 
         def extract(name, directory='lib64'):
             path = Path(folder) / name
             path.write_bytes(subprocess.check_output(['debugfs', '-R', f'cat /{directory}/{name}', system]))
+            inspected.add(f'/{directory}/{name}')
             return path
 
         check_library(extract('libduml_hal.so'), version)
         check_library(extract('libduml_vcodec.so'), version, decoder=extract(DECODER))
         check_stock_interfaces(extract, version)
         if version == '0600':
+            count, media = _media_configs(system)
+            assert media <= inspected, f'Unreviewed media configurations: {sorted(media - inspected)}'
+            assert (count, len(media)) == (339, 10)
+            assert _media_configs(system.with_name('vendor.img')) == (0, set())
+            print(f'0600 system: checked {len(media)} media definitions across {count} JSON files. Vendor: none.')
             check_runtime_exports(extract)
             _check_display_headers(extract)
             _check_display_alternatives(extract)
