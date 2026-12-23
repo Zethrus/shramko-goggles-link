@@ -1032,7 +1032,8 @@ def test_n3_hal_function_indexes():
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
                                              'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so',
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so', 'libOmxVC8000DCodec.so',
-                                             'libOmxCore.so', 'libOmxRtptsDemuxer.so',
+                                             'libOmxCore.so', 'libOmxRtptsDemuxer.so', 'libOmxSplitter.so',
+                                             'libOmxDuss.so', 'libOmxWlVdecSource.so',
                                              'libewbsp_usbeng.so', 'libmirror_control.so', 'libOmxUvcSink.so',
                                              'librtpts_demuxer.so', 'libWorkModeLocalPlayback.so',
                                              'libOmxPlayer.so', 'libDjiMediaPlayerServer.so', 'libc.so',
@@ -1169,7 +1170,8 @@ def test_n3_hal_function_indexes():
     for method, before, after in [('DisplaySink', 1072, 1704), ('commandHandler', 624, 724),
                                   ('init', 2884, 2912), ('parseConfig', 4288, 5468),
                                   ('processBuffer', 1648, 44), ('deinit', 1036, 1048),
-                                  ('displayVsyncCtrl', None, 3244), ('returnDisplayBuffer', None, 208)]:
+                                  ('getLvmtAndUpdateFrameId', 2844, None), ('displayVsyncCtrl', None, 3244),
+                                  ('returnDisplayBuffer', None, 208)]:
         for index, size in ((old, before), (new, after)):
             found = [s for n, s, _ in index[sink].elements() if n == method and s > 16]
             assert found == ([] if size is None else [size]), method
@@ -1178,10 +1180,15 @@ def test_n3_hal_function_indexes():
     lifecycle = {'returnLastHoldBuffer', 'frameReturnCallback', 'processBuffer', 'deinit'}
     for library, methods, same in [
         ('libOmxCore.so', ('canTransitionToIdle', 'canTransitionToLoaded', 'tunnelCompatibleCheck', 'flushPort'), True),
+        ('libOmxCore.so', ('getStride', 'getFrameSize', 'getBufferHeader', 'returnBuffer', 'fillWlMetaData'), True),
+        ('libOmxSplitter.so', ('processBuffer',), True),
+        ('libOmxDuss.so', ('initFrameBuffer',), False),
+        ('libOmxWlVdecSource.so', ('frameBufferFullDeal',), False),
         ('libOmxDispSink.so', lifecycle | {'stopVideo'}, True),
         (sink, lifecycle | {'_returnLastHoldBuffer', 'DisplaySink', 'commandHandler', 'getParameter', 'setParameter'},
          False),
         ('libOmxVC8000DCodec.so', ('VC8000DVideoDec', 'commandHandler', 'stop'), False),
+        ('libOmxVC8000DCodec.so', ('frameBufferFullProcess', 'handleOutPortSettingChange'), False),
     ]:
         for method in methods:
             a, b = [[(s, h) for n, s, h in index[library].elements() if n == method and s > 16]

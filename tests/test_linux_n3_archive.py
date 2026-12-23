@@ -454,6 +454,65 @@ def _check_omx_liveview(extract):
     check_call(sink, 0x14634, 0x29d60)  # usleep
 
 
+def _check_omx_frames(extract):
+    """Trace the two 0600 frame producers to liveview, without executing firmware."""
+    source = extract('libOmxWlVdecSource.so').read_bytes()
+    splitter = extract('libOmxSplitter.so').read_bytes()
+    decoder = extract('libOmxVC8000DCodec.so').read_bytes()
+    core = extract('libOmxCore.so').read_bytes()
+    allocator = extract('libOmxDuss.so').read_bytes()
+    sink = extract('libOmxLiveDispSink.so').read_bytes()
+
+    # Decoder output changes request 256-byte alignment. Liveview rounds the
+    # incoming stride up to the same boundary. Format 21 selects two planes.
+    assert struct.unpack_from('<I', decoder, 0x1252c - 0x1000) == (0x52802001,)
+    check_call(decoder, 0x12530, 0x25980)  # getStride
+    assert struct.unpack_from('<2I', sink, 0x11dcc - 0x1000) == (0x1103fd08, 0x12185d08)
+    format_index = 21 - 1  # both jump tables start at format 1
+    assert allocator[0x7b36 + format_index] == 0  # first target, 0x112c0
+    assert struct.unpack_from('<2I', allocator, 0x112c0 - 0x1000) == (0x52800049, 0x14000045)  # format 2
+    assert struct.unpack_from('<I', allocator, 0x113d8 - 0x1000) == (0x53017d08,)  # half-height UV
+    assert 0x1f7bc + 4 * core[0x12e35 + format_index] == 0x1f81c  # getFrameSize
+    assert struct.unpack_from('<3I', core, 0x1f81c - 0x1000) == (0x1b087d28, 0x0b080508, 0x53017d00)
+
+    # SplitterBase copies six OMX header fields from x21 to x0 through w8/x8.
+    # Check matching source and destination offsets, including both pointers.
+    for pc, offset, width in [(0x5934, 96, 4), (0x5948, 20, 4), (0x5950, 24, 4),
+                              (0x5958, 88, 8), (0x5960, 40, 8), (0x5968, 8, 8)]:
+        store = (0xb9000008 if width == 4 else 0xf9000008) | ((offset // width) << 10)
+        assert struct.unpack_from('<I', splitter, pc - 0x1000) == (store | 0x400000 | (21 << 5),)
+        dest = 0x5944 if pc == 0x5934 else pc + 4
+        assert struct.unpack_from('<I', splitter, dest - 0x1000) == (store,)
+    check_call(splitter, 0x5a3c, 0x85a0)  # setMask after delivery
+    check_call(splitter, 0x5714, 0x8520)  # unsetMask on output return
+    check_call(splitter, 0x5720, 0x8530)  # getMask before returning input
+
+    # Both plain producers look up the header by descriptor. Only the
+    # wireless producer imports fillWlMetaData. Bit 6 selects extra data.
+    check_call(decoder, 0xf634, 0x25b20)  # getBufferHeader
+    check_call(source, 0xdd44, 0x17820)
+    assert b'fillWlMetaData' in source and b'fillWlMetaData' not in decoder
+    check_call(source, 0xe284, 0x17840)
+    assert struct.unpack_from('<I', core, 0x2087c - 0x1000) == (0x321a0108,)  # OR 0x40
+    assert struct.unpack_from('<I', sink, 0x18838 - 0x1000) == (0x373000c9,)  # TBNZ bit 6
+    # No extra data and no container: null metadata skips the frame ID update.
+    assert struct.unpack_from('<4I', sink, 0x18840 - 0x1000) == (
+        0xaa1f03f4, 0x39554a68, 0x350001a8, 0x14000019)
+    assert struct.unpack_from('<I', sink, 0x188b0 - 0x1000) == (0xb4004ab4,)  # CBZ x20, 0x19204
+    assert struct.unpack_from('<I', sink, 0x19214 - 0x1000) == (0x2a1f03e0,)  # return 0
+    check_call(sink, 0x1a184, 0x29fa0)  # getLvmtAndUpdateFrameId
+    check_call(sink, 0x1a248, 0x2a040)  # display push
+
+    # A callback increments the count even when the peer refuses the header
+    # and the core has to attempt a local requeue.
+    check_call(core, 0x2df00, 0x37160)  # pushBuffer
+    assert struct.unpack_from('<I', sink, 0x198a8 - 0x1000) == (0x2a1f03e2,)  # zero retries
+    check_call(sink, 0x198ac, 0x2a020)  # returnBuffer
+    assert struct.unpack_from('<4I', sink, 0x198b0 - 0x1000) == (
+        0x9109c2a8, 0x52800029, 0xb8e90108, 0x14000014)  # add one at +0x270, branch to success
+    assert struct.unpack_from('<I', sink, 0x1990c - 0x1000) == (0x2a1f03f6,)
+
+
 def _check_compositor(extract):
     config = json.loads(extract('zv90x_gui_disp.json', 'etc/gui').read_bytes())
     assert (config['gui_width'], config['gui_height']) == (1920, 1080)
@@ -658,6 +717,7 @@ def test_n3_archive():
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
             _check_omx_liveview(extract)
+            _check_omx_frames(extract)
             _check_compositor(extract)
             _check_usb_and_album(extract)
             _check_display_boot(extract)

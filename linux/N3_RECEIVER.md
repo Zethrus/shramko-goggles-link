@@ -260,10 +260,8 @@ renderer wait in the reviewed client before processing overhead. The handler
 discards the result at `0x177b4`. Returning from Idle to Loaded and destroying
 the renderer both call `deinit`. Neither proves the stock picture came back.
 
-The next offline check should compare the decoder's output with the
-splitter output the stock sink consumes, including frame metadata and
-ownership on a failed return. A one-input client would still need that
-evidence. The launcher continues to refuse 0600.
+The [frame comparison](#can-the-0600-decoder-feed-live-view-directly)
+below examines the single input. The launcher continues to refuse 0600.
 
 REA records for the renderer constructor, command handler, destructor,
 decoder, core state transitions and port lookup are
@@ -273,6 +271,67 @@ decoder, core state transitions and port lookup are
 `ev_911638a58b7c25b34e5b1d1ecb5df54e81c6897fd3bedffac6bb82be2512488e`,
 `ev_5027cb800f504f02ce8fbd7bce915060f0528605bd8f6b4821c9d39c4fe055f4`
 and `ev_5a41500a580bb0aae83e115baee795bf12dd15cc99511ae15a05ae4bbb0701ba`.
+
+### Can the 0600 decoder feed live view directly?
+
+**The plain frame layout is consistent with a direct connection. Safe reuse
+after a failed return remains unresolved.** These are static observations
+from the [verified cache](#verified-0600-assistant-cache). The PC replay
+below checks pixel layout only. No DJI component ran on the PC or headset.
+
+**Picture layout.** For OpenMAX format 21 and 1920×1080, the decoder's
+output change handler calls `getStride` with alignment 256 at `0x12530`.
+The live renderer rounds the incoming stride up to the same boundary at
+`0x11dcc`. With 1080 storage rows, the resulting NV12 picture occupies
+2,048 × (1,080 + 540) = 3,317,760 bytes. This excludes any extra allocation
+for metadata or alignment. The actual storage height needs readback.
+
+| 0600 component | What crosses the connection |
+|---|---|
+| `libOmxDuss.so` | `FrameAllocator::initFrameBuffer` at `0x11220` sets up a two-plane descriptor. Format 21 selects DJI format 2 and half-height chroma. |
+| `libOmxWlVdecSource.so` | The stock wireless producer looks up a header by descriptor, clears the timestamp and, when available, attaches aircraft metadata. |
+| `libOmxSplitter.so` | At `0x5934–0x596c` the splitter copies flags, filled length, offset, timestamp, descriptor pointer and data pointer to another header. Both branches can share the same pixels. |
+| `libOmxVC8000DCodec.so` | The plain output path looks up a header by descriptor at `0xf634`, takes its timestamp from the frame and accumulates the plane sizes. Optional metadata modes introduce another pointer lookup. |
+| `libOmxLiveDispSink.so` | The plain path reads the descriptor from header offset `0x28`. Container mode dereferences it once more. The two ends must agree on the representation. |
+
+**Aircraft metadata.** The wireless producer calls `fillWlMetaData` at
+`0xe284`. The helper marks extra data with flag `0x40`. With that bit clear
+and container mode off, the renderer can skip the aircraft frame ID update
+and proceed to the display push at `0x1a248`. A separate vsync callback
+handles an empty metadata queue. This leaves actual timing, visible output
+and the selected operating mode unverified.
+
+**A return can fail after the display callback.** The stock splitter sets a
+bit for each successful delivery and waits for those bits to clear before
+returning the input. A direct connection would omit that tracking. On the
+ordinary frame callback the renderer calls `returnBuffer` with zero retries
+at `0x198ac`, increments its count and returns success without checking the
+peer's result. The core can attempt to requeue the header locally at
+`0x2df00` when the peer refuses it. That attempt can also fail. The count
+alone cannot establish that the decoder owns the picture again. Keep this
+separate from [display plane release](#what-happens-to-the-last-frame-in-djis-0600-software).
+
+**PC replay.** FFmpeg decoded the saved six-second Liftoff clip twice,
+once to packed NV12 and once with right padding to 2,048 pixels. Removing
+128 padding bytes from each luma and chroma row reproduced all 360 distinct
+pictures byte for byte. Treating the padded data as packed failed on all
+360. The [archive checks](../tests/test_linux_n3_archive.py) cover header
+copies, alignment, metadata and failed returns without requiring the clip.
+The [function indexes](../tests/test_linux_n3_hal.py) match the splitter
+and core return method across 0600 and 0900. They differ for the allocator,
+both frame producers and the renderer.
+
+REA records for splitter, wireless source, decoder, allocator, core return
+and stride are
+`ev_8e6847eafc7ebbad53a3397addad748f1042ecb4114611eb281ef8a8705f1349`,
+`ev_fa0f32dd77e857ee290641c326e37d21423252ab94fdc3c4644ed049eb2e206b`,
+`ev_1ba42865f684b8dea0d15f1f5ad5d856a6f99296cd795369786e6eb65dad1ea3`,
+`ev_927e63eb8996342ab1ccd92775faa9fe3fb2ca8fd7dafcba939a131a13da7415`,
+`ev_ecef60a63f73554ed380db750b8ae599623e6c430abed3ad0eb460e8c73b46bb`
+and `ev_df59ff92218156b13dd6618d39500ea1fb05d2acdf07910ab15e96dcbeb5f404`.
+The sink records are
+`ev_d23e23e8dfa4422337dd4d0b45e5649ad0c784f573d5c658a886e2a95ed8de3e`
+and `ev_77cf438c1f7a9566ed12cd4a3582f559c27c4b0f7ec5ecd7ededc5071c98f624`.
 
 ### Can an enabled 0600 mode start the RTP pipeline?
 
