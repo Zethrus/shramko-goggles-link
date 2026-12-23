@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from test_linux_n3_hal import DECODER, DISPLAY_TEST_SHA256, check_library, check_runtime_exports, check_stock_interfaces
+from test_linux_n3_hal import (CAMERA_ENGINE_SHA256, DECODER, DISPLAY_TEST_SHA256, FILE_FORMAT_SHA256,
+                               check_library, check_runtime_exports, check_stock_interfaces)
 
 RECORDS = Path(__file__).resolve().parents[1] / 'docs/research/n3'
 BLOCK = 4096
@@ -420,6 +421,74 @@ def _check_display_logs(extract):
     assert any(entry['module'] == 'log_exporter' for entry in config['application'])
 
 
+def _check_file_inputs(extract):
+    """Distinguish launcher examples from the readers in the stock component list."""
+    launcher = extract('media-launch-1.0', 'bin').read_bytes()
+    for role in (b'video_reader.usb', b'video_reader.uvc', b'video_reader.udp', b'video_reader.binary',
+                 b'iv_renderer.avc.usb_socket', b'iv_renderer.disp_engine.overlay'):
+        assert b'OMX.dji.' + role + b'\0' in launcher
+    assert b'OMX.dji.video_reader.usb\0' in extract('omx_srctest', 'bin').read_bytes()
+    # Registration, URI copy, open, stream probe and packet read in the two readers.
+    demux = extract('libOmxFFDemuxer.so').read_bytes()
+    for va, target in [(0xa4a8, 0x17fc0), (0xbd84, 0x18080), (0xdca8, 0x18180),
+                       (0xdd14, 0x18190), (0x14fd0, 0x184b0)]:
+        check_call(demux, va, target)
+    binary = extract('libOmxFileSource.so').read_bytes()
+    for va, target in [(0x6270, 0xcb20), (0x74ac, 0xcc00), (0x7c1c, 0xccd0),
+                       (0x7c30, 0xcce0), (0x9f20, 0xce80), (0x7aec, 0xcc90)]:  # also fopen
+        check_call(binary, va, target)
+    fmt = extract('libavformat.so').read_bytes()
+    assert hashlib.sha256(fmt).hexdigest() == FILE_FORMAT_SHA256
+    for va in (0x24154, 0x24160, 0x2416c, 0x24178, 0x24184):
+        check_call(fmt, va, 0x25570)  # ffurl_register_protocol
+    # djiin2 and djidio open files. Along with file, all three ultimately call read.
+    for va, target in [(0x2c7cc, 0x23a20), (0x23ab4, 0x804e0), (0x2c834, 0x23b70), (0x23b84, 0x80530),
+                       (0x2bdec, 0x2c680), (0x2bfa8, 0x2c680), (0x2c718, 0x804e0), (0x2c13c, 0x80530),
+                       (0x2edc8, 0x809f0), (0x2ef4c, 0x80530)]:
+        check_call(fmt, va, target)
+    for va in (0x2b9a0, 0x71c00):  # muxbuffer_read and shineIO_read return -EINVAL
+        assert struct.unpack_from('<3I', fmt, va - 0x1000) == (0x128002a0, 0xf84107fe, 0xd65f03c0)
+    assert struct.unpack_from('<2I', fmt, 0x7d710 - 0x1000) == (0x2a1f03e0, 0xd65f03c0)  # network_init
+
+
+def _check_camera_display(extract):
+    """The camera sink's flush worker and the display are independent on 0600."""
+    sink = extract('libOmxCamDispEngSink.so').read_bytes()
+    engine = extract('libdcam_media.so').read_bytes()
+    assert hashlib.sha256(sink).hexdigest() == 'e197fc8a38070c9589977f9d0cf1573671f9789247f7f9f058702e08b01fd855'
+    assert hashlib.sha256(engine).hexdigest() == CAMERA_ENGINE_SHA256
+    assert b'OMX.dji.iv_renderer.disp_engine.overlay\0' in sink
+    assert b'libdcam_disp_e3t_lcdc.so\0' in sink and b'e3t_disp_eng_create\0' in sink
+
+    # Copy the last pixels and descriptor, then launch and detach a submission worker.
+    for va, target in [(0x1f2c4, 0x2f140), (0x1f6ec, 0x2ea40), (0x1fb20, 0x2ea40),
+                       (0x1fe4c, 0x2f190), (0x1fea4, 0x2f1a0)]:
+        check_call(sink, va, target)
+    check_call(sink, 0x203e0, 0x2f230)  # cam_disp_eng_on_frame
+    # Both success and the error notification lead to the push-done flag at +0x530.
+    assert struct.unpack_from('<I', sink, 0x20464 - 0x1000) == (0x34000100,)  # cbz w0, 0x20484
+    check_call(sink, 0x20480, 0x2ebf0)
+    assert struct.unpack_from('<3I', sink, 0x20484 - 0x1000) == (0x9114c268, 0x52800029, 0x089ffd09)
+    assert struct.unpack_from('<3I', sink, 0x1ff3c - 0x1000) == (0x9114c268, 0x08dffd08, 0x37001608)
+    check_call(sink, 0x1fffc, 0x2f210)  # timed wait can be skipped
+    # The cached descriptor at +0x4e0 goes to notify_all without decrementing +0x248.
+    assert struct.unpack_from('<2I', sink, 0x14d48 - 0x1000) == (0xeb16011f, 0x54000a60)
+    check_call(sink, 0x14ef0, 0x2edf0)
+
+    # Frame stats copy two submission counters, with no per-picture identity.
+    assert struct.unpack_from('<3I', engine, 0xad80 - 0x1000) == (0xf9401008, 0xd63f0100, 0x34000620)
+    for va, load, store in [(0xb0e0, 0xb9407268, 0xb9007268), (0xafc0, 0xb9407668, 0xb9007668)]:
+        assert struct.unpack_from('<3I', engine, va - 0x1000) == (load, 0x11000508, store)
+    assert struct.unpack_from('<2I', engine, 0xca10 - 0x1000) == (0xb9407288, 0xf94013e9)
+    assert struct.unpack_from('<I', engine, 0xca1c - 0x1000) == (0xb9407688,)
+    # Backend stop error can join the success path, clear started and return zero.
+    check_call(sink, 0x13444, 0x2eb50)
+    assert struct.unpack_from('<3I', engine, 0xa4d4 - 0x1000) == (0xf9400808, 0xd63f0100, 0x34000e40)
+    assert struct.unpack_from('<I', engine, 0xa4fc - 0x1000) == (0x36000d40,)
+    assert struct.unpack_from('<I', engine, 0xa6ac - 0x1000) == (0x3901827f,)
+    assert struct.unpack_from('<2I', engine, 0xa6d0 - 0x1000) == (0x2a1f03e0, 0x36000808)
+
+
 def _check_omx_liveview(extract):
     """Check the 0600 OMX port definitions and state handlers without loading them."""
     sink = extract('libOmxLiveDispSink.so').read_bytes()
@@ -800,6 +869,11 @@ def _check_image_paths(system, vendor):
                                   (b'mirror_control_downward_get_entry', 1),
                                   (b'_ZN14DjiMediaPlayer13setDataSourceEPKc', 3),
                                   (b'video_reader.avc.mdc', 2), (b'video_reader.hevc.mdc', 2),
+                                  (b'OMX.dji.video_reader.usb', 2), (b'OMX.dji.video_reader.uvc', 1),
+                                  (b'OMX.dji.video_reader.udp', 1), (b'OMX.dji.video_reader.binary', 2),
+                                  (b'OMX.dji.iv_renderer.avc.usb_socket', 1),
+                                  (b'OMX.dji.iv_renderer.disp_engine.overlay', 2),
+                                  (b'libdcam_disp_e3t_lcdc.so', 1), (b'e3t_disp_eng_create', 1),
                                   (b'simulator_mdc_channel', 1), (b'create_simulator_linker', 2),
                                   (b'start_simulator_linker', 2)):
                 assert len(re.findall(re.escape(symbol) + b'\0', image)) == (count if path == system else 0), symbol
@@ -844,6 +918,8 @@ def test_n3_archive():
             _check_display_actions(extract)
             _check_display_diagnostics(extract)
             _check_display_logs(extract)
+            _check_file_inputs(extract)
+            _check_camera_display(extract)
             _check_omx_liveview(extract)
             _check_omx_frames(extract)
             _check_compositor(extract)

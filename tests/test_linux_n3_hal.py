@@ -18,6 +18,8 @@ import pytest
 DIST = Path(__file__).resolve().parents[1] / 'goggles-mods/dist-n3-video0'
 OSAL_SHA256 = '82814a0bcd932f81ed4ad3b5ff54da885af2262bd2b70c31a098c4849bcb7bd4'
 DISPLAY_TEST_SHA256 = '7833b2ae45eb4bc92363e1e128144a3d16d6049121034b11027e2fff3dd71e4a'
+CAMERA_ENGINE_SHA256 = '51edb17b88189429deb2337874a1fd1d93fb12bf2b9ec2e8d611aa713ff311bb'
+FILE_FORMAT_SHA256 = 'cb8d51d648e370006c6d0fc4a18d1cc4dd8369c9fb5eb5969e2e5545cddce88c'
 # The 0600 worker entry up to the next exported function, including possible padding.
 WORKER_START = 0xc18f0
 WORKER_SHA256 = 'd3983b8630767bc55372d3d9434235a044bfc15478e398ac59f222f35a2186cd'
@@ -557,7 +559,29 @@ def _check_stock_player(extract):
     components = json.loads(extract('omx_config.json', 'etc').read_bytes())['component']
     names = {c['name'] for c in components}
     assert 'libOmxFFNetDemuxer.so' in names
+    # The network demuxer's protocol list does not apply to the stock file readers.
+    local, _, _ = _elf(extract('libavformat.so'))
+    protocols = set(re.findall(r'\bOBJECT +GLOBAL +DEFAULT +\d+ +ff_(\w+)_protocol\b', local))
+    assert protocols == {'djiin2', 'djidio', 'file', 'muxbuffer', 'shineIO'}
+    assert not {'socket', 'connect', 'recv', 'recvfrom'} & _imports(local)
+    for name, role in [('libOmxFFDemuxer.so', b'container_demuxer'),
+                       ('libOmxMultiFileSource.so', b'container_demuxer.multifilesrc'),
+                       ('libOmxFileSource.so', b'video_reader.binary')]:
+        assert name in names
+        source = extract(name)
+        assert b'OMX.dji.' + role + b'\0' in source.read_bytes()
+        report, needed, _ = _elf(source)
+        assert 'libavformat.so' in needed and 'libffmpeg4.so' not in needed
+        assert {'av_register_all', 'avformat_open_input', 'avformat_find_stream_info',
+                'av_read_frame'} <= _imports(report) & _exports(local)
     assert 'libOmxUvcSink.so' not in names
+    # The camera engine is packaged separately from the registered overlay and live sinks.
+    assert 'libOmxCamDispEngSink.so' not in names
+    camera, needed, _ = _elf(extract('libOmxCamDispEngSink.so'))
+    engine, _, _ = _elf(extract('libdcam_media.so'))
+    assert 'libdcam_media.so' in needed
+    assert {'cam_disp_eng_on_frame', 'cam_disp_eng_stop', 'cam_disp_eng_close'} <= _imports(camera) & _exports(engine)
+    assert 'cam_disp_eng_get_frame_stat' in _exports(engine) - _imports(camera)
     uvc = extract('libOmxUvcSink.so')
     assert 'duss_hal_uvc_xfer' in _imports(_elf(uvc)[0])
     assert b'push uvc framebuffer size' in uvc.read_bytes()
@@ -878,6 +902,9 @@ def test_n3_library_sources():
     for inventory in files.values():
         assert inventory['lib64/libduml_osal.so'][1] == OSAL_SHA256
         assert inventory['etc/disp_auto_test.json'] == (24684, DISPLAY_TEST_SHA256)
+        assert inventory['lib64/libdcam_media.so'][1] == CAMERA_ENGINE_SHA256
+        assert inventory['lib64/libavformat.so'][1] == FILE_FORMAT_SHA256
+        assert not any(Path(path).name.startswith('libdcam_disp_') for path in inventory)
     for path in ('bin/setup_usb.sh', 'etc/init/init.e3t.usb.rc', 'bin/vold', 'etc/wlm_cfg.json'):
         assert files['0600'][path] == files['0900'][path] == files['1000'][path], path
     for script in ('simulator_test', 'test_workmode_switch', 'test_scale_percent_switch', 'test_wl_codec',
@@ -922,6 +949,7 @@ def test_n3_video_inventories():
                                 ('lib64/libmdcbuffer.so', 156080, 156064), ('lib64/libduml_frwk.so', 2566752, 2570512),
                                 ('lib64/libmdcclient.so', 136344, 136352), ('lib64/libmdcserver.so', 203560, 203560),
                                 ('lib64/libOmxDispSink.so', 101024, 101024),
+                                ('lib64/libOmxCamDispEngSink.so', 198384, 198376),
                                 ('lib64/libOmxLiveDispSink.so', 178240, 224304),
                                 ('etc/display_frame_rate_map.json', 2158, 5122)]:
         assert (old[path][0], new[path][0]) == (before, after) and old[path][1] != new[path][1]
@@ -1031,6 +1059,9 @@ def test_n3_hal_function_indexes():
         assert hashlib.sha256(data).hexdigest() == digest, filename
         rows = {name: Counter() for name in ('libduml_hal.so', 'libduml_vcodec.so', 'libOmxFFNetDemuxer.so',
                                              'libOmxPanoVideoSink.so', 'libOmxLcdcWBSource.so',
+                                             'libOmxCamDispEngSink.so', 'libdcam_media.so',
+                                             'libOmxFFDemuxer.so', 'libOmxMultiFileSource.so',
+                                             'libOmxFileSource.so', 'libavformat.so',
                                              'libOmxDispSink.so', 'libOmxLiveDispSink.so', 'libOmxVC8000DCodec.so',
                                              'libOmxCore.so', 'libOmxRtptsDemuxer.so', 'libOmxSplitter.so',
                                              'libOmxDuss.so', 'libOmxWlVdecSource.so',
@@ -1098,6 +1129,9 @@ def test_n3_hal_function_indexes():
         assert [name for name, _, _ in (index[bridge] - common).elements()] == ['lt9611_bind']
     for library, count in [('linker64', 2780), ('libc.so', 2791), ('libdl.so', 57), ('libion.so', 34),
                            ('libOmxCore.so', 772), ('libOmxRtptsDemuxer.so', 129), ('libdcam_base.so', 1935),
+                           ('libOmxCamDispEngSink.so', 578), ('libdcam_media.so', 112),
+                           ('libOmxFFDemuxer.so', 313), ('libOmxMultiFileSource.so', 251),
+                           ('libOmxFileSource.so', 251), ('libavformat.so', 1174),
                            ('libewbsp_usbeng.so', 61), ('libmirror_control.so', 128),
                            ('librtpts_demuxer.so', 443), ('libWorkModeLocalPlayback.so', 27),
                            ('libduml_fb.so', 85), ('liblw_compositor.so', 476), ('libdfb_utils.so', 77), ('libbufferque.so', 90),

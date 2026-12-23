@@ -191,6 +191,39 @@ are `ev_6df7a0134a413da73e9c34b06f13fc3dc3cfddbdf2e16839da234d5cacbff5b0`,
 `ev_88f4c81f11c52fa0d7383f955278e3021125af69fec9620cd67f0fe4ca93b90a`
 and `ev_e27768c99ddbeb828dc3b9d9ac3f8c63237c5bd048fa09f8b983e267f06b8c65`.
 
+### Can the stock file readers open a live USB or network stream?
+
+The 0600 launcher contains names for USB, UVC and UDP readers. In the
+verified system and vendor images, the only other exact match for any of
+those three names is the USB reader in `omx_srctest`. The USB socket
+renderer name also appears only in the launcher. These examples give us
+no registered input or user control for live video.
+
+The registered default container reader, multi-file reader and binary
+reader all link to `libavformat.so`. HTTP belongs to the separate
+[network player](#can-djis-stock-0600-player-take-the-simulator-stream).
+In `libOmxFFDemuxer.so` and `libOmxFileSource.so`, the URI copied at
+`0xbd84` and `0x74ac` reaches `avformat_open_input` at `0xdca8` and
+`0x7c1c` respectively. The binary reader can also call `fopen` at `0x7aec`.
+
+The [archive test](../tests/test_linux_n3_archive.py) checks five
+protocol registrations from `0x24154` through `0x24184` in this build of
+`libavformat.so`. The `file`, `djiin2` and `djidio` paths open files and
+read file descriptors. The read callbacks for `muxbuffer` and `shineIO`
+return −22 even though both have entries in the table.
+`avformat_network_init` at `0x7d710` immediately returns zero.
+Recognizing MPEG-TS as a container does not provide a network transport.
+This review covers the built-in registrations and direct names only.
+
+The [eight system inventories](../tests/test_linux_n3_hal.py) agree on the
+file library digest. The 0600 and 0900 indexes agree on all 1,174 normalized
+function records for it and all 313, 251 and 251 for the three readers.
+REA records for the default reader, registration and two unsupported reads
+are `ev_00a3b4fc15dfcf9c2d3e4b0231b0fa308ff4f7d8fd5c91ecdd41efc134eba7aa`,
+`ev_b923adb9e1d78805c0b1099a614f1fcd07b1a7316affe12165fa7e2308c18800`,
+`ev_f73d19ea8ec803798bcfef1343dbd9fbc747e8704b42d58e80f106a6fd7b6ac7`
+and `ev_80073bc7d15574fae903f609503460e0ec20f905901471abc5e74f1b1275950c`.
+
 ### What can 0600 decode and display with HEVC?
 
 **The firmware contains an HEVC decoder path. The codec that produced
@@ -2156,6 +2189,36 @@ for each component (412 of 413 and 187 of 188 records match respectively).
 These are normalized function records. Neither component supplies a
 guarantee about the driver's last memory access, and the index cannot
 exclude dynamic lookups. The addresses above refer to the 0600 ELF files.
+
+### Does the camera display confirm its last frame or a successful stop?
+
+No. The 0600 camera sink copies the last pixels and an 816-byte descriptor
+in `processHeldBuffers` at `0x1f6ec` and `0x1fb20`. It starts and detaches
+a worker to submit the copy. The worker sets the flag at offset `0x530`
+even after a submission error. The flag or a zero held count can skip a
+100 ms wait. The cached descriptor's return callback signals a waiter
+without decrementing the ordinary held count. Neither the flag nor an
+empty count establishes when the display finished reading the copy.
+
+In `libdcam_media.so`, `cam_disp_eng_get_frame_stat` reports submission
+success and error counts. They identify no individual frames. More
+importantly, a backend stop error at `0xa4d8` can still reach the code
+that clears the started flag at `0xa6ac` and returns zero. A client relying
+on this return value alone could report a successful stop in error.
+
+`libOmxCamDispEngSink.so` is absent from the stock component list. The
+eight system inventories contain no `libdcam_disp_*` backend, including
+the named `libdcam_disp_e3t_lcdc.so`. They agree on the media library
+digest. The 0600 and 0900 function indexes match all 578 normalized sink
+records and 112 media records. This separate path supplies no release
+guarantee for VIDEO0. The [checks](../tests/test_linux_n3_archive.py)
+inspect the 0600 binaries without loading them.
+
+REA records for the copy, worker, callback and stop are
+`ev_d15bd5f897e34559dffc905215b3a0c3a353b243bcb4ae47da27c6ae072e8e22`,
+`ev_328c4e2372f16d970d5969b224ae40f1fb6eedc772b9ce301cc1db3ac82904f6`,
+`ev_71401d672b446141bcbbd5e0ff7f27a5bca3a6644a0c3074a28c6651ccde6424`
+and `ev_6dbd7b6f3365423aa38cd195657f2ef27201ef7bd9d7928029ab93e8d784dcee`.
 
 ### Can a built-in pattern release the last frame?
 
@@ -4151,6 +4214,7 @@ The [stock live sink](#what-happens-to-the-last-frame-in-djis-0600-software),
 [panoramic sink](#do-other-stock-display-clients-confirm-release)
 and [compositor queue](#does-the-stock-display-engine-confirm-frame-release)
 check descriptor identity. Their callbacks, the
+[camera sink's completion flag](#does-the-camera-display-confirm-its-last-frame-or-a-successful-stop),
 [display sync signals](#can-a-display-signal-confirm-the-last-hardware-read),
 the [ION notification](#can-the-ion-memory-callback-confirm-frame-release),
 the [DMA-BUF interfaces](#does-0600-expose-a-display-fence),
