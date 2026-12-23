@@ -22,6 +22,7 @@ HAL_FUNCTIONS = {
     'duss_hal_mem_alloc': (0x671d0, 44), 'duss_hal_mem_free': (0x67200, 52),
     'duss_hal_mem_get_fd': (0x67300, 60), 'duss_hal_mem_sync': (0x674a0, 60),
     'duss_hal_mem_share': (0x674e0, 60), 'duss_hal_mem_sync_ext': (0x67580, 68),
+    'duss_hal_mem_import': (0x67520, 44), 'duss_hal_mem_import_fd': (0x67550, 44),
     'duss_hal_mem_register_free_cb': (0x67600, 64), 'duss_hal_mem_unregister_free_cb': (0x67640, 52),
     'duss_hal_mem_dma_request_chan': (0x67680, 144), 'duss_hal_mem_dma_submit': (0x67710, 224),
     'duss_hal_mem_dma_issue': (0x678e0, 136),
@@ -649,6 +650,7 @@ def check_stock_interfaces(extract, version):
         imports = set(re.findall(r'\bFUNC +GLOBAL +DEFAULT +UND +duss_hal_mem_(\w+)', report))
         assert {'register_free_cb', 'import', 'share', 'free'} <= imports
         assert 'unregister_free_cb' not in imports
+        assert 'duss_hal_mem_import_fd' in _imports(_elf(extract('libdcam_base.so'))[0])
         for name, digest in [
             ('libdisp_eng.so', '6eb53a7d3398b901da21fe32c6cd953ccd5ecfb7cb573e140aafcc3baab32370'),
             ('libOmxDispSink.so', 'a8a8764ec428a77ad26a2b9f3d4bf55b287630e947587e0d8e06a111e37cdb7f'),
@@ -741,7 +743,9 @@ def check_library(path, version=None, decoder=None):
         assert {'libduml_osal.so', 'libion.so'} <= set(needed)
         if firmware == '0600':
             assert 'libduml_util.so' in needed and 'duss_hal_mem_get_phys_addr' in exports
-            assert 'ion_alloc' in _imports(report)
+            assert {'ion_alloc', 'ion_import', 'ion_free'} <= _imports(report)
+            # The fd import stores the supplied descriptor directly at handle offset 0x3c.
+            assert struct.unpack_from('<I', data, 0x78444 - 0x1000) == (0xb9003c15,)  # str w21, [x0, #60]
             assert {'duss_hal_mem_query_heap_status', 'ion_custom_query_heap_status',
                     'duss_hal_query_ion_heap_addr'} <= exports
             assert b'/sys/kernel/debug/ion/heaps/heap_addr\0' in data
@@ -817,7 +821,7 @@ def test_n3_video_inventories():
     assert len(modules) == 54 and modules == {p for p in new if p.endswith('.ko')}
     assert all(old[p][1] != new[p][1] for p in modules)
     assert sum(old[p][0] == new[p][0] for p in modules) == 52
-    for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so',
+    for path in ('bin/test_vdec', 'lib64/libion.so', 'lib64/libduml_vcodec.so', 'lib64/libdcam_base.so',
                  'lib64/libbufferque.so', 'lib64/libdfb_utils.so', 'lib64/libewbsp_usbeng.so',
                  'lib64/libmirror_control.so', 'lib64/libWorkModeUvcOnly.so'):
         assert old[path] == new[path]
@@ -869,7 +873,8 @@ def _check_candidates(rows, data):
             if name in frame_clients and int(size) == 16 and binary != 'libduml_hal.so':
                 frame_clients[name].add(binary)
             if int(size) == 16 and name in ('duss_hal_mem_register_free_cb', 'duss_hal_mem_unregister_free_cb',
-                                            'duss_hal_mem_get_fd', 'duss_hal_mem_dma_request_chan', 'ion_sync_fd'):
+                                            'duss_hal_mem_import_fd', 'duss_hal_mem_get_fd',
+                                            'duss_hal_mem_dma_request_chan', 'ion_sync_fd'):
                 memory_stubs.add((binary, name))
             if name in providers and int(size) > 16:
                 providers[name].add(binary)
@@ -884,6 +889,7 @@ def _check_candidates(rows, data):
         ('libOmxLiveDispSink.so', 'duss_hal_display_plane_fcolor_set'),
     }
     assert memory_stubs == {
+        ('libdcam_base.so', 'duss_hal_mem_import_fd'),
         ('libduml_frwk.so', 'duss_hal_mem_register_free_cb'),
         ('lib_hal_dji_gdc.so', 'duss_hal_mem_get_fd'), ('test_hal_mem', 'duss_hal_mem_get_fd'),
         ('libOmxFFmuxer.so', 'duss_hal_mem_dma_request_chan'), ('libOmxLastDurRemux.so', 'duss_hal_mem_dma_request_chan'),

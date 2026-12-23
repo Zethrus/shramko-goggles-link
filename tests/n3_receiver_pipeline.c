@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 
 static int step, fail_at, pause_after = -1;
 static int fail(void);
@@ -93,6 +94,7 @@ static rx_ctx_t *ctx;
 static int display_opened, plane_acquired;
 enum { POOL_SLOTS = 16 };
 static void *blocks[POOL_SLOTS];
+static void *shared_frame;
 static int pool_reserved, allocated, submitted;
 static size_t pool_bytes;
 
@@ -106,7 +108,13 @@ static int free_buffers(void **buffers, int count)
     int freed = 0;
     for (int i = 0; i < count; i++) {
         if (!buffers[i]) continue;
-        free(buffers[i]);
+        if (buffers[i] == shared_frame) {
+            assert(buffers == blocks && i == 8);
+            assert(munmap(shared_frame, pool_block_size(i)) == 0);
+            shared_frame = NULL;
+        } else {
+            free(buffers[i]);
+        }
         buffers[i] = NULL;
         freed++;
     }
@@ -231,7 +239,7 @@ static int allocate(void *dev, void **handle, size_t bytes, uint32_t alignment, 
     assert(!strcmp(dev, "/dev/ion0") && alignment == 0x80 && !heap_id && !flags);
     assert(allocated < POOL_SLOTS && bytes == pool_block_size(allocated));
     if (fail()) return -1;
-    if (!pool_reserved) blocks[allocated] = malloc(bytes);
+    if (!pool_reserved) blocks[allocated] = allocated == 8 && shared_frame ? shared_frame : malloc(bytes);
     assert(blocks[allocated]);
     pool_bytes += bytes;
     *handle = &blocks[allocated++];

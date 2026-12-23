@@ -1411,7 +1411,7 @@ interprets the event as the sender freeing a shared handle, starts release
 monitoring and frees its own context. Neither stock display sink imports
 the registration function directly.
 
-The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 15 memory
+The [ELF and index checks](../tests/test_linux_n3_hal.py) cover 17 memory
 exports alongside the display and device exports. Of 587 binaries in each of the
 0600 and 0900 indexes, only the framework has a 16-byte registration stub.
 The 0600 ELF confirms that import. The indexes do not establish how the
@@ -1425,6 +1425,29 @@ and `ev_f099a8e205237fdd89e0edb63b4cebeb4a0187b4f3b3ce78e9adb4424008b293`.
 The framework receive path and fallback are
 `ev_73c7293486d946d518b39cb9fc43a9dbb4cd7f27ac76b404038f3dd59019edd8`
 and `ev_28d84ac9a99e3a7e7955e9d8059193b79927b4b9f85551593c52665e23064673`.
+
+### Can another process hold the same allocation?
+
+The 0600 HAL exposes two import paths. The [archive checks](../tests/test_linux_n3_archive.py)
+also find DMA-BUF file reference operations in the kernel headers.
+The lifetime of the display's ION token after a receiver crash remains unknown.
+
+* `duss_hal_mem_import` dispatches through slot `0x68` to `0x781c0`.
+  One branch obtains an fd from a share token before calling `ion_import`.
+* `duss_hal_mem_import_fd` dispatches through slot `0x70` to `0x78400`.
+  The store at `0x78444` saves the supplied fd at handle offset `0x3c`
+  without duplicating it. The cleanup helper at `0x79b00` can close that
+  fd when the ION handle is nonzero. An owner would need its own reference.
+
+Only `libdcam_base.so` has a 16-byte fd-import stub in the two
+[587-binary indexes](../tests/test_linux_n3_hal.py). Its file hash and
+both HAL wrapper signatures match across 0600 and 0900. This does not
+show that VIDEO0 imports the same way or that a second fd protects
+the original descriptor address in a process that has exited.
+
+REA import and cleanup records are
+`ev_afcdd63dac931398382b3d3662135fc74d689daf00d08e1c7c26727ceb928339`
+and `ev_a6df7e9a9d5d507ac4a0b4141f10aae9adf8a2b42fd09400ba95719fad37b082`.
 
 ### Does 0600 expose a display fence?
 
@@ -2576,6 +2599,34 @@ hardware candidate needs its own one-picture limit, a recovery mechanism
 on the headset active before display handoff, and evidence that it can
 [release the last frame](#does-display-close-wait-for-callbacks). The
 physical decoder may also buffer the first input without producing a picture.
+
+### Keeping a picture after receiver death
+
+The [recovery process](../tests/test_linux_n3_watchdog.py) reserves one
+3,346,432-byte Linux memfd before simulated display handoff and prevents
+resizing. The [PC receiver](../tests/n3_receiver_stream.h) maps it directly
+as decoder output slot 0 and closes its fd. Undersized, resizable and
+write-sealed allocations fail before pipeline startup.
+
+After reaping the playback processes, the owner seals the allocation
+against writes and reads it through its own fd. It hashes 1,920 visible
+bytes in each of 1,620 NV12 rows, skipping stride padding. The checksum
+matches a separate FFmpeg decode for both x264 and NVENC. The truncated
+input control instead preserves the slot's initial fill pattern.
+
+| PC outcome | Pixels after exit | Retry after network rollback |
+|---|---|---|
+| Clean stop with simulated driver confirmation | Match | Allowed after screen and controls checks |
+| Receiver killed at first submission | Match | Refused |
+| Frozen receiver and supervisor both terminated | Match | Refused |
+| All returns counted, driver close unconfirmed | Match | Refused |
+| EOF halfway through the picture | Initial fill | Refused |
+
+On uncertain shutdown the owner holds the fd until the test runner ends
+the simulation. This requires the owner to survive. The Linux write seal
+checks for writable mappings, and cannot detect a hardware reader.
+The [0600 import paths](#can-another-process-hold-the-same-allocation)
+give no guarantee for the lifetime of ION tokens or pending callbacks.
 
 ### Dedicated last-frame buffer
 

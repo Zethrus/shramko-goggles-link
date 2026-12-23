@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Included only by the Linux loopback build of n3_receiver_pipeline.c.
+#include <limits.h>
 #include <semaphore.h>
+#include <sys/stat.h>
 #include <libavcodec/avcodec.h>
 #include <libavutil/adler32.h>
 #include <libswscale/swscale.h>
@@ -145,6 +147,23 @@ static void prepare_stream(void)
     if (!strcmp(progress, "single-copy-link")) callback_case = COPY_LINK;
     if (!strcmp(progress, "single-copy-link-blocked")) callback_case = COPY_LINK_BLOCKED;
     if (!strcmp(progress, "single-copy-reset")) callback_case = COPY_RESET;
+    const char *frame = getenv("N3_TEST_FRAME_FD");
+    if (frame) {
+        // The recovery process fixes the allocation size before the simulated display opens.
+        int fd;
+        struct stat info;
+        int seals = parse_int_range(frame, 3, INT_MAX, &fd) ? -1 : fcntl(fd, F_GET_SEALS);
+        if (!single_test() || callback_case >= COPY || seals < 0 || !(seals & F_SEAL_GROW) ||
+            !(seals & F_SEAL_SHRINK) || fstat(fd, &info) || info.st_size != (off_t)pool_block_size(8)) {
+            fprintf(stderr, "invalid shared frame\n");
+            _Exit(4);
+        }
+        shared_frame = mmap(NULL, pool_block_size(8), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (close(fd) || shared_frame == MAP_FAILED) {
+            fprintf(stderr, "shared frame mapping failed\n");
+            _Exit(4);
+        }
+    }
     if (burst_test()) reserve_burst(fail_slot);
     if (single_test() || burst_test()) assert(pipe(g_sig_pipe) == 0);
     if (!strcmp(progress, "release")) callback_case = RELEASE;
@@ -686,9 +705,8 @@ static void release_last_frame(void)
     assert(sum == first_sums[0]);
     fprintf(stderr, "independent NV12 checksum %u\n", sum);
 
-    pthread_t reader;
     int reading = callback_case >= COPY_DELAYED;
-    if (reading) reader = start_reader(pending_pixels);
+    pthread_t reader = reading ? start_reader(pending_pixels) : 0;
     if (copy_link_loss()) {
         // The guard drops control after seeing slot 0 return. No further video is needed.
         notify_completion(0);

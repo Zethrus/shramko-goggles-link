@@ -262,6 +262,9 @@ def _check_display_headers(extract):
     debug = subprocess.check_output(['readelf', '-wi', odcma], text=True, env={**os.environ, 'LC_ALL': 'C'})
     assert re.search(r': ION_HEAP_TYPE_DMA\n\s*<\w+>\s+DW_AT_const_value\s+: 4\b', debug)
     assert 'struct dma_resv *resv;' in headers[dma]
+    assert 'get_file(dmabuf->file);' in headers[dma]
+    assert 'struct dma_buf *dma_buf_get(int fd);' in headers[dma]
+    assert 'void dma_buf_put(struct dma_buf *dmabuf);' in headers[dma]
     assert 'struct dma_fence_cb cb;' in headers[dma] and '} cb_excl, cb_shared;' in headers[dma]
     assert 'void dma_resv_add_shared_fence(' in headers[resv]
     # Only the pinned headers, in the archive test's temporary directory. No linking or execution.
