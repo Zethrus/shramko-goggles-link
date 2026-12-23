@@ -538,6 +538,7 @@ CLOSE_FAILURES = {
     'close-ignored-join': ('0, instance cleared, driver 1', 'pop reader still active'),
 }
 RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'drained-error', 'drained-close',
+                 'split-pop', 'split-blocked', 'split-error',
                  'drained-ok', 'lost confirmation', 'guarded-stop', 'guarded-blocked', *CLOSE_FAILURES)
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 BOUNDED_RESULTS = {
@@ -1760,7 +1761,7 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
         pictures = [expected]
         submitted = int(fault not in ('single-eof', 'single-bad-handle'))
         returns = [0] if fault in ('single', 'single-close-unverified') else []
-    confirmed = fault in ('late-reader', 'drained-ok', 'guarded-stop', 'burst', 'burst-extra') or (
+    confirmed = fault in ('late-reader', 'split-pop', 'drained-ok', 'guarded-stop', 'burst', 'burst-extra') or (
         fault not in COPY_LINK_LOSS and fault != 'single-local-return' and BOUNDED_RESULTS.get(fault) == (0, 1))
     ctx = multiprocessing.get_context('spawn')
     lease, running = ctx.Lock(), ctx.RawValue('b', True)
@@ -1872,6 +1873,8 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('fault, completions, failure', [
     ('stop', b'DBC', None), ('link lost', b'DBC', None), ('late-reader', b'DBC', None),
+    ('split-pop', b'DBC', None), ('split-blocked', b'DB', 'pop reader still active'),
+    ('split-error', b'BCD', 'plane release failed after all frame returns'),
     ('incomplete', b'DB', 'frame 2 still held'), ('rewritten', b'DB', 'frame 2 still held'),
     ('release-error', b'', 'frame 1 still held'), ('oversized', b'', 'frame 1 still held'),
     ('drained-error', b'DBC', 'plane release failed after all frame returns'),
@@ -1931,7 +1934,7 @@ def test_watchdog_h264_release(stream_receiver, encoder, fault, completions, fai
         size = 1920 * 1080 * 3 // 2
         checksum = zlib.adler32(raw[2 * size:3 * size])
         assert log.count(f'late NV12 shared {checksum} retained {checksum}\n') == 1
-    assert log.count('late pop read three handles') == int(fault == 'late-reader')
+    assert log.count('late pop read three handles') == int(fault in ('late-reader', 'split-pop', 'split-error'))
     assert log.count('display close returned zero') == int(fault in ('close-only', 'drained-close'))
     success = 'mock plane 4 released\nmock close status 0, instance cleared, driver 1\n'
     assert log.count('mock close status') == 1 + int(failure is None or fault in CLOSE_FAILURES)

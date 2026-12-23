@@ -25,6 +25,7 @@ static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUS
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
+              SPLIT_POP, SPLIT_BLOCKED, SPLIT_ERROR,
               CLOSE_ONLY, DRAINED_ERROR, DRAINED_CLOSE, DRAINED_OK, GUARDED_STOP, GUARDED_BLOCKED,
               JOIN_IGNORED } callback_case;
 static enum close_result close_fault = FINAL_CLOSE;
@@ -212,6 +213,9 @@ static void prepare_stream(void)
     if (!strcmp(progress, "rewritten")) callback_case = REWRITTEN;
     if (!strcmp(progress, "late-reader")) callback_case = LATE_READER;
     if (!strcmp(progress, "blocked-reader")) callback_case = BLOCKED_READER;
+    if (!strcmp(progress, "split-pop")) callback_case = SPLIT_POP;
+    if (!strcmp(progress, "split-blocked")) callback_case = SPLIT_BLOCKED;
+    if (!strcmp(progress, "split-error")) callback_case = SPLIT_ERROR;
     if (!strcmp(progress, "close-only")) callback_case = CLOSE_ONLY;
     if (!strcmp(progress, "close-error")) close_fault = CLOSE_ERROR;
     if (!strcmp(progress, "close-shared")) close_fault = CLOSE_SHARED;
@@ -573,11 +577,12 @@ static void *pending_pixels(void *unused)
 
 static void *pending_pop(void *unused)
 {
-    // The normal path already has the addresses when release returns the same frames.
+    // The normal path already has these addresses when plane release starts.
     return_batch_t batch = {3, {copies[1].bytes, copies[2].bytes, copies[3].bytes}};
     assert(sem_post(&reader_ready) == 0);
     assert(sem_wait(&resume_reader) == 0);
-    assert(dispatch_batch(batch, 0) == 0);
+    int accepted = dispatch_batch(batch, 0);
+    assert(accepted == (callback_case == SPLIT_POP ? 1 : callback_case == SPLIT_ERROR ? 3 : 0));
     fprintf(stderr, "late pop read three handles without returning a frame twice\n");
     return NULL;
 }
@@ -688,11 +693,13 @@ static void release_plane(void)
     pthread_mutex_unlock(&ctx->present_mtx);
     assert(parked == 4);
     enqueue_return(ctx, parked);
-    int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER || callback_case == JOIN_IGNORED;
-    pthread_t reader = reading ? start_reader(pending_pop) : 0;
+    int split = callback_case == SPLIT_POP || callback_case == SPLIT_BLOCKED || callback_case == SPLIT_ERROR;
+    int pending = split || callback_case == LATE_READER || callback_case == BLOCKED_READER;
+    pthread_t reader = (pending || callback_case == JOIN_IGNORED) ? start_reader(pending_pop) : 0;
     return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
                                 copies[0].bytes, copies[1].bytes, copies[2].bytes}};
     if (callback_case == INCOMPLETE) batch.count = 5;
+    if (split) batch.frames[5] = copies[3].bytes; // Full batch, but only the normal pop can return slot 2.
     if (callback_case == OVERSIZED) batch.count = 7;
     if (callback_case == REWRITTEN) {
         // Identical contents and memory handle, different address from the submitted copy.
@@ -710,13 +717,22 @@ static void release_plane(void)
         // The 0600 close fallback supplies no result buffer and ignores the helper error.
         fprintf(stderr, "display close returned zero without release callbacks\n");
     } else {
-        returned = dispatch_batch(batch, callback_case == RELEASE_ERROR || callback_case == DRAINED_ERROR);
-        assert(returned == (callback_case == DRAINED_OK ? 0 : callback_case == RELEASE || reading ? 3 :
-                            callback_case == INCOMPLETE || callback_case == REWRITTEN || guarded_shutdown() ? 2 : -1));
+        int failed = callback_case == RELEASE_ERROR || callback_case == DRAINED_ERROR || callback_case == SPLIT_ERROR;
+        returned = dispatch_batch(batch, failed);
+        if (failed || callback_case == OVERSIZED) assert(returned == -1);
+        else if (callback_case == DRAINED_OK) assert(returned == 0);
+        else if (split || callback_case == INCOMPLETE || callback_case == REWRITTEN || guarded_shutdown())
+            assert(returned == 2);
+        else assert(returned == 3);
     }
     assert(!complete_frame(ctx, ctx->disp_inst, 4, ctx->frm_desc[parked], COPY_RETURN));
 
     struct timespec limit = release_deadline();
+    // A pending pop can own the only return for a slot. Drain it before waiting for decoder slots.
+    if (pending && returned < 3) {
+        finish_reader(reader, callback_case == SPLIT_BLOCKED, limit);
+        pending = 0;
+    }
     if (guarded_shutdown()) {
         assert(returned == 2 && ctx->st_popped == 3);
         end_pixel_read(limit);
@@ -731,7 +747,7 @@ static void release_plane(void)
         }
         assert(sem_trywait(&available[i]) == -1 && errno == EAGAIN);
     }
-    if (reading && callback_case != JOIN_IGNORED) finish_reader(reader, callback_case == BLOCKED_READER, limit);
+    if (pending) finish_reader(reader, callback_case == BLOCKED_READER, limit);
     assert(ctx->st_popped == 4 && ctx->st_pushed == 4);
     if (returned < 0) {
         fprintf(stderr, "release unconfirmed: plane release %s after all frame returns\n",

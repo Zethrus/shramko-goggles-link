@@ -135,8 +135,9 @@ def _check_display_irqs(hdmi):
     for name, fields in {
         'dji_lcdc_device': {'stop_next_frame_completion': 32},
         'dji_vop_device': {'vop_planes': 3088, 'irq_cnt_rd_done': 10440},
-        'dji_plane_status_info': {'cfg_frame_node': 552, 'dma_frame_node': 560,
-                                  'plane_inout_queue': 568, 'frame_repeat': 588},
+        'dji_plane_status_info': {'cfg_frame_node': 552, 'dma_frame_node': 560, 'plane_inout_queue': 568,
+                                  'plane_intout_queue_size': 576, 'frame_repeat': 588, 'total_frame_repeat': 592,
+                                  'total_frame_drop': 596, 'cfg_frame_delay_cnt': 604},
         'dji_lcdc_reg_irq': {'all_rd_done': 80, 'plane_rd_done': 112, 'disp_vsync': 240},
         'dji_lcdc_vop_plat_ops': {'bld_irq_handle': 0, 'nbld_irq_handle': 8},
         'dji_output_ops': {'hpd_change_cb_register': 96, 'vblank_tick': 112},
@@ -292,7 +293,9 @@ def _check_display_headers(extract):
     plane = headers[dss].split('struct dji_plane_status_info {', 1)[1].split('};', 1)[0]
     assert 'uint32_t frame_count;' in plane and 'struct dji_fb_frame_node *dma_frame_node;' in plane
     assert 'struct dji_fb_frame_node *cfg_frame_node;' in plane
-    assert 'struct dji_fb_inout_queue *plane_inout_queue;' in plane
+    # The driver tracks queue size separately from the six addresses in a recycle group.
+    assert 'struct dji_fb_inout_queue *plane_inout_queue; int plane_intout_queue_size;' in plane
+    assert 'plane_intout_queue_size' not in headers[display]
     assert headers[dss].count('dji_fb_frame_node') == 2 and headers[dss].count('dji_fb_inout_queue') == 1
     assert 'struct dji_frame_buffer_info *curr_frame;' in plane and 'int total_frame_drop;' in plane
     assert 'struct dji_display_feature { int num_vops; unsigned int disp_supported_vops_bitmap;' in headers[display]

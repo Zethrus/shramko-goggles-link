@@ -52,6 +52,8 @@ _Static_assert(DJI_DISP_PATTERN_FIX_COLOR == 2, "fixed RGB pattern");
 _Static_assert(offsetof(struct dji_disp_parm, disp_pattern) == 0x18, "pattern enable");
 _Static_assert(offsetof(struct dji_disp_parm, disp_pattern.color_b) == 0x28, "pattern blue");
 _Static_assert(offsetof(struct dji_disp_parm, recycle_group) == 0x18, "return list");
+_Static_assert(sizeof(struct dji_display_recycle_group) == 56 &&
+               offsetof(struct dji_display_recycle_group, frame_info) == 8, "0600 return batch");
 
 #if !defined(DMA_BUF_IOCTL_SYNC) || !defined(SYNC_IOC_FILE_INFO) || !defined(SYNC_IOC_MERGE)
 #error Missing expected 0600 DMA-BUF and sync-file interfaces

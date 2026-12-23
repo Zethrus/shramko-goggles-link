@@ -974,8 +974,13 @@ or executed from the archive. The temporary directory is removed on normal
 completion and test failure. Matching the research hashes establishes consistency
 with those records, without authenticating DJI signatures or this headset.
 
-On 2026-12-22 the historical 0600 and 0900 download links returned HTTP 403. A synthetic
-update for each of the three records exercised both formats. Checks rejected
+On 2026-12-22 the historical 0600 and 0900 download links returned HTTP 403.
+On 2026-12-23 the same mirror returned HTTP 403 for both 0900 and 1000.
+The [OpenDJI firmware matrix](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/firmware/zv300-firmware-matrix.md#L17-L18)
+agrees with the recorded sizes and hashes. We found no standalone archive
+for either version on [DJI's N3 downloads page](https://www.dji.com/goggles-n3/downloads).
+
+A synthetic update for each of the three records exercised both formats. Checks rejected
 altered archive, ZIP, image and library hashes and a newer decoder paired with 0600. The original
 full archives remain untested here. The 0600 system module passed separately.
 
@@ -1243,6 +1248,15 @@ and the pixel format. The union in `include/uapi/video/dji_display.h` begins
 at byte 24. Their sum matches the observed pointer store at byte 144.
 The same header declares `dji_display_recycle_group` with an integer count
 and six pointers, matching the 56-byte layout in the PC model.
+
+**Six is the capacity of one return list.** The [archive check](../tests/test_linux_n3_archive.py)
+also found a separate integer named `plane_intout_queue_size` at byte 576
+in the kernel's per-plane state, immediately after the queue pointer.
+The HDMI module's debug information places the repeat, drop and delay
+counters at bytes 592, 596 and 604. The declarations give no runtime
+queue depth or rule for returning a dropped frame. The receiver's limit
+of three outstanding frames is a separate PC setting. A full list can
+still omit a held frame in the [shutdown simulation](#shutdown-with-outstanding-frames).
 
 The headers declare a place for the pointer in each direction.
 `include/video/dji_dss.h` declares the push and pop operations without
@@ -1860,6 +1874,15 @@ at `0xc1d94`. The indexed `display_open` ends at `0xc18e8` and
 row in either index. The [ELF check](#check-an-archived-dji-library-offline)
 now reports the SHA-256 of those 1,280 bytes, including possible padding.
 On 0600 it is `d3983b8630767bc55372d3d9434235a044bfc15478e398ac59f222f35a2186cd`.
+
+The [expanded 0900 index](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/reversing/index/zv300-0900-plus.csv.gz)
+also leaves this interval uncovered. On 2026-12-23 we checked the compressed
+file with SHA-256 `d74ccd19c7521987cfc467cbe7fa0c80a9c0a151f6197deae1c9bbc9a265ed55`.
+All 2,119 original HAL entries retained their addresses, names and sizes.
+The 85 additional entries brought the total to 2,204. We checked each
+entry's full address range, including entries starting before the worker.
+The [expanded index rehashed the original entries](https://github.com/LAP87/OpenDJI/blob/d5842fdca3be63778b544763aec0c10700b47b93/findings/firmware/zv300-decompilation-closeout.md#L155-L169),
+so this comparison used only locations, names and sizes.
 
 The pinned 0900 and 1000 HAL files share one whole-file hash. Either
 file could supply the missing bytes. We had neither file for this check.
@@ -3153,6 +3176,15 @@ the harness joins the worker before destroying semaphores or decoder state.
 | Original decoder address returned instead of the submitted copy | The bytes and memory handle matched, but the address differed. Buffer 2 stayed held. |
 | Normal return overlaps release | A separate thread held three addresses across release. After all buffers came back it read the three handles and delivered no duplicate completions. The receiver joined it before freeing memory. |
 | Normal return stays blocked | All buffers came back. The reader missed the same 80 ms deadline and the receiver exited with code 4 without tearing down the pool. |
+| Only the pending normal callback can return slot 2 | Release supplied 3, 1, 3, 0, 1 and 3. The pending callback supplied 1, 2 and 3. Only 2 was new. All frames returned once and the guard allowed a retry after recovery. |
+| The same pending callback stays blocked | Only 3 and 1 completed during release. The receiver exited with code 4 before close and the guard refused a retry. |
+| Release fails, then the pending callback returns all three slots | All three completions arrived in order 1, 2, 3. The release error still blocked close and retry. |
+
+When release leaves a frame outstanding, the simulation lets the pending
+callback finish before waiting for the decoder to get its slots back.
+Both waits share the original 80 ms deadline. Waiting for the decoder
+first caused a timeout while the test itself held back the last callback.
+These are simulated return orders. We have no trace of that order on 0600.
 
 Each pipe isolation case starts a fresh receiver process after the simulated
 service reports running. The first session's late completions remain
