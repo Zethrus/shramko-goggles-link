@@ -2522,9 +2522,19 @@ through simulated release and match a separate FFmpeg decode.
 The [PC receiver](../tests/n3_receiver_stream.h) signals the packet reader's
 stop pipe on the first decoder submission, before display callbacks. The
 return worker stays alive. Even two keyframes in the same write produce
-one submission. With a complete picture the model holds the original
-descriptor for up to 250 ms after the reader stops. Extra input or a
+one submission. With a complete picture the model waits up to 250 ms
+after the packet reader stops before initiating release. Extra input or a
 disconnect ends this wait early. No second client is accepted.
+
+**The direct one-picture test keeps decoder slot 0 out of circulation.**
+The [completion handler](../tests/n3_receiver_completion.h) counts a
+matching display return once and leaves the original out of the decoder
+return queue. A separate thread reads the Y plane before release and
+keeps the pixel pointer. After the simulated plane release and final
+close, it reads the UV plane through that pointer. The combined checksum
+matches a separate FFmpeg decode, and the slot remains unavailable until
+pool cleanup. The [replacement test](#dedicated-last-frame-buffer) still
+overwrites the decoder slot deliberately to check its independent copy.
 
 The [independent recovery process](../tests/n3_display_watchdog.py) gives
 the one-picture supervisor three seconds, including startup. A retry requires
@@ -2536,6 +2546,8 @@ deadlines, not measurements of headset latency.
 | Test with x264 and NVENC | Result |
 |---|---|
 | Sender keeps the video and control connections open | The receiver initiates release. Returning the original address twice counts once. A retry succeeds. |
+| All frames returned, but close fails, leaves another reference or lacks independent driver confirmation | Exit 4 and retry refused. The missing-confirmation case also blocked the replacement and ten-picture tests after all expected returns. |
+| Close reports success while the reader still holds the original | The 80 ms reader deadline expires. Exit 4 and retry refused. |
 | Release supplies no frame addresses | Buffer 0 stays held. The receiver exits with code 4 and the next session is refused. |
 | Sender disconnects halfway through the keyframe | No picture is submitted. The receiver exits with code 5 and the next session is refused. |
 | Half a keyframe arrives and the socket stays open | The independent deadline ends the session before the reader's ten-second idle timeout. The listener closes and the next session is refused. |
@@ -2547,6 +2559,13 @@ Run with a generated source, localhost video and isolated NetworkManager on Omar
 N3_TEST_NVENC=1 N3_TEST_WATCHDOG_SESSION=1 .venv/bin/python -m pytest -q \
   tests/test_linux_n3_video.py tests/test_linux_n3_watchdog.py -k single
 ```
+
+Eight NVENC runs repeated the two clean direct and burst cases and six
+close failures with an isolated NetworkManager instance. Network rollback
+alone never permitted a retry. Driver confirmation remains a simulated
+input. A real process exit can release mappings even if the receiver
+never explicitly frees the pixels. Keeping a slot out of the decoder
+queue only prevents reuse while the receiver owns that memory.
 
 **Hardware decision for 0600.** Keep the physical test disabled. The
 [bundled receiver](../goggles-mods/dist-n3-video0/src/n3_video0_rx.c#L1043-L1113)

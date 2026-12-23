@@ -17,7 +17,7 @@ static int automatic, client, watchdog;
 static const char *sample_pattern;
 static enum { PINNED, DELAYED, MISSING, BLOCKED, STALE, STALE_ONLY, GUARDED_REUSE, GUARDED_ERROR,
               BURST, BURST_MISSING, BURST_ERROR, BURST_BLOCKED,
-              SINGLE, SINGLE_MISSING, SINGLE_FROZEN,
+              SINGLE, SINGLE_MISSING, SINGLE_FROZEN, SINGLE_BLOCKED,
               COPY, COPY_ALLOC, COPY_PUSH, COPY_NO_SOURCE, COPY_MISSING, COPY_ERROR,
               COPY_DELAYED, COPY_READER, COPY_BLOCKED, COPY_LINK, COPY_LINK_BLOCKED, COPY_RESET,
               RELEASE, INCOMPLETE, RELEASE_ERROR, OVERSIZED, REWRITTEN, LATE_READER, BLOCKED_READER,
@@ -92,6 +92,18 @@ static void prepare_stream(void)
     const char *progress = getenv("N3_WATCHDOG_PROGRESS");
     watchdog = progress != NULL;
     if (!watchdog) return;
+    if (!strncmp(progress, "single-close-", 13)) {
+        callback_case = SINGLE;
+        progress += 7;
+    }
+    if (!strcmp(progress, "single-copy-close-unverified")) {
+        callback_case = COPY;
+        progress = "close-unverified";
+    }
+    if (!strcmp(progress, "burst-close-unverified")) {
+        callback_case = BURST;
+        progress = "close-unverified";
+    }
     if (!strcmp(progress, "delayed")) callback_case = DELAYED;
     if (!strcmp(progress, "missing")) callback_case = MISSING;
     if (!strcmp(progress, "blocked")) callback_case = BLOCKED;
@@ -149,8 +161,8 @@ static void prepare_stream(void)
     if (!strcmp(progress, "close-error")) close_fault = CLOSE_ERROR;
     if (!strcmp(progress, "close-shared")) close_fault = CLOSE_SHARED;
     if (!strcmp(progress, "close-unverified")) close_fault = CLOSE_UNVERIFIED;
-    if (close_fault != FINAL_CLOSE) callback_case = RELEASE;
-    if (!strcmp(progress, "close-ignored-join")) callback_case = JOIN_IGNORED;
+    if (close_fault != FINAL_CLOSE && callback_case == PINNED) callback_case = RELEASE;
+    if (!strcmp(progress, "close-ignored-join")) callback_case = single_test() ? SINGLE_BLOCKED : JOIN_IGNORED;
     if (release_test() || copy_link_loss()) {
         // The return worker must inherit this mask and stay alive through plane release.
         sigemptyset(&stop_signal);
@@ -204,6 +216,7 @@ static int dispatch_batch(return_batch_t batch, int failed)
             continue;
         }
         enum frame_event event = copied_descriptors() ? COPY_RETURN : ORIGINAL_RETURN;
+        if (single_test() && !last.pixels) event = RETAIN_ORIGINAL;
         if (!complete_frame(ctx, ctx->disp_inst, ctx->plane, batch.frames[n], event)) continue;
         accepted++;
         // Delay the first progress report until the scripted shutdown point.
@@ -362,6 +375,7 @@ static int decode(void *dev, void *req[2])
     if (req[0]) {
         int i = find_frm_idx(ctx, req[0]);
         // Only the return thread executes this branch.
+        assert(!single_test() || callback_case >= COPY);
         static int released;
         if (callback_case == DELAYED && i == 4 && !released) {
             assert(complete_frame(ctx, ctx->disp_inst, ctx->plane, ctx->frm_desc[0], ORIGINAL_RETURN));
@@ -451,17 +465,23 @@ static int decode(void *dev, void *req[2])
 
 static sem_t reader_ready, resume_reader;
 
-static void *pending_copy(void *unused)
+static void *pending_pixels(void *unused)
 {
     // Hold a real pixel pointer across release, even if the callback already ran.
-    const uint8_t *pixels = last_frame_pixels();
+    const uint8_t *pixels = last.pixels ? last_frame_pixels() : ctx->frm_va[0];
+    const void *desc = last.pixels ? last.desc.bytes : ctx->frm_desc[0];
     uint32_t sum = row_sum(1, pixels, 1080);
     assert(sem_post(&reader_ready) == 0);
     assert(sem_wait(&resume_reader) == 0);
-    sum = row_sum(sum, pixels + GET_U32(last.desc.bytes, 0x60), 540);
+    sum = row_sum(sum, pixels + GET_U32(desc, 0x60), 540);
     assert(sum == first_sums[0]);
-    assert(dispatch_batch((return_batch_t){1, {last.desc.bytes}}, 0) == 0);
-    fprintf(stderr, "overlapping NV12 checksum %u\n", sum);
+    if (last.pixels) {
+        assert(dispatch_batch((return_batch_t){1, {last.desc.bytes}}, 0) == 0);
+        fprintf(stderr, "overlapping NV12 checksum %u\n", sum);
+    } else {
+        assert(!ctx->disp_inst && !ctx->ret_count);
+        fprintf(stderr, "retained NV12 checksum after close %u\n", sum);
+    }
     return NULL;
 }
 
@@ -578,9 +598,8 @@ static void release_plane(void)
     pthread_mutex_unlock(&ctx->present_mtx);
     assert(parked == 4);
     enqueue_return(ctx, parked);
-    pthread_t reader;
     int reading = callback_case == LATE_READER || callback_case == BLOCKED_READER || callback_case == JOIN_IGNORED;
-    if (reading) reader = start_reader(pending_pop);
+    pthread_t reader = reading ? start_reader(pending_pop) : 0;
     return_batch_t batch = {6, {copies[3].bytes, copies[1].bytes, copies[3].bytes,
                                 copies[0].bytes, copies[1].bytes, copies[2].bytes}};
     if (callback_case == INCOMPLETE) batch.count = 5;
@@ -669,7 +688,7 @@ static void release_last_frame(void)
 
     pthread_t reader;
     int reading = callback_case >= COPY_DELAYED;
-    if (reading) reader = start_reader(pending_copy);
+    if (reading) reader = start_reader(pending_pixels);
     if (copy_link_loss()) {
         // The guard drops control after seeing slot 0 return. No further video is needed.
         notify_completion(0);
@@ -769,6 +788,7 @@ static void check_stream(void)
             fprintf(stderr, "single NV12 checksum %u\n", first_sums[0]);
             void *original = ctx->frm_desc[0];
             if (callback_case >= COPY) replace_last_frame(original);
+            else pixel_reader = start_reader(pending_pixels);
             int missing = callback_case == SINGLE_MISSING || callback_case == COPY_NO_SOURCE;
             return_batch_t batch = {missing ? 0 : 2, {original, original}};
             if (!dispatch_batch(batch, 0)) {
@@ -781,7 +801,9 @@ static void check_stream(void)
             release_plane();
             return;
         }
-        for (int i = 0; i < 8; i++) assert(sem_wait(&available[i]) == 0);
+        int retained = single_test() && !last.pixels;
+        // Slot zero stays unavailable through close when it holds the single original.
+        for (int i = retained ? 1 : 0; i < 8; i++) assert(sem_wait(&available[i]) == 0);
         if (!recovery) {
             clean = ctx->st_submitted;
             assert(clean && ctx->st_decoded == clean && ctx->st_pushed == clean && ctx->st_popped == clean);
@@ -791,9 +813,15 @@ static void check_stream(void)
                 assert(clean == 2);
                 return;
             }
-            if (single_test()) {
+            if (single_test() || burst_test()) {
                 if (last.pixels) release_last_frame();
-                return;
+                confirm_plane_release();
+                check_display_close(close_fault);
+                if (retained) {
+                    finish_reader(pixel_reader, callback_case == SINGLE_BLOCKED, release_deadline());
+                    assert(sem_trywait(&available[0]) == -1 && errno == EAGAIN);
+                }
+                if (single_test()) return;
             }
             if (burst_test()) {
                 // Overwrite every recycled decoder slot before checking the retained display memories.
@@ -830,6 +858,7 @@ static void check_stream(void)
 
 static void close_stream(void)
 {
+    if (single_test() || burst_test()) assert(!display_opened && !plane_acquired);
     if (burst_test()) {
         int freed = free_buffers(burst_pixels, BURST_FRAMES);
         assert(freed == BURST_FRAMES && burst_used == (fail_at ? 0 : BURST_FRAMES));

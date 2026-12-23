@@ -533,6 +533,8 @@ RELEASE_CASES = ('late-reader', 'blocked-reader', 'rewritten', 'close-only', 'dr
 # Receiver exit and decoder completions are independent when the display holds its own copy.
 BOUNDED_RESULTS = {
     'burst': (0, 10), 'burst-extra': (0, 10), 'burst-short': (5, 4),
+    'burst-close-unverified': (4, 10), 'single-copy-close-unverified': (4, 1),
+    **{f'single-{fault}': (4, 1) for fault in CLOSE_FAILURES},
     'burst-missing': (4, 9), 'burst-error': (4, 8), 'burst-blocked': (4, 10),
     'guarded-error': (4, 0),
     'single': (0, 1), 'single-leftover': (0, 1), 'single-missing': (4, 0), 'single-eof': (5, 0),
@@ -1340,6 +1342,7 @@ def check_burst_log(contents, packets, fault, confirmed):
             'burst-missing': b'burst release unconfirmed: 1',
             'burst-error': b'burst release unconfirmed: -1',
             'burst-blocked': b'pop reader still active',
+            'burst-close-unverified': b'driver close unconfirmed',
         }[fault] in contents
 
 
@@ -1418,6 +1421,13 @@ def test_guard_requires_receiver_release(stream_receiver, encoder, fault, tmp_pa
             assert os.path.samestat(startup, log.stat())
             contents = log.read_bytes()
             assert b'vdec: started' in contents
+            if fault in BOUNDED_RESULTS and BOUNDED_RESULTS[fault][0] == 0:
+                assert b'mock plane 4 released\nmock close status 0, instance cleared, driver 1\n' in contents
+            if '-close-' in fault:
+                status, error = CLOSE_FAILURES[fault[fault.index('close-'):]]
+                assert f'mock plane 4 released\nmock close status {status}\n'.encode() in contents
+                assert f'release unconfirmed: {error}\n'.encode() in contents
+                assert b'retained NV12 checksum after close' not in contents
             if burst:
                 check_burst_log(contents, packets, fault, confirmed)
             elif fault == 'guarded-error':

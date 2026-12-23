@@ -1293,6 +1293,8 @@ def test_stock_player_http_candidate(encoder):
 @pytest.mark.parametrize('encoder', ['x264', 'nvenc'])
 @pytest.mark.parametrize('mode, packets, returns, failure', [
     ('single', 1, b'A', None), ('single-missing', 1, b'', 'frame 0 still held'), ('single', 2, b'A', None),
+    ('single-close-unverified', 2, b'A', 'driver close unconfirmed'),
+    ('single-close-ignored-join', 1, b'A', 'pop reader still active'),
     ('single-copy', 1, b'A', None), ('single-copy', 2, b'A', None),
     ('single-copy-alloc', 1, b'', 'last frame allocation failed'),
     ('single-copy-push', 1, b'', 'last frame push failed'),
@@ -1335,6 +1337,12 @@ def test_single_picture_release(stream_receiver, encoder, mode, packets, returns
     assert receiver.returncode == (4 if failure else 0)
     if failure:
         assert f'release unconfirmed: {failure}\n'.encode() in log
+    closed = b'mock plane 4 released\nmock close status 0, instance cleared, driver 1\n'
+    assert log.count(closed) == int(not failure or mode == 'single-close-ignored-join')
+    if mode == 'single':
+        assert closed + f'retained NV12 checksum after close {zlib.adler32(raw)}\n'.encode() in log
+    else:
+        assert b'retained NV12 checksum after close' not in log
     if mode.startswith('single-copy') and returns:
         assert f'independent NV12 checksum {zlib.adler32(raw)}\n'.encode() in log
     else:
